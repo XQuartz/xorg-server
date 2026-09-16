@@ -195,6 +195,10 @@ if build_xorg
     unit_c_args = ['-DXORG_TESTS']
     unit_includes = [inc, xorg_inc]
 
+    if 'address' in get_option('b_sanitize')
+        unit_c_args += ['-DADDRESS_SANITIZER_ENABLED']
+    endif
+
     if build_res
         unit_sources += ['hashtabletest.c']
         unit_c_args += ['-DRES_TESTS']

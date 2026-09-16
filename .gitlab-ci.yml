@@ -223,7 +223,6 @@ meson-asan:
         -Dxephyr=false
         -Dxnest=false
         -Dxvfb=true
-      MESON_TEST_ARGS: --suite pyxtest
 
 mingw-cross-build:
     extends: .common-build-and-test

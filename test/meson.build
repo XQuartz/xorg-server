@@ -162,7 +162,6 @@ if build_xwayland
     )
 endif
 
-subdir('damage')
 subdir('sync')
 subdir('bugs')
 subdir('pyxtest')

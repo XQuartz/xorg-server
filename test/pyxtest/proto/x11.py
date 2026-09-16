@@ -28,6 +28,7 @@ BadImplementation = 17
 CreateWindow = 1
 ChangeWindowAttributes = 2
 CreatePixmap = 53
+FreePixmap = 54
 InternAtom = 16
 ListFonts = 49
 OpenFont = 45
@@ -36,8 +37,16 @@ SetFontPath = 51
 GetFontPath = 52
 CreateGC = 55
 ChangeGC = 56
+FreeGC = 60
+CopyArea = 62
+PolyPoint = 64
+PolyLine = 65
+PolySegment = 66
+PolyRectangle = 67
+PolyFillRectangle = 70
 PolyText8 = 74
 ImageText8 = 76
+GetImage = 73
 QueryExtension = 98
 ChangeKeyboardMapping = 100
 ForceScreenSaverOpcode = 115
@@ -45,6 +54,13 @@ ForceScreenSaverOpcode = 115
 
 ScreenSaverReset = 0
 ScreenSaverActive = 1
+
+# Coordinate modes
+CoordModeOrigin = 0
+CoordModePrevious = 1
+
+# Image formats
+ZPixmap = 2
 
 
 def _pad(data: bytes) -> bytes:
@@ -557,6 +573,239 @@ class WarpPointerRequest:
             self.src_height,
             self.dst_x,
             self.dst_y,
+        )
+
+
+@dataclass
+class FreePixmapRequest:
+    """X11 FreePixmap request."""
+
+    pixmap: int
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        return struct.pack(
+            f"{byte_order}BBH I",
+            FreePixmap,
+            0,
+            2,  # request length
+            self.pixmap,
+        )
+
+
+@dataclass
+class FreeGCRequest:
+    """X11 FreeGC request."""
+
+    gc: int
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        return struct.pack(
+            f"{byte_order}BBH I",
+            FreeGC,
+            0,
+            2,  # request length
+            self.gc,
+        )
+
+
+@dataclass
+class CopyAreaRequest:
+    """X11 CopyArea request."""
+
+    src_drawable: int
+    dst_drawable: int
+    gc: int
+    src_x: int
+    src_y: int
+    dst_x: int
+    dst_y: int
+    width: int
+    height: int
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        return struct.pack(
+            f"{byte_order}BBH III hhhh HH",
+            CopyArea,
+            0,
+            7,  # request length
+            self.src_drawable,
+            self.dst_drawable,
+            self.gc,
+            self.src_x,
+            self.src_y,
+            self.dst_x,
+            self.dst_y,
+            self.width,
+            self.height,
+        )
+
+
+@dataclass
+@dataclass
+class PolyPointRequest:
+    """X11 PolyPoint request."""
+
+    coord_mode: int
+    drawable: int
+    gc: int
+    points: list[tuple[int, int]]
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        points_data = b""
+        for x, y in self.points:
+            points_data += struct.pack(f"{byte_order}hh", x, y)
+
+        req_len = (12 + len(points_data)) // 4
+        return (
+            struct.pack(
+                f"{byte_order}BBH II",
+                PolyPoint,
+                self.coord_mode,
+                req_len,
+                self.drawable,
+                self.gc,
+            )
+            + points_data
+        )
+
+
+@dataclass
+@dataclass
+class PolyLineRequest:
+    """X11 PolyLine request."""
+
+    coord_mode: int
+    drawable: int
+    gc: int
+    points: list[tuple[int, int]]
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        points_data = b""
+        for x, y in self.points:
+            points_data += struct.pack(f"{byte_order}hh", x, y)
+
+        req_len = (12 + len(points_data)) // 4
+        return (
+            struct.pack(
+                f"{byte_order}BBH II",
+                PolyLine,
+                self.coord_mode,
+                req_len,
+                self.drawable,
+                self.gc,
+            )
+            + points_data
+        )
+
+
+@dataclass
+@dataclass
+class PolySegmentRequest:
+    """X11 PolySegment request."""
+
+    drawable: int
+    gc: int
+    segments: list[tuple[int, int, int, int]]
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        segments_data = b""
+        for x1, y1, x2, y2 in self.segments:
+            segments_data += struct.pack(f"{byte_order}hhhh", x1, y1, x2, y2)
+
+        req_len = (12 + len(segments_data)) // 4
+        return (
+            struct.pack(
+                f"{byte_order}BBH II",
+                PolySegment,
+                0,
+                req_len,
+                self.drawable,
+                self.gc,
+            )
+            + segments_data
+        )
+
+
+@dataclass
+@dataclass
+class PolyRectangleRequest:
+    """X11 PolyRectangle request."""
+
+    drawable: int
+    gc: int
+    rectangles: list[tuple[int, int, int, int]]
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        rectangles_data = b""
+        for x, y, width, height in self.rectangles:
+            rectangles_data += struct.pack(f"{byte_order}hhHH", x, y, width, height)
+
+        req_len = (12 + len(rectangles_data)) // 4
+        return (
+            struct.pack(
+                f"{byte_order}BBH II",
+                PolyRectangle,
+                0,
+                req_len,
+                self.drawable,
+                self.gc,
+            )
+            + rectangles_data
+        )
+
+
+@dataclass
+@dataclass
+class PolyFillRectangleRequest:
+    """X11 PolyFillRectangle request."""
+
+    drawable: int
+    gc: int
+    rectangles: list[tuple[int, int, int, int]]
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        rectangles_data = b""
+        for x, y, width, height in self.rectangles:
+            rectangles_data += struct.pack(f"{byte_order}hhHH", x, y, width, height)
+
+        req_len = (12 + len(rectangles_data)) // 4
+        return (
+            struct.pack(
+                f"{byte_order}BBH II",
+                PolyFillRectangle,
+                0,
+                req_len,
+                self.drawable,
+                self.gc,
+            )
+            + rectangles_data
+        )
+
+
+@dataclass
+class GetImageRequest:
+    """X11 GetImage request."""
+
+    format: int
+    drawable: int
+    x: int
+    y: int
+    width: int
+    height: int
+    plane_mask: int
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        return struct.pack(
+            f"{byte_order}BBH I hh HH I",
+            GetImage,
+            self.format,
+            5,  # request length
+            self.drawable,
+            self.x,
+            self.y,
+            self.width,
+            self.height,
+            self.plane_mask,
         )
 
 

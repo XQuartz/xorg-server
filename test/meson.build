@@ -162,7 +162,6 @@ if build_xwayland
     )
 endif
 
-subdir('bigreq')
 subdir('damage')
 subdir('sync')
 subdir('bugs')

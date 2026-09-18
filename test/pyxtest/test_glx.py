@@ -3,7 +3,6 @@
 # Security tests for GLX extension vulnerabilities.
 
 import struct
-import time
 
 import pytest
 from proto import glx
@@ -94,7 +93,7 @@ class TestGLXChangeDrawableAttributes:
             num_attribs_override=2100,
         )
         xclient.send_request(req.to_bytes())
-        time.sleep(0.5)
+        xclient.sync()
 
         assert xserver.is_alive, (
             "Server crashed - GLX ChangeDrawableAttributes reversed "
@@ -164,7 +163,7 @@ class TestGLXChangeDrawableAttributesSwap:
             attribs=b"\x00" * 8,  # 8 extra bytes
         )
         conn.send_request(req.to_bytes(">"))
-        time.sleep(0.5)
+        conn.sync()
 
         assert xserver.is_alive, (
             "Server crashed - GLX ChangeDrawableAttributes swap handler"
@@ -257,7 +256,7 @@ class TestGLXRenderLarge:
             data=payload,
         )
         xclient.send_request(req.to_bytes())
-        time.sleep(0.5)
+        xclient.sync()
 
         assert xserver.is_alive, (
             "Server crashed - GLX RenderLarge dataBytes > cmdlen "
@@ -353,7 +352,7 @@ class TestGlxMakeCurrent:
             old_context_tag=tags[0],
         )
         xclient.send_request(req)
-        time.sleep(0.5)
+        xclient.sync()
 
         assert xserver.is_alive, (
             "Server crashed - use-after-free in CommonMakeCurrent "

@@ -2,8 +2,6 @@
 #
 # Security tests for Render extension vulnerabilities.
 
-import time
-
 import pytest
 from proto import render
 from xclient import Extension, X11Error, X11Reply
@@ -136,8 +134,7 @@ class TestRenderGlyphs:
         # before the fix)
         req = render.FreeGlyphSetRequest(opcode=opcode, glyph_set_id=gs2)
         conn.send_request(req)
-
-        time.sleep(0.5)
+        conn.sync()
 
         assert xserver.is_alive, (
             "Server crashed - use-after-free from duplicate glyphs "

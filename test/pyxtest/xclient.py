@@ -670,6 +670,22 @@ class RawX11Connection:
         else:
             return X11Reply.from_data(header, bo)
 
+    def sync(self, timeout: float = 5.0) -> X11Reply | X11Error | None:
+        """Synchronize with the server via a GetInputFocus round-trip.
+
+        Sends a GetInputFocus request (opcode 43) and waits for the
+        reply.  Because the X server processes requests in order, this
+        guarantees that all prior requests have been fully processed
+        before the method returns.
+
+        Returns the reply, an X11 error (if a prior void request
+        generated one), or ``None`` if the connection is dead.
+        """
+        # GetInputFocus: opcode 43, length 1 (4 bytes), no payload.
+        req = struct.pack(f"{self._byte_order}BBH", 43, 0, 1)
+        self.send_request(req)
+        return self.recv_response(timeout=timeout)
+
     def flush_responses(self, timeout: float = 0.5) -> list[X11Error | X11Reply]:
         responses: list[X11Error | X11Reply] = []
         while True:
@@ -791,7 +807,7 @@ class RawX11Connection:
             depth=depth,
         )
         self.send_request(req)
-        self.flush_responses(timeout=0.2)
+        self.sync()
         return wid
 
     def create_pixmap(
@@ -818,7 +834,7 @@ class RawX11Connection:
             depth=depth,
         )
         self.send_request(req)
-        self.flush_responses(timeout=0.2)
+        self.sync()
         return pid
 
     def intern_atom(self, name: str, only_if_exists: bool = False) -> int:

@@ -47,7 +47,7 @@ class TestScreenSaverSuspend:
             suspend=1,
         )
         conn.send_request(req)
-        time.sleep(0.5)
+        conn.sync()
 
         assert xserver.is_alive, (
             "Server crashed - SProcScreenSaverSuspend (CVE-2021-4010)"
@@ -98,7 +98,7 @@ class TestCreateSaverWindow:
         conn.send_request(req.to_bytes())
         conn.flush_responses(timeout=0.5)
 
-        time.sleep(0.2)
+        conn.sync()
 
         # Step 3: UnsetAttributes(root)
         # Sets pPriv->attr = NULL but does not destroy the saver window.
@@ -114,7 +114,7 @@ class TestCreateSaverWindow:
         # CheckScreenPrivate, then reads pPriv->attr from freed memory.
         req = x11.ForceScreenSaver(mode=x11.ScreenSaverActive)
         conn.send_request(req.to_bytes())
-        time.sleep(0.5)
+        conn.sync()
 
         assert xserver.is_alive, (
             "Server crashed - CreateSaverWindow UAF (ZDI-CAN-30168)"
@@ -158,7 +158,7 @@ class TestScreenSaverFreeAttr:
         req = x11.ForceScreenSaver(mode=x11.ScreenSaverActive)
         conn.send_request(req.to_bytes())
         conn.flush_responses(timeout=0.5)
-        time.sleep(0.2)
+        conn.sync()
 
         # Close the connection - triggers ScreenSaverFreeAttr via
         # resource cleanup of the SetAttributes resource

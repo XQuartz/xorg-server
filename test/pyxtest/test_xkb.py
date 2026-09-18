@@ -4,7 +4,6 @@
 
 import logging
 import struct
-import time
 
 import pytest
 from proto import xkb
@@ -74,7 +73,7 @@ class TestXkbSetMapOverflows:
             payload=b"\x00" * 8,  # Way too little data
         )
         xclient.send_request(req)
-        time.sleep(0.5)
+        xclient.sync()
 
         assert xserver.is_alive, "Server crashed - missing length checks in SetMap"
 
@@ -264,7 +263,7 @@ class TestXkbSetMapOverflows:
             payload=type_wire2,
         )
         xclient.send_request(req2)
-        time.sleep(0.5)
+        xclient.sync()
 
         assert xserver.is_alive, (
             "Server crashed - XkbResizeKeyType size_syms truncation: "
@@ -551,7 +550,7 @@ class TestXkbSetGeometry:
             payload=payload,
         )
         xclient.send_request(req)
-        time.sleep(0.5)
+        xclient.sync()
 
         assert xserver.is_alive, (
             "Server crashed - TextDoodad double-free: _CheckSetDoodad frees "
@@ -626,7 +625,7 @@ class TestXkbChangeKeycodeRange:
             payload=b"",
         )
         xclient.send_request(req2)
-        time.sleep(0.5)
+        xclient.sync()
 
         assert xserver.is_alive, (
             "Server crashed - XkbChangeKeycodeRange names->keys OOB write: "
@@ -688,7 +687,7 @@ class TestXkbSetCompatMap:
             payload=payload3,
         )
         xclient.send_request(req3)
-        time.sleep(0.5)
+        xclient.sync()
 
         assert xserver.is_alive, (
             "Server crashed - SetCompatMap size_si vs num_si overflow"
@@ -726,7 +725,7 @@ class TestXkbSetNames:
             payload=b"\x00" * 12,  # Way too little for all those atoms
         )
         xclient.send_request(req)
-        time.sleep(0.5)
+        xclient.sync()
 
         assert xserver.is_alive, "Server crashed - truncated atoms in SetNames"
 
@@ -903,7 +902,7 @@ class TestXkbSetMapNumLevels:
             keycodes=1,
             keysyms=keysyms,
         )
-        time.sleep(0.5)
+        xclient.sync()
 
         assert xserver.is_alive, (
             "Server crashed - numLevels > XkbMaxShiftLevel (ZDI-CAN-30160)"
@@ -1077,7 +1076,7 @@ class TestXkbSetMapDesync:
                 payload=filler_payload,
             )
             xclient.send_request(filler_req.to_bytes())
-            time.sleep(0.05)
+            xclient.sync()
 
         # Step 3: Send the vulnerable SetMap that widens the target key
         # to 63 levels while providing old_n_syms actions.
@@ -1128,7 +1127,7 @@ class TestXkbSetMapDesync:
             payload=payload,
         )
         xclient.send_request(vuln_req.to_bytes())
-        time.sleep(0.1)
+        xclient.sync()
 
         assert xserver.is_alive, "Server crashed during SetMap - unexpected"
 
@@ -1140,7 +1139,7 @@ class TestXkbSetMapDesync:
             n_key_acts=1,
         )
         xclient.send_request(get_req.to_bytes())
-        time.sleep(0.5)
+        xclient.sync()
 
         assert xserver.is_alive, (
             "Server crashed - XKB SetMap width/action desync caused OOB read "

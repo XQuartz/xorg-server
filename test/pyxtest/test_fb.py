@@ -4,7 +4,6 @@
 
 import os
 import tempfile
-import time
 
 import pytest
 from proto import pcf, x11
@@ -105,17 +104,15 @@ class TestFbGlyphBlt:
                 f.write(f"evil.pcf {xlfd}\n")
 
             xclient.send_request(x11.SetFontPathRequest(paths=[font_dir, "built-ins"]))
-            time.sleep(0.5)
-            for r in xclient.flush_responses(timeout=2.0):
-                if isinstance(r, X11Error):
-                    pytest.skip(f"SetFontPath failed (error {r.error_code})")
+            resp = xclient.sync()
+            if isinstance(resp, X11Error):
+                pytest.skip(f"SetFontPath failed (error {resp.error_code})")
 
             fid = xclient.alloc_id()
             xclient.send_request(x11.OpenFontRequest(fid=fid, name=xlfd))
-            time.sleep(0.5)
-            for r in xclient.flush_responses(timeout=2.0):
-                if isinstance(r, X11Error):
-                    pytest.skip(f"OpenFont failed (error {r.error_code})")
+            resp = xclient.sync()
+            if isinstance(resp, X11Error):
+                pytest.skip(f"OpenFont failed (error {resp.error_code})")
 
             pix_id = xclient.alloc_id()
             xclient.send_request(
@@ -136,10 +133,9 @@ class TestFbGlyphBlt:
                     values={x11.CreateGCRequest.GCFont: fid},
                 )
             )
-            time.sleep(0.5)
-            for r in xclient.flush_responses(timeout=2.0):
-                if isinstance(r, X11Error):
-                    pytest.skip(f"CreatePixmap/CreateGC failed (error {r.error_code})")
+            resp = xclient.sync()
+            if isinstance(resp, X11Error):
+                pytest.skip(f"CreatePixmap/CreateGC failed (error {resp.error_code})")
 
             # PolyText8 exercises fbPolyGlyphBlt
             xclient.send_request(
@@ -151,7 +147,7 @@ class TestFbGlyphBlt:
                     string="!",
                 )
             )
-            time.sleep(0.5)
+            xclient.sync()
 
             assert xserver.is_alive, (
                 "Server crashed - fb glyph rendering with negative per-glyph metrics"
@@ -167,7 +163,7 @@ class TestFbGlyphBlt:
                     string="!",
                 )
             )
-            time.sleep(0.5)
+            xclient.sync()
 
             assert xserver.is_alive, (
                 "Server crashed - fb image glyph rendering with "

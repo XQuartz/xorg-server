@@ -6,7 +6,7 @@ import select
 import socket
 import struct
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 from typing import Protocol, Self, runtime_checkable
 
@@ -24,6 +24,215 @@ from proto.x11 import (
 
 class X11ConnectionError(Exception):
     """Raised when the X11 connection fails."""
+
+
+# --- Connection setup dataclasses ---
+#
+# These represent the structures returned by the X server in the
+# connection setup response (see X11 protocol spec, section 8).
+
+
+@dataclass
+class Visual:
+    """An X11 visual type from the connection setup."""
+
+    visual_id: int
+    visual_class: int
+    bits_per_rgb: int
+    colormap_entries: int
+    red_mask: int
+    green_mask: int
+    blue_mask: int
+
+    # Visual class constants
+    STATIC_GRAY = 0
+    GRAY_SCALE = 1
+    STATIC_COLOR = 2
+    PSEUDO_COLOR = 3
+    TRUE_COLOR = 4
+    DIRECT_COLOR = 5
+
+    @classmethod
+    def from_bytes(cls, data: bytes, offset: int, byte_order: str) -> tuple[Self, int]:
+        """Parse a VISUALTYPE from wire data.
+
+        Each VISUALTYPE is 24 bytes:
+          visual-id: CARD32
+          class: CARD8
+          bits-per-rgb-value: CARD8
+          colormap-entries: CARD16
+          red-mask: CARD32
+          green-mask: CARD32
+          blue-mask: CARD32
+
+        Returns the parsed Visual and the new offset.
+        """
+        (
+            visual_id,
+            visual_class,
+            bits_per_rgb,
+            colormap_entries,
+            red_mask,
+            green_mask,
+            blue_mask,
+        ) = struct.unpack_from(f"{byte_order}IBBHIII", data, offset)
+        return cls(
+            visual_id=visual_id,
+            visual_class=visual_class,
+            bits_per_rgb=bits_per_rgb,
+            colormap_entries=colormap_entries,
+            red_mask=red_mask,
+            green_mask=green_mask,
+            blue_mask=blue_mask,
+        ), offset + 24
+
+
+@dataclass
+class Depth:
+    """A depth level and its associated visuals from the connection setup."""
+
+    depth: int
+    visuals: list[Visual]
+
+    @classmethod
+    def from_bytes(cls, data: bytes, offset: int, byte_order: str) -> tuple[Self, int]:
+        """Parse a DEPTH from wire data.
+
+        Fixed part is 8 bytes:
+          depth: CARD8
+          unused: CARD8
+          number-of-visuals: CARD16
+          unused: 4 bytes
+
+        Followed by ``number-of-visuals`` VISUALTYPE entries (24 bytes each).
+
+        Returns the parsed Depth and the new offset.
+        """
+        depth, _, num_visuals = struct.unpack_from(f"{byte_order}BBH", data, offset)
+        offset += 8  # skip fixed part (including 4 bytes unused)
+
+        visuals: list[Visual] = []
+        for _ in range(num_visuals):
+            visual, offset = Visual.from_bytes(data, offset, byte_order)
+            visuals.append(visual)
+
+        return cls(depth=depth, visuals=visuals), offset
+
+
+@dataclass
+class Screen:
+    """An X11 screen from the connection setup."""
+
+    root: int
+    default_colormap: int
+    white_pixel: int
+    black_pixel: int
+    current_input_masks: int
+    width_in_pixels: int
+    height_in_pixels: int
+    width_in_mm: int
+    height_in_mm: int
+    min_installed_maps: int
+    max_installed_maps: int
+    root_visual: int
+    backing_stores: int
+    save_unders: int
+    root_depth: int
+    depths: list[Depth]
+
+    @classmethod
+    def from_bytes(cls, data: bytes, offset: int, byte_order: str) -> tuple[Self, int]:
+        """Parse a SCREEN from wire data.
+
+        Fixed part is 40 bytes:
+          root: WINDOW (4)
+          default-colormap: COLORMAP (4)
+          white-pixel: CARD32 (4)
+          black-pixel: CARD32 (4)
+          current-input-masks: SETofEVENT (4)
+          width-in-pixels: CARD16 (2)
+          height-in-pixels: CARD16 (2)
+          width-in-millimeters: CARD16 (2)
+          height-in-millimeters: CARD16 (2)
+          min-installed-maps: CARD16 (2)
+          max-installed-maps: CARD16 (2)
+          root-visual: VISUALID (4)
+          backing-stores: BYTE (1)
+          save-unders: BOOL (1)
+          root-depth: CARD8 (1)
+          number-of-allowed-depths: CARD8 (1)
+
+        Followed by ``number-of-allowed-depths`` DEPTH entries.
+
+        Returns the parsed Screen and the new offset.
+        """
+        (
+            root,
+            default_colormap,
+            white_pixel,
+            black_pixel,
+            current_input_masks,
+            width_in_pixels,
+            height_in_pixels,
+            width_in_mm,
+            height_in_mm,
+            min_installed_maps,
+            max_installed_maps,
+            root_visual,
+            backing_stores,
+            save_unders,
+            root_depth,
+            num_depths,
+        ) = struct.unpack_from(f"{byte_order}IIIIIHHHHHHI BBBB", data, offset)
+        offset += 40
+
+        depths: list[Depth] = []
+        for _ in range(num_depths):
+            depth, offset = Depth.from_bytes(data, offset, byte_order)
+            depths.append(depth)
+
+        return cls(
+            root=root,
+            default_colormap=default_colormap,
+            white_pixel=white_pixel,
+            black_pixel=black_pixel,
+            current_input_masks=current_input_masks,
+            width_in_pixels=width_in_pixels,
+            height_in_pixels=height_in_pixels,
+            width_in_mm=width_in_mm,
+            height_in_mm=height_in_mm,
+            min_installed_maps=min_installed_maps,
+            max_installed_maps=max_installed_maps,
+            root_visual=root_visual,
+            backing_stores=backing_stores,
+            save_unders=save_unders,
+            root_depth=root_depth,
+            depths=depths,
+        ), offset
+
+
+@dataclass
+class PixmapFormat:
+    """A pixmap format from the connection setup."""
+
+    depth: int
+    bits_per_pixel: int
+    scanline_pad: int
+
+    @classmethod
+    def from_bytes(cls, data: bytes, offset: int, byte_order: str) -> tuple[Self, int]:
+        """Parse a FORMAT from wire data.
+
+        Each FORMAT is 8 bytes:
+          depth: CARD8
+          bits-per-pixel: CARD8
+          scanline-pad: CARD8
+          unused: 5 bytes
+
+        Returns the parsed PixmapFormat and the new offset.
+        """
+        depth, bpp, pad = struct.unpack_from("BBB", data, offset)
+        return cls(depth=depth, bits_per_pixel=bpp, scanline_pad=pad), offset + 8
 
 
 @dataclass
@@ -222,97 +431,190 @@ class X11Reply:
         )
 
 
+def _do_handshake(sock: socket.socket, swapped: bool, byte_order: str) -> bytes:
+    """Perform the X11 connection handshake and return the setup data.
+
+    Sends the connection setup request and reads the server's response.
+    On success, returns the raw setup data bytes (everything after the
+    8-byte header).  On failure, raises :class:`X11ConnectionError`.
+    """
+    byte_order_byte = 0x42 if swapped else 0x6C
+    setup = struct.pack(f"{byte_order}BxHHHHxx", byte_order_byte, 11, 0, 0, 0)
+    sock.sendall(setup)
+
+    header = _recv_exact(sock, 8)
+    status = header[0]
+
+    if status == 0:
+        reason_len = header[1]
+        extra_len = struct.unpack_from(f"{byte_order}H", header, 6)[0]
+        extra = _recv_exact(sock, extra_len * 4)
+        reason = extra[:reason_len].decode("ascii", errors="replace")
+        raise X11ConnectionError(f"X server refused connection: {reason}")
+
+    if status == 2:
+        raise X11ConnectionError("X server requires authentication")
+    if status != 1:
+        raise X11ConnectionError(f"Unexpected setup status: {status}")
+
+    extra_len = struct.unpack_from(f"{byte_order}H", header, 6)[0]
+    return _recv_exact(sock, extra_len * 4)
+
+
+def _recv_exact(sock: socket.socket, nbytes: int, timeout: float = 10.0) -> bytes:
+    """Read exactly *nbytes* from *sock*, raising on timeout or close."""
+    data = b""
+    deadline = time.monotonic() + timeout
+    while len(data) < nbytes:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise X11ConnectionError(f"Timeout reading ({len(data)}/{nbytes} bytes)")
+        ready = select.select([sock], [], [], min(remaining, 1.0))
+        if ready[0]:
+            chunk = sock.recv(nbytes - len(data))
+            if not chunk:
+                raise X11ConnectionError(
+                    f"Connection closed ({len(data)}/{nbytes} bytes)"
+                )
+            data += chunk
+    return data
+
+
+@dataclass
 class RawX11Connection:
     """
     Minimal X11 connection for sending raw (possibly malformed) requests.
 
-    Set swapped=True for testing byte-swap code paths (SProcXxx).
+    Use the :meth:`connect` classmethod to create a connection::
+
+        conn = RawX11Connection.connect(display_num)
+        conn = RawX11Connection.connect(display_num, swapped=True)
     """
 
-    def __init__(self, display_num, swapped=False):
-        self.display_num = display_num
-        self.swapped = swapped
-        self._byte_order = ">" if swapped else "<"
-        self.sock = None
-        self.seq = 0
-        self.root_window = 0
-        self.root_visual = 0
-        self.root_depth = 0
-        self._resource_id_base = 0
-        self._resource_id_mask = 0
-        self._next_resource_id = 0
-        self._extensions = {}
-        self._connect()
+    display_num: int
+    swapped: bool
+    sock: socket.socket
+    seq: int
+    root_window: int
+    root_visual: int
+    root_depth: int
+    screens: list[Screen]
+    pixmap_formats: list[PixmapFormat]
+    vendor: str
+    image_byte_order: int
+    bitmap_format_bit_order: int
+    bitmap_format_scanline_unit: int
+    bitmap_format_scanline_pad: int
+    min_keycode: int
+    max_keycode: int
+    max_request_length: int
+    _resource_id_base: int
+    _resource_id_mask: int
+    _next_resource_id: int = field(default=1)
+    _extensions: dict[str, XExtensionData] = field(default_factory=dict)
+    _byte_order: str = field(default="<")
 
-    def _connect(self):
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        path = f"/tmp/.X11-unix/X{self.display_num}"
+    @classmethod
+    def connect(cls, display_num: int, swapped: bool = False) -> "RawX11Connection":
+        """Connect to the X server and return a fully initialized connection.
+
+        This performs the Unix socket connection and X11 handshake, parsing
+        the complete setup response including all screens, depths, visuals,
+        and pixmap formats.
+        """
+        byte_order_str = ">" if swapped else "<"
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        path = f"/tmp/.X11-unix/X{display_num}"
         try:
-            self.sock.connect(path)
+            sock.connect(path)
         except (ConnectionRefusedError, FileNotFoundError) as e:
-            self.sock.close()
-            self.sock = None
+            sock.close()
             raise X11ConnectionError(f"Cannot connect to {path}: {e}")
         try:
-            self._handshake()
+            data = _do_handshake(sock, swapped, byte_order_str)
         except Exception:
-            self.sock.close()
-            self.sock = None
+            sock.close()
             raise
 
-    def _handshake(self):
-        byte_order = 0x42 if self.swapped else 0x6C
-        bo = self._byte_order
-        setup = struct.pack(f"{bo}BxHHHHxx", byte_order, 11, 0, 0, 0)
-        assert self.sock
-        self.sock.sendall(setup)
+        bo = byte_order_str
 
-        header = self._recv_exact(8)
-        status = header[0]
+        # Parse the fixed 32-byte connection setup header.
+        #
+        # Layout (offsets in bytes):
+        #   0  release-number:              CARD32
+        #   4  resource-id-base:            CARD32
+        #   8  resource-id-mask:            CARD32
+        #  12  motion-buffer-size:          CARD32
+        #  16  length-of-vendor:            CARD16
+        #  18  maximum-request-length:      CARD16
+        #  20  number-of-SCREENs:           CARD8
+        #  21  number-of-FORMATs:           CARD8
+        #  22  image-byte-order:            CARD8
+        #  23  bitmap-format-bit-order:     CARD8
+        #  24  bitmap-format-scanline-unit: CARD8
+        #  25  bitmap-format-scanline-pad:  CARD8
+        #  26  min-keycode:                 KEYCODE (CARD8)
+        #  27  max-keycode:                 KEYCODE (CARD8)
+        #  28  unused:                      4 bytes
+        (
+            _release,
+            res_base,
+            res_mask,
+            _motion_buffer_size,
+            vendor_len,
+            max_request_length,
+            num_screens,
+            num_formats,
+            image_byte_order,
+            bitmap_format_bit_order,
+            bitmap_format_scanline_unit,
+            bitmap_format_scanline_pad,
+            min_keycode,
+            max_keycode,
+        ) = struct.unpack_from(f"{bo}IIIIHH BBBBBBBB", data, 0)
 
-        if status == 0:
-            reason_len = header[1]
-            extra_len = struct.unpack_from(f"{bo}H", header, 6)[0]
-            extra = self._recv_exact(extra_len * 4)
-            reason = extra[:reason_len].decode("ascii", errors="replace")
-            raise X11ConnectionError(f"X server refused connection: {reason}")
+        # Vendor string (padded to 4-byte boundary)
+        vendor = data[32 : 32 + vendor_len].decode("ascii", errors="replace")
+        offset = 32 + ((vendor_len + 3) & ~3)
 
-        if status == 2:
-            raise X11ConnectionError("X server requires authentication")
-        if status != 1:
-            raise X11ConnectionError(f"Unexpected setup status: {status}")
+        # Pixmap formats
+        pixmap_formats: list[PixmapFormat] = []
+        for _ in range(num_formats):
+            fmt, offset = PixmapFormat.from_bytes(data, offset, bo)
+            pixmap_formats.append(fmt)
 
-        extra_len = struct.unpack_from(f"{bo}H", header, 6)[0]
-        data = self._recv_exact(extra_len * 4)
+        # Screens (each contains depths, which contain visuals)
+        screens: list[Screen] = []
+        for _ in range(num_screens):
+            screen, offset = Screen.from_bytes(data, offset, bo)
+            screens.append(screen)
 
-        (_, res_base, res_mask, _, vendor_len, _, num_screens, num_formats) = (
-            struct.unpack_from(f"{bo}IIIIHH BB", data, 0)
+        root_window = screens[0].root if screens else 0
+        root_visual = screens[0].root_visual if screens else 0
+        root_depth = screens[0].root_depth if screens else 0
+
+        return cls(
+            display_num=display_num,
+            swapped=swapped,
+            sock=sock,
+            seq=0,
+            root_window=root_window,
+            root_visual=root_visual,
+            root_depth=root_depth,
+            screens=screens,
+            pixmap_formats=pixmap_formats,
+            vendor=vendor,
+            image_byte_order=image_byte_order,
+            bitmap_format_bit_order=bitmap_format_bit_order,
+            bitmap_format_scanline_unit=bitmap_format_scanline_unit,
+            bitmap_format_scanline_pad=bitmap_format_scanline_pad,
+            min_keycode=min_keycode,
+            max_keycode=max_keycode,
+            max_request_length=max_request_length,
+            _resource_id_base=res_base,
+            _resource_id_mask=res_mask,
+            _byte_order=byte_order_str,
         )
-
-        self._resource_id_base = res_base
-        self._resource_id_mask = res_mask
-        self._next_resource_id = 1
-
-        offset = 32 + ((vendor_len + 3) & ~3) + num_formats * 8
-
-        if num_screens > 0 and offset + 40 <= len(data):
-            (
-                self.root_window,
-                _,
-                _,
-                _,
-                _,
-                _,
-                _,
-                _,
-                _,
-                _,
-                _,
-                self.root_visual,
-                _,
-                _,
-                self.root_depth,
-            ) = struct.unpack_from(f"{bo}IIIIIHHHHHHI BBB", data, offset)
 
     # --- Core protocol helpers ---
 
@@ -572,25 +874,29 @@ class RawX11Connection:
                 pass
             self.sock = None
 
+    # --- Visual / depth lookup helpers ---
+
+    def find_visual(self, visual_id: int) -> Visual | None:
+        """Find a visual by ID across all screens and depths."""
+        for screen in self.screens:
+            for depth in screen.depths:
+                for visual in depth.visuals:
+                    if visual.visual_id == visual_id:
+                        return visual
+        return None
+
+    def visuals_for_depth(self, depth: int, screen_idx: int = 0) -> list[Visual]:
+        """Return all visuals at the given depth on the specified screen."""
+        for d in self.screens[screen_idx].depths:
+            if d.depth == depth:
+                return list(d.visuals)
+        return []
+
+    # --- Internal helpers ---
+
     def _recv_exact(self, nbytes: int, timeout: float = 10.0) -> bytes:
         assert self.sock
-        data = b""
-        deadline = time.monotonic() + timeout
-        while len(data) < nbytes:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise X11ConnectionError(
-                    f"Timeout reading ({len(data)}/{nbytes} bytes)"
-                )
-            ready = select.select([self.sock], [], [], min(remaining, 1.0))
-            if ready[0]:
-                chunk = self.sock.recv(nbytes - len(data))
-                if not chunk:
-                    raise X11ConnectionError(
-                        f"Connection closed ({len(data)}/{nbytes} bytes)"
-                    )
-                data += chunk
-        return data
+        return _recv_exact(self.sock, nbytes, timeout)
 
     def __enter__(self) -> Self:
         return self

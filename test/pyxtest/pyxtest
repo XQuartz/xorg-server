@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+#
+# Usage:
+#   pyxtest [-C builddir] [--commits sha1 [sha2 ...]] [pytest args]
+#
+# Options:
+#   -C builddir       ... the meson build directory. If omitted, the nearest
+#                         directory with the most recent build.ninja will be used.
+#   --commits sha ...  .. git commit references. These commits are checked for
+#                         changes to the pyxtest suite - any tests *added* in
+#                         those commits will be given to pytest as the list of
+#                         tests to run.
+#
+# Any unrecognized arguments are forwarded as-is to pytest, for example:
+#   ./pyxtest -C builddir/ --log-level=DEBUG
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+
+def find_repo_root() -> Path:
+    """Find the git repository root."""
+    result = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode != 0:
+        print("error: not inside a git repository", file=sys.stderr)
+        sys.exit(1)
+    return Path(result.stdout.strip())
+
+
+def find_build_dir() -> Path | None:
+    """Find the most recently modified meson build directory, up to 4 levels deep."""
+    best = None
+    best_mtime = 0.0
+    for depth in range(1, 5):
+        pattern = "/".join(["*"] * depth) + "/build.ninja"
+        for ninja in Path(".").glob(pattern):
+            mtime = ninja.stat().st_mtime
+            if mtime > best_mtime:
+                best_mtime = mtime
+                best = ninja.parent
+    return best
+
+
+def is_asan_build(builddir: Path) -> bool:
+    """Return True if the meson build was configured with -Db_sanitize=address."""
+    try:
+        result = subprocess.run(
+            ["meson", "introspect", "--buildoptions", str(builddir)],
+            capture_output=True, text=True, check=True,
+        )
+        for opt in json.loads(result.stdout):
+            if opt.get("name") == "b_sanitize":
+                v = opt.get("value", [])
+                return "address" in (v if isinstance(v, list) else [v])
+    except (subprocess.CalledProcessError, json.JSONDecodeError, FileNotFoundError):
+        pass
+    return False
+
+
+def get_added_tests(sha: str) -> list[str]:
+    """Return pytest node IDs for test functions added in the given commit."""
+    result = subprocess.run(
+        ["git", "show", sha, "--", "test/pyxtest/"],
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode != 0:
+        print(f"error: git show failed for {sha!r}", file=sys.stderr)
+        sys.exit(1)
+
+    node_ids = []
+    current_file = None
+    current_class = None
+
+    for line in result.stdout.splitlines():
+        # +++ line: extract file path regardless of a/b/../ prefix format
+        if line.startswith("+++ "):
+            raw = line[4:]
+            marker = "test/pyxtest/test_"
+            if marker in raw and raw.endswith(".py"):
+                current_file = raw[raw.find(marker):]
+                current_class = None
+            else:
+                current_file = None
+            continue
+
+        if current_file is None:
+            continue
+
+        # Hunk header may carry class context: @@ ... @@ class Foo:
+        m = re.match(r"^@@ .* @@ class (\w+)", line)
+        if m:
+            current_class = m.group(1)
+            continue
+
+        # Class definition on a context or added line
+        m = re.match(r"^[ +]class (\w+)", line)
+        if m:
+            current_class = m.group(1)
+            continue
+
+        # Added test method (indented — inside a class)
+        m = re.match(r"^\+    def (test_\w+)\s*\(", line)
+        if m:
+            func = m.group(1)
+            node_ids.append(
+                f"{current_file}::{current_class}::{func}" if current_class
+                else f"{current_file}::{func}"
+            )
+            continue
+
+        # Added module-level test function
+        m = re.match(r"^\+def (test_\w+)\s*\(", line)
+        if m:
+            node_ids.append(f"{current_file}::{m.group(1)}")
+
+    return node_ids
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="A helper tool to run the pyxtest suite without having to invoke meson test.",
+        epilog="Any unrecognized arguments are forwarded as-is to pytest.",
+    )
+    parser.add_argument(
+        "-C", dest="builddir", metavar="builddir",
+        help="Meson build directory (auto-detected if omitted)",
+    )
+    parser.add_argument(
+        "--commits", nargs="+", metavar="sha", default=[],
+        help="Run only tests added in these git commits",
+    )
+    args, pytest_args = parser.parse_known_args()
+
+    repo_root = find_repo_root()
+    os.chdir(repo_root)
+
+    if args.builddir:
+        builddir = Path(args.builddir)
+    else:
+        builddir = find_build_dir()
+        if builddir is None:
+            print(
+                "error: no meson build directory found. Use -C builddir to specify one.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+    if not (builddir / "build.ninja").is_file():
+        print(
+            f"error: '{builddir}' is not a valid meson build directory (build.ninja not found)",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    os.environ["XSERVER_BUILDDIR"] = str(builddir.resolve())
+
+    if is_asan_build(builddir):
+        os.environ["XSERVER_ASAN"] = "1"
+
+    # Matches meson.build
+    base_opts = ["-v", "--tb=short"]
+    pytest_test_ids = []
+
+    if args.commits:
+        pytest_test_ids: list[str] = []
+        for sha in args.commits:
+            for node in get_added_tests(sha):
+                # pytest.main() needs absolute paths for node IDs
+                file_part, _, rest = node.partition("::")
+                abs_file = str(repo_root / file_part)
+                pytest_test_ids.append(f"{abs_file}::{rest}" if rest else abs_file)
+        if not pytest_test_ids:
+            print("no new tests found in the given commits.", file=sys.stderr)
+            sys.exit(0)
+
+    if not pytest_test_ids:
+        pytest_test_ids = ["test/pyxtest/"]
+
+    sys.exit(pytest.main(base_opts + pytest_args + pytest_test_ids))
+
+
+if __name__ == "__main__":
+    main()

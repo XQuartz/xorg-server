@@ -52,6 +52,9 @@
 /* The element of the window with this CGWindowID, or nil when the window is gone. */
 - (X11AccessibilityWindow *) accessibility_window_for_native_id:(uint32_t)native_id;
 
+/* By directly referencing X11Controller from X11Application, we avoid ensure the compiler doesn't think X11Controller is dead code. */
+@property (nullable, weak) X11Controller<NSApplicationDelegate> *delegate;
+
 @end
 
 extern X11Application * X11App;

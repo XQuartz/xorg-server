@@ -52,6 +52,9 @@
 /* The element of the window with this CGWindowID, or nil when the window is gone. */
 - (X11AccessibilityWindow *) accessibility_window_for_native_id:(uint32_t)native_id;
 
+/* X11Controller is the delegate. Typing the property keeps the X11Controller reference visible to the compiler. */
+@property (nullable, weak) X11Controller<NSApplicationDelegate> *delegate;
+
 @end
 
 extern X11Application * X11App;

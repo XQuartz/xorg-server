@@ -224,14 +224,32 @@ struct message_struct {
     NSObject *arg;
 };
 
+/* By directly referencing X11Controller from X11Application, we ensure the compiler doesn't think X11Controller is dead code. */
+@dynamic delegate;
+/* Redeclare the IBOutlets that NSApplication.h doesn't, that Interface Builder special-cases. */
+@dynamic mainMenu;
+@dynamic dockMenu;
+@dynamic helpMenu;
+@dynamic windowsMenu;
+@dynamic servicesMenu;
+
 /* Quartz mode initialization routine. This is often dynamically loaded
    but is statically linked into this X server. */
 Bool
 QuartzModeBundleInit(void);
 
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _controller = [X11Controller new];
+        self.delegate = _controller;
+    }
+    return self;
+}
+
 - (void) dealloc
 {
-    self.controller = nil;
+    _controller = nil;
     self.ax_windows = nil;
     self.ax_windows_by_id = nil;
     self.ax_main_element = nil;
@@ -1315,7 +1333,8 @@ xpbproxy_x_thread(void *args)
     return NULL;
 }
 
-void
+/* called from quartzStartup.c via server_main() */
+int
 X11ApplicationMain(int argc, char **argv, char **envp)
 {
 #ifdef DEBUG
@@ -1326,8 +1345,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         X11App = (X11Application *)[X11Application sharedApplication];
         [X11App read_defaults];
 
-        [NSBundle loadNibNamed:@"main" owner:NSApp];
-        [NSNotificationCenter.defaultCenter addObserver:NSApp
+        [NSBundle loadNibNamed:@"main" owner:X11App.controller];
+        [NSNotificationCenter.defaultCenter addObserver:X11App
                                                selector:@selector (became_key:)
                                                    name:NSWindowDidBecomeKeyNotification
                                                  object:nil];
@@ -1354,6 +1373,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         /*
          * The xpr Quartz mode is statically linked into this server.
          * Initialize all the Quartz functions.
+         * Implemented in xprScreen.c
          */
         QuartzModeBundleInit();
 
@@ -1384,6 +1404,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         }
 
         /* Tell the server thread that it can proceed */
+        /* this starts the X11 Server thread */
+        /* implemented in quartzStartup.c */
         QuartzInitServer(argc, argv, envp);
 
         /* This must be done after QuartzInitServer because it can result in
@@ -1402,6 +1424,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
 
     [NSApp run];
     /* not reached */
+	return EXIT_SUCCESS;
 }
 
 @implementation X11Application (Private)

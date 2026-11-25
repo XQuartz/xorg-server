@@ -43,7 +43,7 @@
 
 @interface X11Application : NSApplication
 
-@property (nonatomic, readwrite, strong) X11Controller *controller;
+@property (nonatomic, readonly, strong) X11Controller *controller;
 @property (nonatomic, readonly, assign) OSX_BOOL x_active;
 
 /* X11 has the input focus: XQuartz is active, X11 has the input side, and no AppKit window is key. */
@@ -51,6 +51,19 @@
 
 /* The element of the window with this CGWindowID, or nil when the window is gone. */
 - (X11AccessibilityWindow *) accessibility_window_for_native_id:(uint32_t)native_id;
+
+/* By directly referencing X11Controller from X11Application, we avoid ensure the compiler doesn't think X11Controller is dead code. */
+@property (nullable, weak) X11Controller<NSApplicationDelegate> *delegate;
+/* Redeclare the IBOutlets that NSApplication.h doesn't, that Interface Builder special-cases. */
+@property (nullable, strong) IBOutlet NSMenu *mainMenu;
+@property (nullable, strong) IBOutlet NSMenu *dockMenu;
+@property (nullable, strong) IBOutlet NSMenu *helpMenu;
+@property (nullable, strong) IBOutlet NSMenu *windowsMenu;
+@property (nullable, strong) IBOutlet NSMenu *servicesMenu;
+- (IBAction)orderFrontStandardAboutPanel:(nullable id)sender;
+
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
 
 @end
 
@@ -100,7 +113,7 @@ X11ApplicationLaunchClient(const char *cmd);
 Bool
 X11ApplicationCanEnterRandR(void);
 
-void
+int
 X11ApplicationMain(int argc, char **argv, char **envp);
 
 extern Bool XQuartzScrollInDeviceDirection;

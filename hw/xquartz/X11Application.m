@@ -319,6 +319,55 @@ QuartzModeBundleInit(void);
     DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
 }
 
+/* Symbolic hotkey IDs from com.apple.symbolichotkeys */
+#define SYMBOLIC_HOTKEY_NEXT_WINDOW 27
+#define SYMBOLIC_HOTKEY_PREVIOUS_WINDOW 28
+
+/* Return YES if the key event matches the user's "Move focus to next window" or "Move focus to the previous window"
+ * hotkey. The Window menu item has a fixed key equivalent, so it does not follow a custom hotkey.
+ */
+static BOOL
+window_cycle_hotkey(NSEvent *e, int *request)
+{
+    static NSUserDefaults *hotkeyDefaults;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        hotkeyDefaults = [[NSUserDefaults alloc] initWithSuiteName:@"com.apple.symbolichotkeys"];
+    });
+
+    NSDictionary * const hotkeys = [hotkeyDefaults dictionaryForKey:@"AppleSymbolicHotKeys"];
+    NSUInteger const mask = NSEventModifierFlagShift | NSEventModifierFlagControl | NSEventModifierFlagOption |
+                            NSEventModifierFlagCommand;
+    NSUInteger const flags = e.modifierFlags & mask;
+    static const struct {
+        int id;
+        int request;
+    } cycle_hotkeys[] = {
+        { SYMBOLIC_HOTKEY_NEXT_WINDOW, AppleWMNextWindow },
+        { SYMBOLIC_HOTKEY_PREVIOUS_WINDOW, AppleWMPreviousWindow },
+    };
+
+    for (size_t i = 0; i < sizeof(cycle_hotkeys) / sizeof(cycle_hotkeys[0]); i++) {
+        NSDictionary * const hotkey = hotkeys[[NSString stringWithFormat:@"%d", cycle_hotkeys[i].id]];
+        if (![hotkey isKindOfClass:NSDictionary.class] || ![hotkey[@"enabled"] boolValue])
+            continue;
+
+        NSDictionary * const value = hotkey[@"value"];
+        NSArray * const parameters = [value isKindOfClass:NSDictionary.class] ? value[@"parameters"] : nil;
+        if (![parameters isKindOfClass:NSArray.class] || parameters.count < 3)
+            continue;
+
+        /* Parameters are: character code, virtual key code, modifier flags */
+        if ([parameters[1] unsignedIntegerValue] == e.keyCode &&
+            ([parameters[2] unsignedIntegerValue] & mask) == flags) {
+            *request = cycle_hotkeys[i].request;
+            return YES;
+        }
+    }
+
+    return NO;
+}
+
 - (void) sendEvent:(NSEvent *)e
 {
     /* Don't try sending to X if we haven't initialized.  This can happen if AppKit takes over
@@ -423,6 +472,7 @@ QuartzModeBundleInit(void);
         if (_x_active) {
             static BOOL do_swallow = NO;
             static int swallow_keycode;
+            int cycle_request;
 
             if ([e type] == NSKeyDown) {
                 /* Before that though, see if there are any global
@@ -433,6 +483,12 @@ QuartzModeBundleInit(void);
                     swallow_keycode = [e keyCode];
                     do_swallow = YES;
                     for_x = NO;
+                } else if (XQuartzEnableKeyEquivalents && window_cycle_hotkey(e, &cycle_request)) {
+                    swallow_keycode = [e keyCode];
+                    do_swallow = YES;
+                    for_x = NO;
+                    for_appkit = NO;
+                    DarwinSendDDXEvent(kXquartzControllerNotify, 1, cycle_request);
                 } else if (XQuartzEnableKeyEquivalents &&
                          xp_is_symbolic_hotkey_event([e eventRef])) {
                     swallow_keycode = [e keyCode];

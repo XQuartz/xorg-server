@@ -42,6 +42,9 @@
 @property (nonatomic, readwrite, strong) X11Controller *controller;
 @property (nonatomic, readonly, assign) OSX_BOOL x_active;
 
+@property (nullable, weak) X11Controller<NSApplicationDelegate> *delegate;
+@property (nullable, strong) IBOutlet NSMenu *mainMenu;
+
 @end
 
 extern X11Application * X11App;
@@ -67,7 +70,8 @@ X11ApplicationLaunchClient(const char *cmd);
 Bool
 X11ApplicationCanEnterRandR(void);
 
-void
+//_X_NORETURN
+int
 X11ApplicationMain(int argc, char **argv, char **envp);
 
 extern Bool XQuartzScrollInDeviceDirection;

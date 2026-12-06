@@ -10,15 +10,21 @@ endif
 
 libapplewm_dep = dependency('applewm', version: '>=1.4')
 
+# XSetIOErrorExitHandler is new in libX11 1.7.
+xpbproxy_x11_dep = dependency('x11', version: '>=1.7.0')
+
 cocoa = dependency('Cocoa', method: 'extraframework')
 coreservices = dependency('CoreServices', method: 'extraframework')
 
 # New pbproxy code uses ARC. NSUserDefaults+XQuartzDefaults.m does not, so it
 # stays in the outer library.
 libxpbproxy_core = static_library('xpbproxy_core',
-    ['xpb-types.m'],
+    ['xpb-types.m',
+     'xpb-x11.m',
+     'xpb-requestor.m',
+     'xpb-owner.m'],
     include_directories: ['..'],
-    dependencies: [coreservices],
+    dependencies: [coreservices, xpbproxy_x11_dep],
     objc_args: pbproxy_defs + ['-fobjc-arc'],
 )
 

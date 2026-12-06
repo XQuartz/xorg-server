@@ -31,6 +31,11 @@
 #include "pbproxy.h"
 #import "xpb-sync.h"
 #import "xpb-x11.h"
+#import "NSUserDefaults+XQuartzDefaults.h"
+
+#define Cursor X_Cursor
+#include <X11/extensions/security.h>
+#undef Cursor
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -141,6 +146,53 @@ open_display(void)
     }
 }
 
+/*
+ * Opens a second connection with an untrusted authorization. The SECURITY extension lets an untrusted (ssh -X) client
+ * write a property on, and send an event to, an untrusted window only. A requestor window on this connection lets such
+ * an owner answer pbproxy. Returns NULL if the server lacks SECURITY.
+ */
+static Display *
+open_untrusted_display(Display *trusted, XSecurityAuthorization *authId)
+{
+    XSecurityAuthorizationAttributes attributes = { 0 };
+    int major = 0, minor = 0;
+    Display *dpy;
+
+    if (!XSecurityQueryExtension(trusted, &major, &minor)) {
+        xpbproxy_log(OS_LOG_TYPE_DEFAULT, "the server lacks SECURITY; fetching selections as a trusted client");
+        return NULL;
+    }
+
+    Xauth *in = XSecurityAllocXauth();
+    if (!in)
+        return NULL;
+    in->name = "MIT-MAGIC-COOKIE-1";
+    in->name_length = (unsigned short)strlen(in->name);
+    attributes.trust_level = XSecurityClientUntrusted;
+
+    Xauth *out = XSecurityGenerateAuthorization(trusted, in, XSecurityTrustLevel, &attributes, authId);
+    XSecurityFreeXauth(in);
+    if (!out) {
+        xpbproxy_log(OS_LOG_TYPE_ERROR, "could not generate an untrusted authorization");
+        return NULL;
+    }
+
+    /* XSetAuthorization is process-wide. Only this thread opens displays, and it restores the default at once. */
+    XSetAuthorization(out->name, out->name_length, out->data, out->data_length);
+    dpy = XOpenDisplay(DisplayString(trusted));
+    XSetAuthorization(NULL, 0, NULL, 0);
+    XSecurityFreeXauth(out);
+    if (dpy)
+        XSetIOErrorExitHandler(dpy, setup_io_error_exit, NULL);
+
+    if (!dpy) {
+        xpbproxy_log(OS_LOG_TYPE_ERROR, "could not connect as an untrusted client");
+        XSecurityRevokeAuthorization(trusted, *authId);
+        *authId = 0;
+    }
+    return dpy;
+}
+
 int
 xpbproxy_run(void)
 {
@@ -155,6 +207,8 @@ xpbproxy_run(void)
     for (;;) {
         @autoreleasepool {
             Display *dpy;
+            Display *untrustedDpy = NULL;
+            XSecurityAuthorization authId = 0;
             dispatch_semaphore_t closed = dispatch_semaphore_create(0);
             __block BOOL started = NO;
             __block BOOL broke = NO;
@@ -162,11 +216,21 @@ xpbproxy_run(void)
             setup_connection_broke = NO;
             dpy = open_display();
 
+            if ([NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeySyncPasteboardFromUntrustedClients])
+                untrustedDpy = open_untrusted_display(dpy, &authId);
+
             dispatch_sync(xpb_queue, ^{
                 XPBDisplay *trusted = [[XPBDisplay alloc] initWithDisplay:dpy queue:xpb_queue name:@"trusted"];
-                XPBSync *sync = [[XPBSync alloc] initWithDisplay:trusted requestorDisplay:nil];
-                broke = setup_connection_broke || trusted.closed;
+                XPBDisplay *untrusted = nil;
+                if (untrustedDpy)
+                    untrusted = [[XPBDisplay alloc] initWithDisplay:untrustedDpy queue:xpb_queue name:@"untrusted"];
+
+                XPBSync *sync = [[XPBSync alloc] initWithDisplay:trusted requestorDisplay:untrusted];
+                broke = setup_connection_broke || trusted.closed || untrusted.closed;
                 if (!sync || broke) {
+                    if (authId && !broke)
+                        XSecurityRevokeAuthorization(dpy, authId);
+                    [untrusted close];
                     [trusted close];
                     return;
                 }

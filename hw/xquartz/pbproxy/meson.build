@@ -27,7 +27,7 @@ libxpbproxy_core = static_library('xpbproxy_core',
      'xpb-sync.m'],
     include_directories: ['..'],
     dependencies: [applewmproto_dep, libapplewm_dep, cocoa, coreservices, dependency('xfixes'),
-                   xpbproxy_x11_dep],
+                   dependency('xext'), xpbproxy_x11_dep],
     objc_args: pbproxy_defs + ['-fobjc-arc'],
 )
 
@@ -37,7 +37,7 @@ libxpbproxy = static_library('xpbproxy',
     link_whole: libxpbproxy_core,
     # link_whole merges the objects but not their dependencies.
     dependencies: [applewmproto_dep, libapplewm_dep, cocoa, coreservices, dependency('xfixes'),
-                   xpbproxy_x11_dep],
+                   dependency('xext'), xpbproxy_x11_dep],
     objc_args: pbproxy_defs,
 )
 

@@ -52,11 +52,25 @@ test('xpb-types', xpb_types_test, suite: 'xquartz')
 
 # standalone xpbproxy
 if build_standalone_pbproxy
-    executable('xpbproxy',
+    xpbproxy = executable('xpbproxy',
         'app-main.m',
         link_with: libxpbproxy,
         dependencies: [cocoa, dependency('x11')],
         objc_args: pbproxy_defs,
         install: true,
+    )
+
+    # Drives a standalone xpbproxy on Xvfb as X11 clients and as a Mac app.
+    xpbproxy_test = executable('xpbproxy-test',
+        'test/xpbproxy-test.m',
+        dependencies: [cocoa, dependency('x11'), dependency('xext')],
+        objc_args: ['-fobjc-arc'],
+    )
+    test('xpbproxy-sync',
+        find_program('test/run-xpbproxy-test.sh'),
+        args: [xpbproxy, xpbproxy_test],
+        is_parallel: false,
+        timeout: 300,
+        suite: 'xquartz',
     )
 endif

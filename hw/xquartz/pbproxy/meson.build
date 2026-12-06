@@ -16,27 +16,28 @@ xpbproxy_x11_dep = dependency('x11', version: '>=1.7.0')
 cocoa = dependency('Cocoa', method: 'extraframework')
 coreservices = dependency('CoreServices', method: 'extraframework')
 
-# New pbproxy code uses ARC. NSUserDefaults+XQuartzDefaults.m does not, so it
-# stays in the outer library.
+# pbproxy uses ARC. NSUserDefaults+XQuartzDefaults.m does not, so it stays in the outer library.
 libxpbproxy_core = static_library('xpbproxy_core',
-    ['xpb-types.m',
+    ['main.m',
+     'xpb-types.m',
      'xpb-x11.m',
      'xpb-requestor.m',
      'xpb-owner.m',
-     'xpb-pasteboard.m'],
+     'xpb-pasteboard.m',
+     'xpb-sync.m'],
     include_directories: ['..'],
-    dependencies: [cocoa, coreservices, xpbproxy_x11_dep],
+    dependencies: [applewmproto_dep, libapplewm_dep, cocoa, coreservices, dependency('xfixes'),
+                   xpbproxy_x11_dep],
     objc_args: pbproxy_defs + ['-fobjc-arc'],
 )
 
 libxpbproxy = static_library('xpbproxy',
-    ['../NSUserDefaults+XQuartzDefaults.m',
-     'main.m',
-     'x-input.m',
-     'x-selection.m'],
+    ['../NSUserDefaults+XQuartzDefaults.m'],
     include_directories: ['..'],
     link_whole: libxpbproxy_core,
-    dependencies: [applewmproto_dep, libapplewm_dep, dependency('xfixes'), dependency('x11')],
+    # link_whole merges the objects but not their dependencies.
+    dependencies: [applewmproto_dep, libapplewm_dep, cocoa, coreservices, dependency('xfixes'),
+                   xpbproxy_x11_dep],
     objc_args: pbproxy_defs,
 )
 

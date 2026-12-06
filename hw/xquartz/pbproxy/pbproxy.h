@@ -33,7 +33,7 @@
 
 #import  <Foundation/Foundation.h>
 
-#include <asl.h>
+#include <os/log.h>
 
 #define  Cursor X_Cursor
 #undef _SHAPE_H_
@@ -76,25 +76,12 @@ extern BOOL xpbproxy_have_xfixes;
 extern BOOL
 xpbproxy_input_register(void);
 
-/* os/log.c or app-main.m */
+/* from main.m */
 extern void
-ErrorF(const char *f, ...) _X_ATTRIBUTE_PRINTF(1, 2);
+xpbproxy_log(os_log_type_t type, const char *fmt, ...) _X_ATTRIBUTE_PRINTF(2, 3);
 
-/* from darwin.h */
-_X_ATTRIBUTE_PRINTF(6, 7)
-extern void
-xq_asl_log(int level, const char *subsystem, const char *file,
-           const char *function, int line, const char *fmt,
-           ...);
-
-#define ASL_LOG(level, subsystem, msg, args ...) xq_asl_log(level, subsystem, \
-                                                            __FILE__, \
-                                                            __FUNCTION__, \
-                                                            __LINE__, msg, \
-                                                            ## args)
-#define DebugF(msg, args ...)                    ASL_LOG(ASL_LEVEL_DEBUG, \
-                                                         "xpbproxy", msg, \
-                                                         ## args)
-#define TRACE()                                  DebugF("TRACE")
+#define ErrorF(msg, args ...) xpbproxy_log(OS_LOG_TYPE_ERROR, msg, ## args)
+#define DebugF(msg, args ...) xpbproxy_log(OS_LOG_TYPE_DEBUG, "%s: " msg, __func__, ## args)
+#define TRACE()               DebugF("TRACE")
 
 #endif /* PBPROXY_H */

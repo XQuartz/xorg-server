@@ -41,6 +41,7 @@ NSString * const XQuartzPrefKeySyncPasteboardToClipboard = @"sync_pasteboard_to_
 NSString * const XQuartzPrefKeySyncPasteboardToPrimary = @"sync_pasteboard_to_primary";
 NSString * const XQuartzPrefKeySyncClipboardToPasteBoard = @"sync_clipboard_to_pasteboard";
 NSString * const XQuartzPrefKeySyncPrimaryOnSelect = @"sync_primary_on_select";
+NSString * const XQuartzPrefKeySyncPasteboardConcealed = @"sync_pasteboard_concealed";
 
 @implementation NSUserDefaults (XQuartzDefaults)
 
@@ -133,6 +134,7 @@ NSString * const XQuartzPrefKeySyncPrimaryOnSelect = @"sync_primary_on_select";
             XQuartzPrefKeySyncPasteboardToPrimary : @(YES),
             XQuartzPrefKeySyncClipboardToPasteBoard : @(YES),
             XQuartzPrefKeySyncPrimaryOnSelect : @(NO),
+            XQuartzPrefKeySyncPasteboardConcealed : @(NO),
         };
 
         [defaults registerDefaults:defaultDefaultsDict];

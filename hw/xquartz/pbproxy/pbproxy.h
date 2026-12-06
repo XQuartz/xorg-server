@@ -33,7 +33,7 @@
 
 #import  <Foundation/Foundation.h>
 
-#include <asl.h>
+#include <os/log.h>
 
 #define  Cursor X_Cursor
 #undef _SHAPE_H_
@@ -76,25 +76,21 @@ extern BOOL xpbproxy_have_xfixes;
 extern BOOL
 xpbproxy_input_register(void);
 
-/* os/log.c or app-main.m */
-extern void
-ErrorF(const char *f, ...) _X_ATTRIBUTE_PRINTF(1, 2);
+/* from main.m */
+/* Shared os_log handle used throughout pbproxy. */
+extern os_log_t
+xpbproxy_log_handle(void);
 
-/* from darwin.h */
-_X_ATTRIBUTE_PRINTF(6, 7)
-extern void
-xq_asl_log(int level, const char *subsystem, const char *file,
-           const char *function, int line, const char *fmt,
-           ...);
+/*
+ * Wrap os_log directly so format strings stay at the call site.
+ * Use %{public}s for non-sensitive strings.
+ */
+#define XPB_LOG(...) os_log(xpbproxy_log_handle(), __VA_ARGS__)
+#define XPB_LOG_INFO(...) os_log_info(xpbproxy_log_handle(), __VA_ARGS__)
+#define XPB_LOG_ERROR(...) os_log_error(xpbproxy_log_handle(), __VA_ARGS__)
 
-#define ASL_LOG(level, subsystem, msg, args ...) xq_asl_log(level, subsystem, \
-                                                            __FILE__, \
-                                                            __FUNCTION__, \
-                                                            __LINE__, msg, \
-                                                            ## args)
-#define DebugF(msg, args ...)                    ASL_LOG(ASL_LEVEL_DEBUG, \
-                                                         "xpbproxy", msg, \
-                                                         ## args)
-#define TRACE()                                  DebugF("TRACE")
+#define ErrorF(msg, args ...) XPB_LOG_ERROR(msg, ## args)
+#define DebugF(msg, args ...) os_log_debug(xpbproxy_log_handle(), "%{public}s: " msg, __func__, ## args)
+#define TRACE()               DebugF("TRACE")
 
 #endif /* PBPROXY_H */

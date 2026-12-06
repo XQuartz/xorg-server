@@ -454,12 +454,12 @@ QuartzModeBundleInit(void);
                     order_all_windows = [NSUserDefaults.globalDefaults boolForKey:@"AppleSpacesSwitchOnActivate"];
                 }
 
-                /* TODO: In the workspaces && !AppleSpacesSwitchOnActivate case, the windows are ordered
+                /* A click on the Dock icon also sends a reopen event. applicationShouldHandleReopen:hasVisibleWindows:
+                 * forwards it to the window manager, which restores a minimized window if none is visible.
+                 *
+                 * TODO: In the workspaces && !AppleSpacesSwitchOnActivate case, the windows are ordered
                  *       correctly, but we need to activate the top window on this space if there is
                  *       none active.
-                 *
-                 *       If there are no active windows, and there are minimized windows, we should
-                 *       be restoring one of them.
                  */
                 if ([e data2] & 0x10) {         // 0x10 (bfCPSOrderAllWindowsForward) is set when we use cmd-tab or the dock icon
                     DarwinSendDDXEvent(kXquartzBringAllToFront, 1, order_all_windows);

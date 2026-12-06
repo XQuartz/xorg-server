@@ -850,6 +850,18 @@ extern char *bundle_id_prefix;
     DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMShowAll);
 }
 
+/* AppKit restores a minimized window on reopen only for its own windows. quartz-wm manages the X11 windows, so
+ * it decides whether to restore one.  Send the event over to quartz-wm.
+ */
+- (OSX_BOOL) applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(OSX_BOOL)flag
+{
+    if ((AppleWMSelectedEvents() & AppleWMControllerNotifyMask) == 0)
+        return YES;
+
+    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMReopenApplication);
+    return NO;
+}
+
 - (NSApplicationTerminateReply) applicationShouldTerminate:sender
 {
     NSString *msg;

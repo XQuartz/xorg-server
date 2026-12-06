@@ -32,6 +32,7 @@
 #import "x-selection.h"
 
 #include <pthread.h>
+#include <string.h>
 #include <unistd.h>
 #include <X11/extensions/applewm.h>
 
@@ -69,9 +70,50 @@ x_io_error_handler(Display *dpy)
     return 0;
 }
 
+void
+xpbproxy_log(os_log_type_t type, const char *fmt, ...)
+{
+    static os_log_t log;
+    static dispatch_once_t once;
+    char *msg = NULL;
+    va_list args;
+
+    dispatch_once(&once, ^{
+        log = os_log_create(BUNDLE_ID_PREFIX ".X11", "pbproxy");
+    });
+
+    if (!os_log_type_enabled(log, type))
+        return;
+
+    va_start(args, fmt);
+    if (vasprintf(&msg, fmt, args) < 0)
+        msg = NULL;
+    va_end(args);
+
+    if (msg) {
+        /* Messages from ErrorF callers end in a newline, which os_log does not need. */
+        size_t len = strlen(msg);
+        if (len && msg[len - 1] == '\n')
+            msg[len - 1] = '\0';
+        os_log_with_type(log, type, "%{public}s", msg);
+        free(msg);
+    }
+}
+
 static int
 x_error_handler(Display *dpy, XErrorEvent *errevent)
 {
+    char text[128] = "";
+
+    /*
+     * Errors are routine here: a requestor or owner can exit at any time.
+     * Log them, so that a failed transfer leaves evidence.
+     */
+    XGetErrorText(dpy, errevent->error_code, text, sizeof(text));
+    xpbproxy_log(OS_LOG_TYPE_DEFAULT,
+                 "X error: %s (request %u.%u, resource 0x%lx, serial %lu)",
+                 text, errevent->request_code, errevent->minor_code,
+                 errevent->resourceid, errevent->serial);
     return 0;
 }
 

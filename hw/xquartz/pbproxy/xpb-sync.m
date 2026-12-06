@@ -152,6 +152,8 @@ shared_pasteboard(void)
     BOOL _started;
     BOOL _closedHandlerCalled;
     BOOL _managerPaused;
+    /* The value of sync_pasteboard_from_untrusted_clients when the session started. */
+    BOOL _untrustedRequested;
     NSMutableDictionary<NSNumber *, XPBCapture *> *_captures;
 
     Atom _CLIPBOARD, _PRIMARY, _MANAGER, _TARGETS, _COMPOUND_TEXT;
@@ -359,6 +361,16 @@ shared_pasteboard(void)
     prefs.pasteboard_to_clipboard = [defaults boolForKey:XQuartzPrefKeySyncPasteboardToClipboard];
     prefs.allow_concealed = [defaults boolForKey:XQuartzPrefKeySyncPasteboardConcealed];
     _prefs = prefs;
+
+    /* The untrusted connection is established only at session start, so changing this preference requires reconnecting. */
+    BOOL wantUntrusted = [defaults boolForKey:XQuartzPrefKeySyncPasteboardFromUntrustedClients];
+    if (!_started)
+        _untrustedRequested = wantUntrusted;
+    else if (wantUntrusted != _untrustedRequested) {
+        XPB_LOG("sync_pasteboard_from_untrusted_clients changed; reconnecting");
+        [self connectionClosed];
+        return;
+    }
     self.allowConcealed = prefs.allow_concealed;
 
     if (!prefs.active || !prefs.pasteboard_to_clipboard) {

@@ -32,6 +32,7 @@
 #import "x-selection.h"
 
 #include <pthread.h>
+#include <string.h>
 #include <unistd.h>
 #include <X11/extensions/applewm.h>
 
@@ -69,9 +70,30 @@ x_io_error_handler(Display *dpy)
     return 0;
 }
 
+os_log_t
+xpbproxy_log_handle(void)
+{
+    static os_log_t log;
+    static dispatch_once_t once;
+
+    dispatch_once(&once, ^{
+        log = os_log_create(BUNDLE_ID_PREFIX ".X11", "pbproxy");
+    });
+    return log;
+}
+
 static int
 x_error_handler(Display *dpy, XErrorEvent *errevent)
 {
+    char text[128] = "";
+
+    /*
+     * Errors are routine here: a requestor or owner can exit at any time.
+     * Log them, so that a failed transfer leaves evidence.
+     */
+    XGetErrorText(dpy, errevent->error_code, text, sizeof(text));
+    XPB_LOG("X error: %{public}s (request %u.%u, resource 0x%lx, serial %lu)", text, errevent->request_code,
+            errevent->minor_code, errevent->resourceid, errevent->serial);
     return 0;
 }
 

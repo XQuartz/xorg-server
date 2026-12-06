@@ -680,11 +680,6 @@ get_property(Window win, Atom property, struct propdata *pdata, Bool delete,
          * We want the length in bytes.
          */
         length = strlen(bytes);
-
-        if (length < 50) {
-            DebugF("UTF-8: %s\n", bytes);
-            DebugF("UTF-8 length: %lu\n", length);
-        }
     }
     else {
         DebugF("Latin-1\n");

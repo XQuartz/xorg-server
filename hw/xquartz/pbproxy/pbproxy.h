@@ -1,6 +1,6 @@
 /* pbproxy.h
  *
- * Copyright (c) 2002-2012 Apple Inc. All rights reserved.
+ * Copyright (c) 2002-2026 Apple Inc. All rights reserved.
  *
  * Permission is hereby granted, free of charge, to any person
  * obtaining a copy of this software and associated documentation files
@@ -39,49 +39,29 @@
 #undef _SHAPE_H_
 #include <X11/Xfuncproto.h>
 #include <X11/Xlib.h>
-#include <X11/extensions/shape.h>
 #undef   Cursor
 
 #ifdef STANDALONE_XPBPROXY
-/* Just used for the standalone to respond to SIGHUP to reload prefs */
-extern BOOL xpbproxy_prefs_reload;
-
-/* Setting this to YES (for the standalone app) causes us to ignore the
- * 'sync_pasteboard' defaults preference since we assume it to be on... this is
- * mainly useful for debugging/developing xpbproxy with XQuartz still running.
- * Just disable the one in the server with X11's preference pane, then run
- * the standalone app.
+/*
+ * YES in the standalone xpbproxy, which then ignores the sync_pasteboard preference. To develop xpbproxy with XQuartz
+ * running, turn sync off in XQuartz's preferences, then run the standalone program.
  */
 extern BOOL xpbproxy_is_standalone;
 #endif
 
 /* from main.m */
-extern void
-xpbproxy_set_is_active(BOOL state);
-extern BOOL
-xpbproxy_get_is_active(void);
-extern id
-xpbproxy_selection_object(void);
-extern Time
-xpbproxy_current_timestamp(void);
+
+/*
+ * Connects to the X server and runs the sync. Reconnects after a lost connection, so it returns only on a fatal error.
+ */
 extern int
 xpbproxy_run(void);
 
-extern Display *xpbproxy_dpy;
-extern int xpbproxy_apple_wm_event_base, xpbproxy_apple_wm_error_base;
-extern int xpbproxy_xfixes_event_base, xpbproxy_xfixes_error_base;
-extern BOOL xpbproxy_have_xfixes;
+/* Reloads the preferences. Safe to call from any thread. */
+extern void
+xpbproxy_reload_preferences(void);
 
-/* from x-input.m */
-extern BOOL
-xpbproxy_input_register(void);
-
-/* from main.m */
 extern void
 xpbproxy_log(os_log_type_t type, const char *fmt, ...) _X_ATTRIBUTE_PRINTF(2, 3);
-
-#define ErrorF(msg, args ...) xpbproxy_log(OS_LOG_TYPE_ERROR, msg, ## args)
-#define DebugF(msg, args ...) xpbproxy_log(OS_LOG_TYPE_DEBUG, "%s: " msg, __func__, ## args)
-#define TRACE()               DebugF("TRACE")
 
 #endif /* PBPROXY_H */

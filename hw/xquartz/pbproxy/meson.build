@@ -22,9 +22,10 @@ libxpbproxy_core = static_library('xpbproxy_core',
     ['xpb-types.m',
      'xpb-x11.m',
      'xpb-requestor.m',
-     'xpb-owner.m'],
+     'xpb-owner.m',
+     'xpb-pasteboard.m'],
     include_directories: ['..'],
-    dependencies: [coreservices, xpbproxy_x11_dep],
+    dependencies: [cocoa, coreservices, xpbproxy_x11_dep],
     objc_args: pbproxy_defs + ['-fobjc-arc'],
 )
 

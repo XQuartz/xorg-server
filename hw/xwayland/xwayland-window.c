@@ -47,7 +47,9 @@
 #include "xwayland-window.h"
 #include "xwayland-window-buffers.h"
 #include "xwayland-shm.h"
+#ifdef XWL_HAS_GLAMOR
 #include "xwayland-dmabuf.h"
+#endif
 
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "tearing-control-v1-client-protocol.h"

@@ -18,3 +18,6 @@
 
 /* Enable XDG portal integration */
 #mesondefine XWL_HAS_EI_PORTAL
+
+/* Build Xwayland with DRM lease support */
+#mesondefine XWL_HAS_DRM_LEASE

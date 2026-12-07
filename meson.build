@@ -521,6 +521,7 @@ if not dri_dep.found()
 endif
 
 libdrm_dep = dependency('libdrm', version: libdrm_req, required: false)
+build_xwayland_drm_lease = build_xwayland and libdrm_dep.found()
 
 if get_option('dri1') == 'auto'
     build_dri1 = xf86driproto_dep.found() and libdrm_dep.found()

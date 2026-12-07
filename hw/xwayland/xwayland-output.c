@@ -1240,9 +1240,11 @@ xwl_screen_init_output(struct xwl_screen *xwl_screen)
     rp->rrModeDestroy = xwl_randr_mode_destroy;
 #endif
 
+#ifdef XWL_HAS_DRM_LEASE
     rp->rrRequestLease = xwl_randr_request_lease;
     rp->rrGetLease = xwl_randr_get_lease;
     rp->rrTerminateLease = xwl_randr_terminate_lease;
+#endif
 
     return TRUE;
 }

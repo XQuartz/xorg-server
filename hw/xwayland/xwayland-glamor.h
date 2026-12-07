@@ -33,7 +33,6 @@
 #include <wayland-client.h>
 
 #include "xwayland-types.h"
-#include "xwayland-glamor-gbm.h"
 #include "dri3.h"
 
 typedef enum _xwl_glamor_mode_flags{

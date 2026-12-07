@@ -63,6 +63,7 @@
 #endif
 #ifdef XWL_HAS_GLAMOR
 #include "xwayland-glamor.h"
+#include "xwayland-glamor-gbm.h"
 #endif
 
 #ifdef MITSHM

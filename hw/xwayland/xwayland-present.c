@@ -700,6 +700,7 @@ xwl_present_maybe_set_reason(struct xwl_window *xwl_window, PresentFlipReason *r
     if (!reason || xwl_screen->dmabuf_protocol_version < 4)
         return;
 
+#ifdef XWL_HAS_GLAMOR
     if (xwl_window->feedback.unprocessed_feedback_pending) {
         xwl_window->feedback.unprocessed_feedback_pending = 0;
 
@@ -711,6 +712,7 @@ xwl_present_maybe_set_reason(struct xwl_window *xwl_window, PresentFlipReason *r
 
         *reason = PRESENT_FLIP_REASON_BUFFER_FORMAT;
     }
+#endif
 }
 
 static int

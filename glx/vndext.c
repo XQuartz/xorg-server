@@ -245,7 +245,7 @@ GlxExtensionInit(void)
 
     /* We'd better have found at least one vendor */
     for (int i = 0; i < screenInfo.numScreens; i++)
-        if (GlxGetVendorForScreen(serverClient, screenInfo.screens[i]))
+        if (GlxGetVendorForScreen(NULL, screenInfo.screens[i]))
             return;
     extEntry->base = 0;
 }

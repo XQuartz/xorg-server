@@ -482,6 +482,22 @@ send_client_message(WindowPtr pDest, Mask mask, WindowPtr pAbout, Atom type, CAR
 /* EWMH source indication for a request from a pager */
 #define EWMH_SOURCE_PAGER 2
 
+/* _NET_MOVERESIZE_WINDOW flags: the values that the message sets, and the source */
+#define EWMH_MOVERESIZE_X            (1 << 8)
+#define EWMH_MOVERESIZE_Y            (1 << 9)
+#define EWMH_MOVERESIZE_WIDTH        (1 << 10)
+#define EWMH_MOVERESIZE_HEIGHT       (1 << 11)
+#define EWMH_MOVERESIZE_SOURCE_PAGER (EWMH_SOURCE_PAGER << 12)
+
+/* X protocol coordinates are 16 bits. The values come from AX clients, so clamp them before the arithmetic. */
+#define MAX_FRAME_VALUE 32767
+
+static int32_t
+clamp_int32(int32_t value, int32_t minimum, int32_t maximum)
+{
+    return value < minimum ? minimum : value > maximum ? maximum : value;
+}
+
 void
 QuartzAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t b)
 {
@@ -530,6 +546,57 @@ QuartzAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int3
         else if (QuartzHasAtom(&protocols, xa_wm_delete_window()))
             send_client_message(pClient, NoEventMask, pClient, xa_wm_protocols(), xa_wm_delete_window(), now, 0, 0,
                                 0);
+        break;
+    }
+
+    /* One _NET_MOVERESIZE_WINDOW message sets the parts that the action changes. With NorthWest gravity, x and y give
+     * the top-left of the frame in root coordinates (ICCCM 4.1.2.3). The message sizes the client window, so take off
+     * the decoration that the window manager adds.
+     */
+    case XQuartzAXActionMove:
+    case XQuartzAXActionResize:
+    case XQuartzAXActionMoveResize: {
+        Bool const move = action != XQuartzAXActionResize;
+        Bool const resize = action != XQuartzAXActionMove;
+        uint32_t const needed = (move ? XQuartzAXWindowCanMove : 0) | (resize ? XQuartzAXWindowCanResize : 0);
+        ScreenPtr pScreen = pTop->drawable.pScreen;
+        int bw = wBorderWidth(pTop);
+        CARD32 message_flags = NorthWestGravity | EWMH_MOVERESIZE_SOURCE_PAGER;
+        int32_t x = 0, y = 0, width = 0, height = 0;
+
+        if (wm_state != WM_STATE_NORMAL || (flags & needed) != needed)
+            break;
+
+        if (action == XQuartzAXActionMoveResize) {
+            x = XQuartzAXPairFirst(a);
+            y = XQuartzAXPairSecond(a);
+            width = XQuartzAXPairFirst(b);
+            height = XQuartzAXPairSecond(b);
+        }
+        else if (move) {
+            x = a;
+            y = b;
+        }
+        else {
+            width = a;
+            height = b;
+        }
+
+        if (move) {
+            x = clamp_int32(x, -MAX_FRAME_VALUE, MAX_FRAME_VALUE) - (pScreen->x + darwinMainScreenX);
+            y = clamp_int32(y, -MAX_FRAME_VALUE, MAX_FRAME_VALUE) - (pScreen->y + darwinMainScreenY);
+            message_flags |= EWMH_MOVERESIZE_X | EWMH_MOVERESIZE_Y;
+        }
+        if (resize) {
+            width = clamp_int32(width, 1, MAX_FRAME_VALUE) -
+                    (pTop->drawable.width + 2 * bw - pClient->drawable.width);
+            height = clamp_int32(height, 1, MAX_FRAME_VALUE) -
+                     (pTop->drawable.height + 2 * bw - pClient->drawable.height);
+            width = width > 1 ? width : 1;
+            height = height > 1 ? height : 1;
+            message_flags |= EWMH_MOVERESIZE_WIDTH | EWMH_MOVERESIZE_HEIGHT;
+        }
+        send_client_message(pRoot, wm_mask, pClient, xa_net_moveresize_window(), message_flags, x, y, width, height);
         break;
     }
     }

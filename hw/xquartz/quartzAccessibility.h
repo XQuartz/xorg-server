@@ -55,7 +55,31 @@ enum {
     XQuartzAXActionMinimize,
     XQuartzAXActionRestore,
     XQuartzAXActionClose,
+    XQuartzAXActionMove,        /* a, b: new top-left of the frame in CG global coordinates */
+    XQuartzAXActionResize,      /* a, b: new frame width and height */
+    XQuartzAXActionMoveResize,  /* a: new top-left, b: new size, each from XQuartzAXPackPair() */
 };
+
+/* An event carries four values, so a move with a resize packs each pair into one value. Both parts are 16 bits,
+ * the range of X protocol coordinates.
+ */
+static inline int32_t
+XQuartzAXPackPair(int32_t first, int32_t second)
+{
+    return (int32_t)((uint32_t)(uint16_t)first | ((uint32_t)(uint16_t)second << 16));
+}
+
+static inline int32_t
+XQuartzAXPairFirst(int32_t pair)
+{
+    return (int16_t)((uint32_t)pair & 0xffff);
+}
+
+static inline int32_t
+XQuartzAXPairSecond(int32_t pair)
+{
+    return (int16_t)((uint32_t)pair >> 16);
+}
 
 /* Server thread. Call once in each server generation. */
 void

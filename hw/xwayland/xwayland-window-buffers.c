@@ -31,9 +31,9 @@
 #include "xwayland-window.h"
 #include "xwayland-pixmap.h"
 #include "xwayland-screen.h"
-#include "xwayland-glamor-gbm.h"
 #include "xwayland-window-buffers.h"
 #ifdef XWL_HAS_GLAMOR
+#include "xwayland-glamor-gbm.h"
 #include "glamor.h"
 #endif
 #include "dri3.h"

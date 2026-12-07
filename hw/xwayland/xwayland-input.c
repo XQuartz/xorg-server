@@ -27,7 +27,6 @@
 #include <math.h>
 #include <xwayland-config.h>
 
-#include <linux/input.h>
 #include <sys/mman.h>
 
 #include <inputstr.h>
@@ -900,19 +899,19 @@ pointer_handle_button(void *data, struct wl_pointer *pointer, uint32_t serial,
     xwl_seat->xwl_screen->serial = serial;
 
     switch (button) {
-    case BTN_LEFT:
+    case 0x110: /* BTN_LEFT   */
         index = 1;
         break;
-    case BTN_MIDDLE:
+    case 0x112: /* BTN_MIDDLE */
         index = 2;
         break;
-    case BTN_RIGHT:
+    case 0x111: /* BTN_RIGHT  */
         index = 3;
         break;
     default:
         /* Skip indexes 4-7: they are used for vertical and horizontal scroll.
            The rest of the buttons go in order: BTN_SIDE becomes 8, etc. */
-        index = 8 + button - BTN_SIDE;
+        index = 8 + button - 0x113; /* BTN_SIDE */
         break;
     }
 
@@ -1200,8 +1199,9 @@ maybe_toggle_fake_grab(struct xwl_seat *xwl_seat, uint32_t key)
     state_rec = xwl_seat->keyboard->key->xkbInfo->state;
     xkb_state = (XkbStateFieldFromRec(&state_rec) & 0xff);
 
-    if (((key == KEY_LEFTSHIFT || key == KEY_RIGHTSHIFT) && (xkb_state & ControlMask)) ||
-        ((key == KEY_LEFTCTRL || key == KEY_RIGHTCTRL) && (xkb_state & ShiftMask))) {
+    /* Linux key codes: 42 KEY_LEFTSHIFT, 54 KEY_RIGHTSHIFT, 29 KEY_LEFTCTRL, 97 KEY_RIGHTCTRL */
+    if (((key == 42 || key == 54) && (xkb_state & ControlMask)) ||
+        ((key == 29 || key == 97) && (xkb_state & ShiftMask))) {
 
         xwl_screen->has_grab = !xwl_screen->has_grab;
 

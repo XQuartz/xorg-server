@@ -164,6 +164,14 @@ X11Application *X11App;
 @property (nonatomic, readwrite, retain) NSMutableDictionary<NSNumber *, X11AccessibilityWindow *> *ax_windows_by_id;
 @property (nonatomic, readwrite, retain) id ax_main_element;
 @property (nonatomic, readwrite, retain) id ax_focused_element;
+
+/* The open Dock request. A request id is valid only until activation ends the request, and id 0 is valid, so a
+ * separate flag tells whether a request is open.
+ */
+@property (nonatomic, readwrite, assign) NSInteger attention_request;
+@property (nonatomic, readwrite, assign) OSX_BOOL attention_request_open;
+
+- (void) set_user_attention:(int)level;
 @end
 
 @implementation X11Application
@@ -643,6 +651,35 @@ x11_front_window_id(void)
     XQuartzScrollInDeviceDirection = [defaults boolForKey:XQuartzPrefKeyScrollInDeviceDirection];
 }
 
+#pragma mark User attention
+
+- (void) cancel_user_attention
+{
+    if (!self.attention_request_open)
+        return;
+    [self cancelUserAttentionRequest:self.attention_request];
+    self.attention_request_open = NO;
+}
+
+- (void) set_user_attention:(int)level
+{
+    [self cancel_user_attention];
+
+    /* AppKit does not bounce an active application, so a request then would only hold a stale id. */
+    if (level == AppleWMAttentionNone || self.isActive)
+        return;
+
+    self.attention_request = [self requestUserAttention:level >= AppleWMAttentionCritical ? NSCriticalRequest
+                                                                                          : NSInformationalRequest];
+    self.attention_request_open = YES;
+}
+
+/* AppKit ends the request itself when the user activates X11. */
+- (void) user_attention_became_active:(NSNotification *)notification
+{
+    self.attention_request_open = NO;
+}
+
 #pragma mark Accessibility
 
 - (OSX_BOOL) accessibility_x_focused
@@ -843,6 +880,14 @@ X11ApplicationSetCanQuit(int state)
 }
 
 void
+X11ApplicationSetUserAttention(int level)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [X11App set_user_attention:level];
+    });
+}
+
+void
 X11ApplicationServerReady(void)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1016,6 +1061,10 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         [NSNotificationCenter.defaultCenter addObserver:NSApp
                                                selector:@selector (screen_params_changed:)
                                                    name:NSApplicationDidChangeScreenParametersNotification
+                                                 object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:NSApp
+                                               selector:@selector (user_attention_became_active:)
+                                                   name:NSApplicationDidBecomeActiveNotification
                                                  object:nil];
         for (NSNotificationName name in @[NSApplicationDidBecomeActiveNotification,
                                           NSApplicationDidResignActiveNotification,

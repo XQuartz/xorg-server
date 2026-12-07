@@ -75,6 +75,9 @@ void
 X11ApplicationSetFrontProcess(void);
 void
 X11ApplicationSetCanQuit(int state);
+/* Server thread. LEVEL is AppleWMAttentionNone, AppleWMAttentionInformational or AppleWMAttentionCritical. */
+void
+X11ApplicationSetUserAttention(int level);
 void
 X11ApplicationServerReady(void);
 void

@@ -517,6 +517,37 @@ ProcAppleWMSetCanQuit(register ClientPtr client)
     return Success;
 }
 
+/* The index of the client that sent the last level above 0, or -1. A client that exits cannot end its own request. */
+static int attention_client = -1;
+
+static int
+ProcAppleWMSetUserAttention(register ClientPtr client)
+{
+    REQUEST(xAppleWMSetUserAttentionReq);
+
+    REQUEST_SIZE_MATCH(xAppleWMSetUserAttentionReq);
+
+    if (stuff->level > AppleWMAttentionCritical) {
+        client->errorValue = stuff->level;
+        return BadValue;
+    }
+
+    attention_client = stuff->level != AppleWMAttentionNone ? client->index : -1;
+    X11ApplicationSetUserAttention(stuff->level);
+    return Success;
+}
+
+static void
+attention_client_state(CallbackListPtr *pcbl, void *unused, void *calldata)
+{
+    ClientPtr client = ((NewClientInfoRec *)calldata)->client;
+
+    if (client->clientState != ClientStateGone || client->index != attention_client)
+        return;
+    attention_client = -1;
+    X11ApplicationSetUserAttention(AppleWMAttentionNone);
+}
+
 /* frame functions */
 
 static int
@@ -702,6 +733,9 @@ ProcAppleWMDispatch(register ClientPtr client)
     case X_AppleWMSetCanQuit:
         return ProcAppleWMSetCanQuit(client);
 
+    case X_AppleWMSetUserAttention:
+        return ProcAppleWMSetUserAttention(client);
+
     case X_AppleWMFrameGetRect:
         return ProcAppleWMFrameGetRect(client);
 
@@ -765,6 +799,10 @@ void
 AppleWMExtensionInit(AppleWMProcsPtr procsPtr)
 {
     ExtensionEntry* extEntry;
+
+    /* dix frees the callback lists at each server reset, and the reset closes the owner of the request. */
+    AddCallback(&ClientStateCallback, attention_client_state, NULL);
+    attention_client = -1;
 
     ClientType = CreateNewResourceType(WMFreeClient, "WMClient");
     EventType = CreateNewResourceType(WMFreeEvents, "WMEvent");

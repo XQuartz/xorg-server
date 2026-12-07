@@ -33,6 +33,8 @@
 
 #include <X11/Xdefs.h>
 
+#include "quartzAccessibility.h"
+
 #if __OBJC__
 
 #import "X11Controller.h"
@@ -45,6 +47,14 @@
 @end
 
 extern X11Application * X11App;
+
+@class X11AccessibilityWindowState;
+
+/* Server thread. Hands the states to the main thread. The states never change, so the main thread uses them as they
+ * are.
+ */
+void
+X11ApplicationSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *states);
 
 #endif /* __OBJC__ */
 

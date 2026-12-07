@@ -166,6 +166,8 @@ QuartzBlockHandler(void *blockData, void *pTimeout)
         objc_autoreleasePoolPop(poolToken);
     }
     poolToken = objc_autoreleasePoolPush();
+
+    QuartzAccessibilityFlush(pTimeout);
 }
 
 /*
@@ -217,6 +219,8 @@ QuartzInitOutput(int argc,
 
     // Do display mode specific initialization
     quartzProcs->DisplayInit();
+
+    QuartzAccessibilityInit();
 }
 
 /*
@@ -242,6 +246,9 @@ QuartzUpdateScreens(void)
     int x, y, width, height, sx, sy;
     xEvent e;
     BoxRec bounds;
+
+    /* The global coordinates of every window change with the screen origins. */
+    QuartzAccessibilityWindowsChanged();
 
     if (noPseudoramiXExtension || screenInfo.numScreens != 1) {
         /* FIXME: if not using Xinerama, we have multiple screens, and

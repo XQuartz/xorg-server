@@ -45,6 +45,26 @@
  */
 #define PENDING_MINIMIZED_SECONDS 2.0
 
+/* How long a requested frame overrides the snapshot. quartz-wm moves the window later, in another process. */
+#define PENDING_FRAME_SECONDS 1.0
+
+/* X protocol coordinates are 16 bits, so a larger value from an AX client cannot be a real position or size. */
+#define MAX_FRAME_VALUE 32767
+
+static int32_t
+clamp_frame_value(double value, double minimum)
+{
+    return (int32_t)lround(fmin(fmax(value, minimum), MAX_FRAME_VALUE));
+}
+
+/* Size hints and rounding can change a requested frame by a point. */
+static OSX_BOOL
+frames_match(CGRect a, CGRect b)
+{
+    return fabs(a.origin.x - b.origin.x) < 1 && fabs(a.origin.y - b.origin.y) < 1 &&
+           fabs(a.size.width - b.size.width) < 1 && fabs(a.size.height - b.size.height) < 1;
+}
+
 @implementation X11AccessibilityWindowState
 
 - (instancetype) initWithNativeID:(uint32_t)native_id
@@ -105,7 +125,9 @@
 
 @end
 
-/* Converts a rectangle in CG global coordinates (top-left origin) to AppKit screen coordinates. */
+/* Converts between CG global coordinates (top-left origin) and AppKit screen coordinates. The conversion is its own
+ * inverse.
+ */
 static CGRect
 flip_rect(CGRect r)
 {
@@ -218,6 +240,11 @@ flip_rect(CGRect r)
     OSX_BOOL _has_pending_minimized;
     OSX_BOOL _pending_minimized;
     NSUInteger _minimized_requests;
+
+    /* A move or resize that was sent, in CG global coordinates, until a snapshot shows it or it expires */
+    OSX_BOOL _has_pending_frame;
+    CGRect _pending_frame;
+    NSUInteger _frame_requests;
 }
 
 - (instancetype) initWithState:(X11AccessibilityWindowState *)state
@@ -297,6 +324,77 @@ flip_rect(CGRect r)
         [self postMinimizedNotification:self.snapshotMinimized];
 }
 
+- (void) postFrameNotificationsFrom:(CGRect)from to:(CGRect)to
+{
+    if (!CGPointEqualToPoint(from.origin, to.origin))
+        NSAccessibilityPostNotification(self, NSAccessibilityWindowMovedNotification);
+    if (!CGSizeEqualToSize(from.size, to.size))
+        NSAccessibilityPostNotification(self, NSAccessibilityWindowResizedNotification);
+}
+
+- (void) setAccessibilityFrame:(NSRect)cocoa_frame
+{
+    CGRect const current = _has_pending_frame ? _pending_frame : _state.frame;
+    CGRect const requested = flip_rect(cocoa_frame);
+    CGRect frame = current;
+    NSUInteger request;
+    uint32_t const native_id = _native_id;
+
+    if (!isfinite(requested.origin.x) || !isfinite(requested.origin.y) || !isfinite(requested.size.width) ||
+        !isfinite(requested.size.height))
+        return;
+
+    /* AppKit sets AXPosition and AXSize through this method, and keeps the other half of the frame. */
+    BOOL const move = (_state.flags & XQuartzAXWindowCanMove) &&
+                      (fabs(requested.origin.x - current.origin.x) >= 1 ||
+                       fabs(requested.origin.y - current.origin.y) >= 1);
+    BOOL const resize = (_state.flags & XQuartzAXWindowCanResize) &&
+                        (fabs(requested.size.width - current.size.width) >= 1 ||
+                         fabs(requested.size.height - current.size.height) >= 1);
+    int32_t const x = clamp_frame_value(requested.origin.x, -MAX_FRAME_VALUE);
+    int32_t const y = clamp_frame_value(requested.origin.y, -MAX_FRAME_VALUE);
+    int32_t const width = clamp_frame_value(requested.size.width, 1);
+    int32_t const height = clamp_frame_value(requested.size.height, 1);
+
+    if (move)
+        frame.origin = requested.origin;
+    if (resize)
+        frame.size = requested.size;
+
+    /* One message for both, so the window manager changes the frame once. */
+    if (move && resize)
+        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionMoveResize, native_id,
+                           XQuartzAXPackPair(x, y), XQuartzAXPackPair(width, height));
+    else if (move)
+        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionMove, native_id, x, y);
+    else if (resize)
+        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionResize, native_id, width, height);
+    if (CGRectEqualToRect(frame, current))
+        return;
+
+    /* Count the request only after the early return. A request that changes nothing must not cancel the expiry of a
+     * request that is still pending.
+     */
+    request = ++_frame_requests;
+    _has_pending_frame = YES;
+    _pending_frame = frame;
+
+    /* A refused request changes nothing, so no snapshot ends the pending state. */
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PENDING_FRAME_SECONDS * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        X11AccessibilityWindow * const window = [X11App accessibility_window_for_native_id:native_id];
+        [window expireFrameRequest:request];
+    });
+}
+
+- (void) expireFrameRequest:(NSUInteger)request
+{
+    if (request != _frame_requests || !_has_pending_frame)
+        return;
+    _has_pending_frame = NO;
+    [self postFrameNotificationsFrom:_pending_frame to:_state.frame];
+}
+
 - (void) updateState:(X11AccessibilityWindowState *)state
 {
     X11AccessibilityWindowState * const old = [_state autorelease];
@@ -306,10 +404,18 @@ flip_rect(CGRect r)
 
     if (![old.title isEqualToString:state.title])
         NSAccessibilityPostNotification(self, NSAccessibilityTitleChangedNotification);
-    if (!CGPointEqualToPoint(old.frame.origin, state.frame.origin))
-        NSAccessibilityPostNotification(self, NSAccessibilityWindowMovedNotification);
-    if (!CGSizeEqualToSize(old.frame.size, state.frame.size))
-        NSAccessibilityPostNotification(self, NSAccessibilityWindowResizedNotification);
+
+    /* While a request is pending, the element reports the requested frame. The first change of the real frame ends
+     * the request, because size hints can make the result differ from the request.
+     */
+    if (_has_pending_frame) {
+        if (frames_match(state.frame, _pending_frame) || !CGRectEqualToRect(state.frame, old.frame)) {
+            _has_pending_frame = NO;
+            [self postFrameNotificationsFrom:old.frame to:state.frame];
+        }
+    } else {
+        [self postFrameNotificationsFrom:old.frame to:state.frame];
+    }
 
     /* While a request is pending, the element reports the requested state, so only its arrival is news. */
     if (_has_pending_minimized) {
@@ -351,7 +457,7 @@ flip_rect(CGRect r)
 
 - (NSRect) accessibilityFrame
 {
-    return flip_rect(_state.frame);
+    return flip_rect(_has_pending_frame ? _pending_frame : _state.frame);
 }
 
 - (id) accessibilityParent
@@ -449,6 +555,9 @@ flip_rect(CGRect r)
         return self.canRaise;
     if (sel_isEqual(selector, @selector(setAccessibilityMinimized:)))
         return (_state.flags & XQuartzAXWindowCanMinimize) || self.isAccessibilityMinimized;
+    if (sel_isEqual(selector, @selector(setAccessibilityFrame:)))
+        return (_state.flags & (XQuartzAXWindowCanMove | XQuartzAXWindowCanResize)) &&
+               !self.isAccessibilityMinimized;
     if ([NSStringFromSelector(selector) hasPrefix:@"setAccessibility"])
         return NO;
     return [super isAccessibilitySelectorAllowed:selector];

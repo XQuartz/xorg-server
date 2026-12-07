@@ -38,7 +38,6 @@
 #include <propertyst.h>
 #include <validate.h>
 #include <wayland-util.h>
-#include <xf86drm.h>
 
 #include "xwayland-types.h"
 #include "xwayland-dmabuf.h"

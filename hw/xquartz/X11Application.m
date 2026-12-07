@@ -650,6 +650,11 @@ x11_front_window_id(void)
     return self.x_active && self.isActive && self.keyWindow == nil;
 }
 
+- (X11AccessibilityWindow *) accessibility_window_for_native_id:(uint32_t)native_id
+{
+    return self.ax_windows_by_id[@(native_id)];
+}
+
 /* The X11 window that the window manager last activated, whether or not an AppKit window is main. */
 - (X11AccessibilityWindow *) accessibility_main_x11_window
 {

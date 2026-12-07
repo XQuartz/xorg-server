@@ -35,6 +35,16 @@
 #import "X11AccessibilityWindow.h"
 #import "X11Application.h"
 
+#include "darwin.h"
+#include "darwinEvents.h"
+
+#include <objc/runtime.h>
+
+/* How long a requested minimized state overrides the snapshot. quartz-wm sets WM_STATE only after the Dock
+ * animation.
+ */
+#define PENDING_MINIMIZED_SECONDS 2.0
+
 @implementation X11AccessibilityWindowState
 
 - (instancetype) initWithNativeID:(uint32_t)native_id
@@ -78,6 +88,10 @@
     [super dealloc];
 }
 
+@end
+
+@interface X11AccessibilityWindow ()
+- (void) requestMinimized:(OSX_BOOL)minimized;
 @end
 
 /* The close or minimize button of a window. The window retains its buttons, so a button does not retain the window.
@@ -182,12 +196,28 @@ flip_rect(CGRect r)
     return NSMakeRect(NSMinX(frame), NSMaxY(frame), 0, 0);
 }
 
+- (OSX_BOOL) accessibilityPerformPress
+{
+    if (!self.isAccessibilityEnabled)
+        return NO;
+    if ([_subrole isEqualToString:NSAccessibilityCloseButtonSubrole])
+        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionClose, _native_id, 0, 0);
+    else
+        [_window requestMinimized:YES];
+    return YES;
+}
+
 @end
 
 @implementation X11AccessibilityWindow
 {
     X11AccessibilityWindowButton *_close_button;
     X11AccessibilityWindowButton *_minimize_button;
+
+    /* A minimize or restore that was sent, until a snapshot shows it or it expires */
+    OSX_BOOL _has_pending_minimized;
+    OSX_BOOL _pending_minimized;
+    NSUInteger _minimized_requests;
 }
 
 - (instancetype) initWithState:(X11AccessibilityWindowState *)state
@@ -220,10 +250,57 @@ flip_rect(CGRect r)
     _minimize_button.window = nil;
 }
 
+- (OSX_BOOL) snapshotMinimized
+{
+    return (_state.flags & XQuartzAXWindowMinimized) != 0;
+}
+
+- (void) postMinimizedNotification:(OSX_BOOL)minimized
+{
+    NSAccessibilityPostNotification(self, minimized ? NSAccessibilityWindowMiniaturizedNotification
+                                                    : NSAccessibilityWindowDeminiaturizedNotification);
+}
+
+- (void) requestMinimized:(OSX_BOOL)minimized
+{
+    NSUInteger request;
+    uint32_t const native_id = _native_id;
+
+    if (minimized == self.isAccessibilityMinimized)
+        return;
+
+    /* Count the request only after the early return. A request that changes nothing must not cancel the expiry of a
+     * request that is still pending.
+     */
+    request = ++_minimized_requests;
+    _has_pending_minimized = YES;
+    _pending_minimized = minimized;
+    DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, minimized ? XQuartzAXActionMinimize : XQuartzAXActionRestore,
+                       native_id, 0, 0);
+
+    /* A refused request changes nothing, so no snapshot ends the pending state. The block looks the element up
+     * again, because the window can go away first.
+     */
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PENDING_MINIMIZED_SECONDS * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        X11AccessibilityWindow * const window = [X11App accessibility_window_for_native_id:native_id];
+        [window expireMinimizedRequest:request];
+    });
+}
+
+- (void) expireMinimizedRequest:(NSUInteger)request
+{
+    if (request != _minimized_requests || !_has_pending_minimized)
+        return;
+    _has_pending_minimized = NO;
+    if (self.snapshotMinimized != _pending_minimized)
+        [self postMinimizedNotification:self.snapshotMinimized];
+}
+
 - (void) updateState:(X11AccessibilityWindowState *)state
 {
     X11AccessibilityWindowState * const old = [_state autorelease];
-    uint8_t const changed = old.flags ^ state.flags;
+    OSX_BOOL const old_minimized = (old.flags & XQuartzAXWindowMinimized) != 0;
 
     _state = [state retain];
 
@@ -233,10 +310,16 @@ flip_rect(CGRect r)
         NSAccessibilityPostNotification(self, NSAccessibilityWindowMovedNotification);
     if (!CGSizeEqualToSize(old.frame.size, state.frame.size))
         NSAccessibilityPostNotification(self, NSAccessibilityWindowResizedNotification);
-    if (changed & XQuartzAXWindowMinimized)
-        NSAccessibilityPostNotification(self, (state.flags & XQuartzAXWindowMinimized)
-                                        ? NSAccessibilityWindowMiniaturizedNotification
-                                        : NSAccessibilityWindowDeminiaturizedNotification);
+
+    /* While a request is pending, the element reports the requested state, so only its arrival is news. */
+    if (_has_pending_minimized) {
+        if (self.snapshotMinimized == _pending_minimized) {
+            _has_pending_minimized = NO;
+            [self postMinimizedNotification:_pending_minimized];
+        }
+    } else if (old_minimized != self.snapshotMinimized) {
+        [self postMinimizedNotification:self.snapshotMinimized];
+    }
 }
 
 - (OSX_BOOL) isAccessibilityElement
@@ -303,7 +386,7 @@ flip_rect(CGRect r)
 
 - (OSX_BOOL) isAccessibilityMinimized
 {
-    return (_state.flags & XQuartzAXWindowMinimized) != 0;
+    return _has_pending_minimized ? _pending_minimized : self.snapshotMinimized;
 }
 
 - (OSX_BOOL) isAccessibilityMain
@@ -324,9 +407,48 @@ flip_rect(CGRect r)
     return _native_id;
 }
 
+- (OSX_BOOL) canRaise
+{
+    return (_state.flags & XQuartzAXWindowCanRaise) || self.isAccessibilityMinimized;
+}
+
+/* AXRaise does not activate XQuartz. Switchers activate the application themselves. */
+- (OSX_BOOL) accessibilityPerformRaise
+{
+    if (!self.canRaise)
+        return NO;
+    DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionRaise, _native_id, 0, 0);
+    return YES;
+}
+
+- (void) setAccessibilityMain:(OSX_BOOL)main
+{
+    if (main)
+        [self accessibilityPerformRaise];
+}
+
+- (void) setAccessibilityFocused:(OSX_BOOL)focused
+{
+    if (focused)
+        [self accessibilityPerformRaise];
+}
+
+/* A window that the window manager does not let the user minimize can still be minimized with its parent. */
+- (void) setAccessibilityMinimized:(OSX_BOOL)minimized
+{
+    if ((_state.flags & XQuartzAXWindowCanMinimize) || (!minimized && self.isAccessibilityMinimized))
+        [self requestMinimized:minimized];
+}
+
 /* NSAccessibilityElement stores every attribute that a client sets, so it reports each one as settable. */
 - (OSX_BOOL) isAccessibilitySelectorAllowed:(SEL)selector
 {
+    if (sel_isEqual(selector, @selector(accessibilityPerformRaise)) ||
+        sel_isEqual(selector, @selector(setAccessibilityMain:)) ||
+        sel_isEqual(selector, @selector(setAccessibilityFocused:)))
+        return self.canRaise;
+    if (sel_isEqual(selector, @selector(setAccessibilityMinimized:)))
+        return (_state.flags & XQuartzAXWindowCanMinimize) || self.isAccessibilityMinimized;
     if ([NSStringFromSelector(selector) hasPrefix:@"setAccessibility"])
         return NO;
     return [super isAccessibilitySelectorAllowed:selector];

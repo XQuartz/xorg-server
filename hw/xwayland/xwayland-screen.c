@@ -226,6 +226,7 @@ xwl_root_window_finalized_callback(CallbackListPtr *pcbl,
                                    void *calldata)
 {
     ScreenPtr screen = closure;
+#ifdef XWL_HAS_DRM_LEASE
     struct xwl_screen *xwl_screen = xwl_screen_get(screen);
     struct xwl_queued_drm_lease_device *queued_device, *next;
 
@@ -235,6 +236,7 @@ xwl_root_window_finalized_callback(CallbackListPtr *pcbl,
         xorg_list_del(&queued_device->link);
         free(queued_device);
     }
+#endif
     DeleteCallback(&RootWindowFinalizeCallback, xwl_root_window_finalized_callback, screen);
 }
 
@@ -310,11 +312,13 @@ xwl_close_screen(ScreenPtr screen)
         xwl_screen->fractional_scale_manager = NULL;
     }
 
+#ifdef XWL_HAS_DRM_LEASE
     struct xwl_drm_lease_device *device_data, *next;
     xorg_list_for_each_entry_safe(device_data, next,
                                   &xwl_screen->drm_lease_devices, link)
         xwl_screen_destroy_drm_lease_device(xwl_screen,
                                             device_data->drm_lease_device);
+#endif
 
     xorg_list_for_each_entry_safe(xwl_wl_surface, xwl_wl_surface_next,
                                   &xwl_screen->pending_wl_surface_destroy, link)
@@ -601,6 +605,7 @@ registry_global(void *data, struct wl_registry *registry, uint32_t id,
             wl_registry_bind(registry, id, &zxdg_output_manager_v1_interface, version);
         xwl_screen_init_xdg_output(xwl_screen);
     }
+#ifdef XWL_HAS_DRM_LEASE
     else if (strcmp(interface, wp_drm_lease_device_v1_interface.name) == 0) {
         if (xwl_screen->screen->root == NULL) {
             struct xwl_queued_drm_lease_device *queued = malloc(sizeof(struct xwl_queued_drm_lease_device));
@@ -614,6 +619,7 @@ registry_global(void *data, struct wl_registry *registry, uint32_t id,
             xwl_screen_add_drm_lease_device(xwl_screen, id);
         }
     }
+#endif
     else if (strcmp(interface, wp_viewporter_interface.name) == 0) {
         xwl_screen->viewporter = wl_registry_bind(registry, id, &wp_viewporter_interface, 1);
     }
@@ -654,7 +660,9 @@ global_remove(void *data, struct wl_registry *registry, uint32_t name)
 {
     struct xwl_screen *xwl_screen = data;
     struct xwl_output *xwl_output, *tmp_xwl_output;
+#ifdef XWL_HAS_DRM_LEASE
     struct xwl_drm_lease_device *lease_device, *tmp_lease_device;
+#endif
 
     xorg_list_for_each_entry_safe(xwl_output, tmp_xwl_output,
                                   &xwl_screen->output_list, link) {
@@ -664,6 +672,7 @@ global_remove(void *data, struct wl_registry *registry, uint32_t name)
         }
     }
 
+#ifdef XWL_HAS_DRM_LEASE
     xorg_list_for_each_entry_safe(lease_device, tmp_lease_device,
                                   &xwl_screen->drm_lease_devices, link) {
         if (lease_device->id == name) {
@@ -671,6 +680,7 @@ global_remove(void *data, struct wl_registry *registry, uint32_t name)
             break;
         }
     }
+#endif
 
     if (xwl_screen->fixes && wl_fixes_get_version(xwl_screen->fixes) >= WL_FIXES_ACK_GLOBAL_REMOVE_SINCE_VERSION)
         wl_fixes_ack_global_remove(xwl_screen->fixes, registry, name);

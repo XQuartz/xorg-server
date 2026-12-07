@@ -448,6 +448,7 @@ xwayland_data.set('XWL_HAS_LIBDECOR', have_libdecor ? '1' : false)
 xwayland_data.set('XWL_HAS_XWAYLAND_EXTENSION', xwaylandproto_dep.found() ? '1' : false)
 xwayland_data.set('XWL_HAS_EI', build_ei)
 xwayland_data.set('XWL_HAS_EI_PORTAL', build_ei_portal)
+xwayland_data.set('XWL_HAS_DRM_LEASE', build_xwayland_drm_lease ? '1' : false)
 
 configure_file(output : 'xwayland-config.h',
                input : 'xwayland-config.h.meson.in',

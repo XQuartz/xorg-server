@@ -31,7 +31,6 @@
 #include <sys/types.h>
 
 #include <wayland-client.h>
-#include <xf86drm.h>
 
 #include "xwayland-types.h"
 #include "xwayland-glamor-gbm.h"

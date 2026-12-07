@@ -44,6 +44,9 @@
 @property (nonatomic, readwrite, strong) X11Controller *controller;
 @property (nonatomic, readonly, assign) OSX_BOOL x_active;
 
+/* X11 has the input focus: XQuartz is active, X11 has the input side, and no AppKit window is key. */
+- (OSX_BOOL) accessibility_x_focused;
+
 @end
 
 extern X11Application * X11App;

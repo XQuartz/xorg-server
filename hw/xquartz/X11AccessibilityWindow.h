@@ -52,4 +52,22 @@
 
 @end
 
+/* The AX element of one managed X11 window. One object stays with a window while it exists, because AX clients keep
+ * element references. Main thread only.
+ */
+@interface X11AccessibilityWindow : NSAccessibilityElement
+
+@property (nonatomic, readonly) uint32_t native_id;
+@property (nonatomic, readonly, retain) X11AccessibilityWindowState *state;
+
+- (instancetype) initWithState:(X11AccessibilityWindowState *)state;
+
+/* Takes a new snapshot of the window and posts the AX notifications for what changed. */
+- (void) updateState:(X11AccessibilityWindowState *)state;
+
+/* Called before the element is released, because AX clients can keep its buttons. */
+- (void) invalidate;
+
+@end
+
 #endif /* X11ACCESSIBILITYWINDOW_H */

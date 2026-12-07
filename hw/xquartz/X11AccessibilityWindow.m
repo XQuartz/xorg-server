@@ -33,6 +33,7 @@
 #endif
 
 #import "X11AccessibilityWindow.h"
+#import "X11Application.h"
 
 @implementation X11AccessibilityWindowState
 
@@ -75,6 +76,260 @@
 {
     [_title release];
     [super dealloc];
+}
+
+@end
+
+/* The close or minimize button of a window. The window retains its buttons, so a button does not retain the window.
+ */
+@interface X11AccessibilityWindowButton : NSAccessibilityElement
+
+@property (nonatomic, readonly) uint32_t native_id;
+@property (nonatomic, assign) X11AccessibilityWindow *window;
+
+- (instancetype) initWithWindow:(X11AccessibilityWindow *)window subrole:(NSAccessibilitySubrole)subrole;
+
+@end
+
+/* Converts a rectangle in CG global coordinates (top-left origin) to AppKit screen coordinates. */
+static CGRect
+flip_rect(CGRect r)
+{
+    NSScreen * const primary = NSScreen.screens.firstObject;
+    CGFloat const height = primary ? primary.frame.size.height : 0;
+
+    return NSMakeRect(r.origin.x, height - (r.origin.y + r.size.height), r.size.width, r.size.height);
+}
+
+@implementation X11AccessibilityWindowButton
+{
+    NSAccessibilitySubrole _subrole;
+}
+
+- (instancetype) initWithWindow:(X11AccessibilityWindow *)window subrole:(NSAccessibilitySubrole)subrole
+{
+    self = [super init];
+    if (!self)
+        return nil;
+
+    _native_id = window.native_id;
+    _window = window;
+    _subrole = [subrole copy];
+    return self;
+}
+
+- (void) dealloc
+{
+    [_subrole release];
+    [super dealloc];
+}
+
+/* NSAccessibilityElement stores every attribute that a client sets, so it reports each one as settable. */
+- (OSX_BOOL) isAccessibilitySelectorAllowed:(SEL)selector
+{
+    if ([NSStringFromSelector(selector) hasPrefix:@"setAccessibility"])
+        return NO;
+    return [super isAccessibilitySelectorAllowed:selector];
+}
+
+- (OSX_BOOL) isAccessibilityElement
+{
+    return YES;
+}
+
+- (NSAccessibilityRole) accessibilityRole
+{
+    return NSAccessibilityButtonRole;
+}
+
+- (NSAccessibilitySubrole) accessibilitySubrole
+{
+    return _subrole;
+}
+
+- (id) accessibilityParent
+{
+    return _window;
+}
+
+- (id) accessibilityWindow
+{
+    return _window;
+}
+
+- (id) accessibilityTopLevelUIElement
+{
+    return _window;
+}
+
+- (OSX_BOOL) isAccessibilityEnabled
+{
+    uint32_t const flag = [_subrole isEqualToString:NSAccessibilityCloseButtonSubrole]
+                              ? XQuartzAXWindowCanClose
+                              : XQuartzAXWindowCanMinimize;
+
+    return _window && (_window.state.flags & flag);
+}
+
+/* The frame has no drawn buttons, so the button is an empty rectangle at the top-left of the window. */
+- (NSRect) accessibilityFrame
+{
+    NSRect frame;
+
+    if (!_window)
+        return NSZeroRect;
+    frame = _window.accessibilityFrame;
+    return NSMakeRect(NSMinX(frame), NSMaxY(frame), 0, 0);
+}
+
+@end
+
+@implementation X11AccessibilityWindow
+{
+    X11AccessibilityWindowButton *_close_button;
+    X11AccessibilityWindowButton *_minimize_button;
+}
+
+- (instancetype) initWithState:(X11AccessibilityWindowState *)state
+{
+    self = [super init];
+    if (!self)
+        return nil;
+
+    _native_id = state.native_id;
+    _state = [state retain];
+    _close_button = [[X11AccessibilityWindowButton alloc] initWithWindow:self
+                                                                 subrole:NSAccessibilityCloseButtonSubrole];
+    _minimize_button = [[X11AccessibilityWindowButton alloc] initWithWindow:self
+                                                                    subrole:NSAccessibilityMinimizeButtonSubrole];
+    return self;
+}
+
+- (void) dealloc
+{
+    [self invalidate];
+    [_close_button release];
+    [_minimize_button release];
+    [_state release];
+    [super dealloc];
+}
+
+- (void) invalidate
+{
+    _close_button.window = nil;
+    _minimize_button.window = nil;
+}
+
+- (void) updateState:(X11AccessibilityWindowState *)state
+{
+    X11AccessibilityWindowState * const old = [_state autorelease];
+    uint8_t const changed = old.flags ^ state.flags;
+
+    _state = [state retain];
+
+    if (![old.title isEqualToString:state.title])
+        NSAccessibilityPostNotification(self, NSAccessibilityTitleChangedNotification);
+    if (!CGPointEqualToPoint(old.frame.origin, state.frame.origin))
+        NSAccessibilityPostNotification(self, NSAccessibilityWindowMovedNotification);
+    if (!CGSizeEqualToSize(old.frame.size, state.frame.size))
+        NSAccessibilityPostNotification(self, NSAccessibilityWindowResizedNotification);
+    if (changed & XQuartzAXWindowMinimized)
+        NSAccessibilityPostNotification(self, (state.flags & XQuartzAXWindowMinimized)
+                                        ? NSAccessibilityWindowMiniaturizedNotification
+                                        : NSAccessibilityWindowDeminiaturizedNotification);
+}
+
+- (OSX_BOOL) isAccessibilityElement
+{
+    return YES;
+}
+
+- (NSAccessibilityRole) accessibilityRole
+{
+    return NSAccessibilityWindowRole;
+}
+
+- (NSAccessibilitySubrole) accessibilitySubrole
+{
+    switch (_state.subrole) {
+    case XQuartzAXSubroleDialog:
+        return NSAccessibilityDialogSubrole;
+    case XQuartzAXSubroleFloating:
+        return NSAccessibilityFloatingWindowSubrole;
+    default:
+        return NSAccessibilityStandardWindowSubrole;
+    }
+}
+
+- (NSString *) accessibilityTitle
+{
+    return _state.title;
+}
+
+- (NSRect) accessibilityFrame
+{
+    return flip_rect(_state.frame);
+}
+
+- (id) accessibilityParent
+{
+    return NSApp;
+}
+
+- (id) accessibilityWindow
+{
+    return self;
+}
+
+- (id) accessibilityTopLevelUIElement
+{
+    return self;
+}
+
+- (NSArray *) accessibilityChildren
+{
+    return @[_close_button, _minimize_button];
+}
+
+- (id) accessibilityCloseButton
+{
+    return _close_button;
+}
+
+- (id) accessibilityMinimizeButton
+{
+    return _minimize_button;
+}
+
+- (OSX_BOOL) isAccessibilityMinimized
+{
+    return (_state.flags & XQuartzAXWindowMinimized) != 0;
+}
+
+- (OSX_BOOL) isAccessibilityMain
+{
+    return (_state.flags & XQuartzAXWindowMain) && X11App.mainWindow == nil;
+}
+
+- (OSX_BOOL) isAccessibilityFocused
+{
+    return (_state.flags & XQuartzAXWindowMain) && [X11App accessibility_x_focused];
+}
+
+/* AppKit answers _AXUIElementGetWindow() from the first element up the parent chain that responds to this selector.
+ * Window switchers use it to match an element to its CGWindowID.
+ */
+- (NSInteger) accessibilityWindowNumber
+{
+    return _native_id;
+}
+
+/* NSAccessibilityElement stores every attribute that a client sets, so it reports each one as settable. */
+- (OSX_BOOL) isAccessibilitySelectorAllowed:(SEL)selector
+{
+    if ([NSStringFromSelector(selector) hasPrefix:@"setAccessibility"])
+        return NO;
+    return [super isAccessibilitySelectorAllowed:selector];
 }
 
 @end

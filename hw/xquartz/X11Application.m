@@ -35,6 +35,7 @@
 #endif
 
 #import "X11Application.h"
+#import "X11AccessibilityWindow.h"
 #import "NSUserDefaults+XQuartzDefaults.h"
 
 #include "darwin.h"
@@ -49,6 +50,7 @@
 #include <unistd.h>
 
 #include <pthread.h>
+#include <stdatomic.h>
 
 #include <Xplugin.h>
 
@@ -158,6 +160,7 @@ X11Application *X11App;
 
 @interface X11Application ()
 @property (nonatomic, readwrite, assign) OSX_BOOL x_active;
+@property (nonatomic, readwrite, retain) NSArray<X11AccessibilityWindowState *> *ax_window_states;
 @end
 
 @implementation X11Application
@@ -177,6 +180,7 @@ QuartzModeBundleInit(void);
 - (void) dealloc
 {
     self.controller = nil;
+    self.ax_window_states = nil;
     [super dealloc];
 }
 
@@ -716,6 +720,21 @@ X11ApplicationLaunchClient(const char *cmd)
             [X11App launch_client:string];
         });
     }
+}
+
+static _Atomic unsigned accessibility_snapshot_serial;
+
+void
+X11ApplicationSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *states)
+{
+    /* Each snapshot is complete, so the main thread takes only the newest one that is queued. */
+    unsigned const serial = atomic_fetch_add(&accessibility_snapshot_serial, 1) + 1;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (serial != atomic_load(&accessibility_snapshot_serial))
+            return;
+        X11App.ax_window_states = states;
+        DEBUG_LOG("accessibility windows: %lu\n", (unsigned long)states.count);
+    });
 }
 
 /* This is a special function in that it is run from the *SERVER* thread and

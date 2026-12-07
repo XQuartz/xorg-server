@@ -42,6 +42,7 @@
 #include <X11/Xatom.h>
 #include "windowstr.h"
 #include "quartz.h"
+#include "quartzAccessibility.h"
 
 #include <dispatch/dispatch.h>
 
@@ -208,6 +209,7 @@ xprCreateFrame(RootlessWindowPtr pFrame, ScreenPtr pScreen,
                   });
 
     xprSetNativeProperty(pFrame);
+    QuartzAccessibilityWindowsChanged();
 
     return TRUE;
 }
@@ -223,6 +225,7 @@ xprDestroyFrame(RootlessFrameID wid)
     dispatch_sync(window_hash_serial_q, ^ {
                       x_hash_table_remove(window_hash, wid);
                   });
+    QuartzAccessibilityWindowsChanged();
 
     err = xp_destroy_window(x_cvt_vptr_to_uint(wid));
     /* Leak the window rather than end every client session. */
@@ -242,6 +245,7 @@ xprMoveFrame(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY)
     wc.y = newY;
     //    ErrorF("xprMoveFrame(%d, %p, %d, %d)\n", wid, pScreen, newX, newY);
     xprConfigureWindow(x_cvt_vptr_to_uint(wid), XP_ORIGIN, &wc);
+    QuartzAccessibilityWindowsChanged();
 }
 
 /*
@@ -264,6 +268,7 @@ xprResizeFrame(RootlessFrameID wid, ScreenPtr pScreen,
        But it can't hurt. */
 
     xprConfigureWindow(x_cvt_vptr_to_uint(wid), XP_BOUNDS, &wc);
+    QuartzAccessibilityWindowsChanged();
 }
 
 /*
@@ -304,6 +309,7 @@ xprRestackFrame(RootlessFrameID wid, RootlessFrameID nextWid)
     }
 
     xprConfigureWindow(x_cvt_vptr_to_uint(wid), mask, &wc);
+    QuartzAccessibilityWindowsChanged();
 }
 
 /*
@@ -340,6 +346,7 @@ xprUnmapFrame(RootlessFrameID wid)
     wc.sibling = 0;
 
     xprConfigureWindow(x_cvt_vptr_to_uint(wid), XP_STACKING, &wc);
+    QuartzAccessibilityWindowsChanged();
 }
 
 /*
@@ -428,6 +435,7 @@ xprSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin)
     DeleteProperty(serverClient, oldWin, xa_native_window_id());
 
     xprSetNativeProperty(pFrame);
+    QuartzAccessibilityWindowsChanged();
 }
 
 /*

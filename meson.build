@@ -181,6 +181,8 @@ else
 endif
 
 glamor_option = get_option('glamor')
+# glamor needs GBM and libdrm, which macOS does not provide.
+glamor_auto_supported = host_machine.system() != 'darwin'
 
 hal_option = get_option('hal')
 if host_machine.system() in ['windows', 'darwin', 'cygwin']
@@ -217,10 +219,10 @@ xorgsdkdir = get_option('prefix') / get_option('includedir') / 'xorg'
 libxcvt_dep = dependency('libxcvt', fallback: ['libxcvt', 'libxcvt_dep'], required: build_xorg)
 
 build_xwayland = false
-if (host_machine.system() not in ['darwin', 'windows'] and
+if (host_machine.system() != 'windows' and
     get_option('xwayland') != 'false')
     xwayland_required = get_option('xwayland') == 'true'
-    build_glamor = glamor_option in ['true', 'auto']
+    build_glamor = glamor_option == 'true' or (glamor_option == 'auto' and glamor_auto_supported)
 
     xwayland_path = get_option('xwayland-path')
     if (xwayland_path == '')
@@ -369,7 +371,7 @@ endif
 module_dir = get_option('libdir') / get_option('module_dir')
 
 if glamor_option == 'auto'
-    build_glamor = build_xorg or build_xwayland
+    build_glamor = (build_xorg or build_xwayland) and glamor_auto_supported
 else
     build_glamor = glamor_option == 'true'
 endif

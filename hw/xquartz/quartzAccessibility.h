@@ -49,6 +49,14 @@ enum {
     XQuartzAXWindowCanResize   = 1 << 6,
 };
 
+/* Actions that the main thread asks the server thread to do, in kXquartzAccessibilityAction events. */
+enum {
+    XQuartzAXActionRaise,
+    XQuartzAXActionMinimize,
+    XQuartzAXActionRestore,
+    XQuartzAXActionClose,
+};
+
 /* Server thread. Call once in each server generation. */
 void
 QuartzAccessibilityInit(void);
@@ -60,5 +68,11 @@ QuartzAccessibilityWindowsChanged(void);
 /* Server thread, from the block handler. Sends a new snapshot to the main thread when the windows changed. */
 void
 QuartzAccessibilityFlush(void *pTimeout);
+
+/* Server thread, from a kXquartzAccessibilityAction event. Checks the current state of the window again, because the
+ * main thread asked from an older snapshot.
+ */
+void
+QuartzAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t b);
 
 #endif /* QUARTZ_ACCESSIBILITY_H */

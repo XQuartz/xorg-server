@@ -40,6 +40,7 @@
 #include <X11/Xatom.h>
 #include "dix.h"
 #include "dixstruct.h"
+#include "inputstr.h"
 #include "propertyst.h"
 #include "windowstr.h"
 #include "scrnintstr.h"
@@ -77,6 +78,7 @@
     }
 
 DEFINE_ATOM_HELPER(xa_wm_state, "WM_STATE")
+DEFINE_ATOM_HELPER(xa_wm_change_state, "WM_CHANGE_STATE")
 DEFINE_ATOM_HELPER(xa_wm_transient_for, "WM_TRANSIENT_FOR")
 DEFINE_ATOM_HELPER(xa_wm_protocols, "WM_PROTOCOLS")
 DEFINE_ATOM_HELPER(xa_wm_delete_window, "WM_DELETE_WINDOW")
@@ -188,10 +190,12 @@ frame_native_id(WindowPtr pTop, uint32_t *native_id)
     return TRUE;
 }
 
-/* Describes one top-level window. Returns nil if the window does not belong in the list. */
+/* Describes one top-level window, with a title only if want_title is set. Returns nil if the window does not belong in
+ * the list.
+ */
 static X11AccessibilityWindowState *
 describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm_state, CARD32 active,
-                const QuartzAtomList *supported)
+                const QuartzAtomList *supported, Bool want_title)
 {
     ScreenPtr pScreen = pTop->drawable.pScreen;
     int bw = wBorderWidth(pTop);
@@ -227,7 +231,7 @@ describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm
     if (list.count == 0 && QuartzReadProperty(pClient, xa_wm_transient_for(), XA_WINDOW, 32))
         subrole = XQuartzAXSubroleDialog;
 
-    title = window_title(pClient);
+    title = want_title ? window_title(pClient) : nil;
 
     if (wm_state == WM_STATE_ICONIC)
         flags |= XQuartzAXWindowMinimized;
@@ -309,7 +313,7 @@ build_snapshot(void)
             if (wm_state != WM_STATE_NORMAL && wm_state != WM_STATE_ICONIC)
                 continue;
 
-            state = describe_window(pTop, pClient, native_id, wm_state, active, &supported);
+            state = describe_window(pTop, pClient, native_id, wm_state, active, &supported, TRUE);
             if (state) {
                 [seen addIndex:native_id];
                 [states addObject:state];
@@ -402,5 +406,131 @@ QuartzAccessibilityFlush(void *pTimeout)
         X11ApplicationSetAccessibilityWindows(states);
         [last_states release];
         last_states = [states retain];
+    }
+}
+
+/* Finds the managed window with this frame, as the snapshot lists it, and reads its flags. */
+static Bool
+find_managed_window(uint32_t native_id, WindowPtr *pTopOut, WindowPtr *pClientOut, CARD32 *wm_state, uint32_t *flags)
+{
+    if (!XQuartzIsRootless)
+        return FALSE;
+
+    for (int s = 0; s < screenInfo.numScreens; s++) {
+        WindowPtr pRoot = screenInfo.screens[s]->root;
+        QuartzAtomList supported;
+        CARD32 active = None;
+
+        if (!pRoot || !has_window_manager(pRoot))
+            continue;
+
+        for (WindowPtr pTop = pRoot->firstChild; pTop; pTop = pTop->nextSib) {
+            WindowPtr pClient;
+            uint32_t id;
+
+            if (!frame_native_id(pTop, &id) || id != native_id)
+                continue;
+            pClient = find_client(pTop);
+            if (!pClient || pClient->overrideRedirect ||
+                !QuartzReadCard32(pClient, xa_wm_state(), xa_wm_state(), wm_state))
+                return FALSE;
+            if (*wm_state != WM_STATE_NORMAL && *wm_state != WM_STATE_ICONIC)
+                return FALSE;
+
+            QuartzReadAtoms(pRoot, xa_net_supported(), &supported);
+            QuartzReadCard32(pRoot, xa_net_active_window(), XA_WINDOW, &active);
+            @autoreleasepool {
+                X11AccessibilityWindowState * const state =
+                    describe_window(pTop, pClient, native_id, *wm_state, active, &supported, FALSE);
+
+                if (!state)
+                    return FALSE;
+                *flags = state.flags;
+            }
+            *pTopOut = pTop;
+            *pClientOut = pClient;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/* Sends a format 32 client message as SendEvent does, to the window with the event mask given. */
+static void
+send_client_message(WindowPtr pDest, Mask mask, WindowPtr pAbout, Atom type, CARD32 l0, CARD32 l1, CARD32 l2,
+                    CARD32 l3, CARD32 l4)
+{
+    xEvent ev;
+    DeviceIntPtr dev = PickPointer(serverClient);
+
+    if (!dev)
+        return;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.u.u.type = ClientMessage | 0x80;     /* SEND_EVENT_BIT, as for SendEvent */
+    ev.u.u.detail = 32;
+    ev.u.clientMessage.window = pAbout->drawable.id;
+    ev.u.clientMessage.u.l.type = type;
+    ev.u.clientMessage.u.l.longs0 = l0;
+    ev.u.clientMessage.u.l.longs1 = l1;
+    ev.u.clientMessage.u.l.longs2 = l2;
+    ev.u.clientMessage.u.l.longs3 = l3;
+    ev.u.clientMessage.u.l.longs4 = l4;
+    DeliverEventsToWindow(dev, pDest, &ev, 1, mask, NullGrab);
+}
+
+/* EWMH source indication for a request from a pager */
+#define EWMH_SOURCE_PAGER 2
+
+void
+QuartzAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t b)
+{
+    WindowPtr pTop, pClient, pRoot;
+    uint32_t flags;
+    CARD32 wm_state, now;
+    Mask const wm_mask = SubstructureRedirectMask | SubstructureNotifyMask;
+
+    if (!find_managed_window(native_id, &pTop, &pClient, &wm_state, &flags))
+        return;
+
+    pRoot = pTop->drawable.pScreen->root;
+    UpdateCurrentTimeIf();
+    now = currentTime.milliseconds;
+
+    /* Raise on a minimized window restores it. quartz-wm then activates the window. */
+    if (action == XQuartzAXActionRaise && wm_state == WM_STATE_ICONIC)
+        action = XQuartzAXActionRestore;
+
+    switch (action) {
+    case XQuartzAXActionRaise:
+        if (flags & XQuartzAXWindowCanRaise)
+            send_client_message(pRoot, wm_mask, pClient, xa_net_active_window(), EWMH_SOURCE_PAGER, now, None, 0, 0);
+        break;
+
+    case XQuartzAXActionMinimize:
+        if (wm_state == WM_STATE_NORMAL && (flags & XQuartzAXWindowCanMinimize))
+            send_client_message(pRoot, wm_mask, pClient, xa_wm_change_state(), WM_STATE_ICONIC, 0, 0, 0, 0);
+        break;
+
+    case XQuartzAXActionRestore:
+        /* The window manager redirects the map to a MapRequest and restores the window, as ICCCM 4.1.4 says. */
+        if (wm_state == WM_STATE_ICONIC && !pClient->mapped)
+            MapWindow(pClient, serverClient);
+        break;
+
+    case XQuartzAXActionClose: {
+        QuartzAtomList supported, protocols;
+
+        if (!(flags & XQuartzAXWindowCanClose))
+            break;
+        QuartzReadAtoms(pRoot, xa_net_supported(), &supported);
+        QuartzReadAtoms(pClient, xa_wm_protocols(), &protocols);
+        if (QuartzHasAtom(&supported, xa_net_close_window()))
+            send_client_message(pRoot, wm_mask, pClient, xa_net_close_window(), now, EWMH_SOURCE_PAGER, 0, 0, 0);
+        else if (QuartzHasAtom(&protocols, xa_wm_delete_window()))
+            send_client_message(pClient, NoEventMask, pClient, xa_wm_protocols(), xa_wm_delete_window(), now, 0, 0,
+                                0);
+        break;
+    }
     }
 }

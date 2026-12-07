@@ -56,6 +56,7 @@
 
 #include "rootlessWindow.h"
 #include "xprEvent.h"
+#include "quartzAccessibility.h"
 
 Bool
 QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
@@ -70,6 +71,11 @@ QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
     case kXquartzWindowMoved:
         DEBUG_LOG("kXquartzWindowMoved\n");
         RootlessNativeWindowMoved(xprGetXWindow(e->data[0]));
+        return TRUE;
+
+    case kXquartzAccessibilityAction:
+        DEBUG_LOG("kXquartzAccessibilityAction\n");
+        QuartzAccessibilityPerformAction(e->data[0], e->data[1], (int32_t)e->data[2], (int32_t)e->data[3]);
         return TRUE;
 
     case kXquartzBringAllToFront:

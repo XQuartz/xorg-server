@@ -74,11 +74,6 @@ extern char *bundle_id_prefix;
 
 - (void) awakeFromNib
 {
-    X11Application *xapp = NSApp;
-
-    /* Point X11Application at ourself. */
-    xapp.controller = self;
-
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
     NSArray *appsMenu = [defaults arrayForKey:XQuartzPrefKeyAppsMenu];
 
@@ -920,9 +915,3 @@ extern char *bundle_id_prefix;
 }
 
 @end
-
-void
-X11ControllerMain(int argc, char **argv, char **envp)
-{
-    X11ApplicationMain(argc, argv, envp);
-}

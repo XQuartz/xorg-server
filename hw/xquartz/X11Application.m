@@ -169,6 +169,10 @@ struct message_struct {
     NSObject *arg;
 };
 
+/* By directly referencing X11Controller from X11Application, we ensure the compiler doesn't think X11Controller is dead code. */
+@dynamic delegate; 
+@dynamic mainMenu;
+
 /* Quartz mode initialization routine. This is often dynamically loaded
    but is statically linked into this X server. */
 Bool
@@ -832,7 +836,8 @@ xpbproxy_x_thread(void *args)
     return NULL;
 }
 
-void
+/* called from quartzStartup.c via server_main() */
+int
 X11ApplicationMain(int argc, char **argv, char **envp)
 {
 #ifdef DEBUG
@@ -843,8 +848,9 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         X11App = (X11Application *)[X11Application sharedApplication];
         [X11App read_defaults];
 
-        [NSBundle loadNibNamed:@"main" owner:NSApp];
-        [NSNotificationCenter.defaultCenter addObserver:NSApp
+        X11App.controller = [X11Controller new];
+        [NSBundle loadNibNamed:@"main" owner:X11App.controller];
+        [NSNotificationCenter.defaultCenter addObserver:X11App
                                                selector:@selector (became_key:)
                                                    name:NSWindowDidBecomeKeyNotification
                                                  object:nil];
@@ -856,6 +862,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         /*
          * The xpr Quartz mode is statically linked into this server.
          * Initialize all the Quartz functions.
+         * Implemented in xprScreen.c
          */
         QuartzModeBundleInit();
 
@@ -881,6 +888,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         }
 
         /* Tell the server thread that it can proceed */
+        /* this starts the X11 Server thread */
+        /* implemented in quartzStartup.c */
         QuartzInitServer(argc, argv, envp);
 
         /* This must be done after QuartzInitServer because it can result in
@@ -899,6 +908,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
 
     [NSApp run];
     /* not reached */
+	return EXIT_SUCCESS;
 }
 
 @implementation X11Application (Private)

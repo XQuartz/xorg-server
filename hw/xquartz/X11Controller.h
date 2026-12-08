@@ -46,7 +46,7 @@
 #undef BOOL
 #endif
 
-@interface X11Controller : NSObject <NSTableViewDataSource>
+@interface X11Controller : NSObject <NSTableViewDataSource,NSApplicationDelegate>
 @property (nonatomic, readwrite, strong) IBOutlet NSPanel *prefs_panel;
 
 @property (nonatomic, readwrite, strong) IBOutlet NSButton *fake_buttons;
@@ -117,7 +117,7 @@
 
 #endif /* __OBJC__ */
 
-void
+int
 X11ControllerMain(int argc, char **argv, char **envp);
 
 #endif /* X11CONTROLLER_H */

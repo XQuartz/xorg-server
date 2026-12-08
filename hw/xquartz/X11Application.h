@@ -42,6 +42,10 @@
 @property (nonatomic, readwrite, strong) X11Controller *controller;
 @property (nonatomic, readonly, assign) OSX_BOOL x_active;
 
+/* By directly referencing X11Controller from X11Application, we avoid ensure the compiler doesn't think X11Controller is dead code. */
+@property (nullable, weak) X11Controller<NSApplicationDelegate> *delegate;
+@property (nullable, strong) IBOutlet NSMenu *mainMenu;
+
 @end
 
 extern X11Application * X11App;
@@ -67,7 +71,7 @@ X11ApplicationLaunchClient(const char *cmd);
 Bool
 X11ApplicationCanEnterRandR(void);
 
-void
+int
 X11ApplicationMain(int argc, char **argv, char **envp);
 
 extern Bool XQuartzScrollInDeviceDirection;

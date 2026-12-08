@@ -71,7 +71,7 @@ X11ApplicationLaunchClient(const char *cmd);
 Bool
 X11ApplicationCanEnterRandR(void);
 
-void
+int
 X11ApplicationMain(int argc, char **argv, char **envp);
 
 extern Bool XQuartzScrollInDeviceDirection;

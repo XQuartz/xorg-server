@@ -921,8 +921,8 @@ extern char *bundle_id_prefix;
 
 @end
 
-void
+int
 X11ControllerMain(int argc, char **argv, char **envp)
 {
-    X11ApplicationMain(argc, argv, envp);
+    return X11ApplicationMain(argc, argv, envp); // no return
 }

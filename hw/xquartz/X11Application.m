@@ -223,6 +223,10 @@ struct message_struct {
     NSObject *arg;
 };
 
+/* By directly referencing X11Controller from X11Application, we ensure the compiler doesn't think X11Controller is dead code. */
+@dynamic delegate; 
+@dynamic mainMenu;
+
 /* Quartz mode initialization routine. This is often dynamically loaded
    but is statically linked into this X server. */
 Bool
@@ -1058,9 +1062,6 @@ force_quit_title(NSString *title)
                        AppleWMCopyToPasteboard);
 }
 
-/* By directly referencing X11Controller from X11Application, we avoid ensure the compiler doesn't think X11Controller is dead code. */
-@dynamic delegate; 
-
 @end
 
 void
@@ -1307,7 +1308,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         X11App = (X11Application *)[X11Application sharedApplication];
         [X11App read_defaults];
 
-        [NSBundle loadNibNamed:@"main" owner:X11App];
+        X11App.controller = [X11Controller new];
+        [NSBundle loadNibNamed:@"main" owner:X11App.controller];
         [NSNotificationCenter.defaultCenter addObserver:X11App
                                                selector:@selector (became_key:)
                                                    name:NSWindowDidBecomeKeyNotification

@@ -142,15 +142,13 @@ def pytest_collection_modifyitems(config, items):
 
         if item.get_closest_marker("asan") and not asan:
             item.add_marker(
-                pytest.mark.skip(
-                    reason="Test requires ASAN build (XSERVER_ASAN=1 not set)"
-                )
+                pytest.mark.skip(reason="ASAN build required (XSERVER_ASAN=1 not set)")
             )
 
         if item.get_closest_marker("valgrind") and asan:
             item.add_marker(
                 pytest.mark.skip(
-                    reason="Test requires valgrind, incompatible with ASAN build"
+                    reason="valgrind required, incompatible with ASAN build"
                 )
             )
 

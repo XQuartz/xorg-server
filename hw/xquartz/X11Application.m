@@ -223,6 +223,9 @@ struct message_struct {
     NSObject *arg;
 };
 
+@dynamic delegate;
+@dynamic mainMenu;
+
 /* Quartz mode initialization routine. This is often dynamically loaded
    but is statically linked into this X server. */
 Bool
@@ -1071,8 +1074,6 @@ force_quit_title(NSString *title)
                        AppleWMCopyToPasteboard);
 }
 
-@dynamic delegate;
-
 @end
 
 void
@@ -1319,7 +1320,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         X11App = (X11Application *)[X11Application sharedApplication];
         [X11App read_defaults];
 
-        [NSBundle loadNibNamed:@"main" owner:X11App];
+        X11App.controller = [X11Controller new];
+        [NSBundle loadNibNamed:@"main" owner:X11App.controller];
         [NSNotificationCenter.defaultCenter addObserver:X11App
                                                selector:@selector (became_key:)
                                                    name:NSWindowDidBecomeKeyNotification

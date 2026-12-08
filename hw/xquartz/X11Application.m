@@ -1309,7 +1309,7 @@ xpbproxy_x_thread(void *args)
     return NULL;
 }
 
-void
+int
 X11ApplicationMain(int argc, char **argv, char **envp)
 {
 #ifdef DEBUG
@@ -1401,6 +1401,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
 
     [NSApp run];
     /* not reached */
+    exit(EXIT_SUCCESS);
 }
 
 @implementation X11Application (Private)

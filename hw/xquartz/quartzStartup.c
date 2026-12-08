@@ -36,7 +36,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <CoreFoundation/CoreFoundation.h>
-#include "X11Controller.h"
+#include "X11Application.h"
 #include "darwin.h"
 #include "darwinEvents.h"
 #include "quartz.h"
@@ -114,12 +114,6 @@ server_main(int argc, char **argv, char **envp)
     int i;
     int fd[2];
 
-    /* Unset CFProcessPath, so our children don't inherit this kludge we need
-     * to load our nib.  If an xterm gets this set, then it fails to
-     * 'open hi.txt' properly.
-     */
-    unsetenv("CFProcessPath");
-
     // Make a pipe to pass events
     assert(pipe(fd) == 0);
     darwinEventReadFD = fd[0];
@@ -135,6 +129,5 @@ server_main(int argc, char **argv, char **envp)
         }
     }
 
-    X11ControllerMain(argc, argv, envp);
-    exit(0);
+    return X11ApplicationMain(argc, argv, envp);
 }

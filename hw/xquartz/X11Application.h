@@ -54,6 +54,7 @@
 
 /* X11Controller is the delegate. Typing the property keeps the X11Controller reference visible to the compiler. */
 @property (nullable, weak) X11Controller<NSApplicationDelegate> *delegate;
+@property (nullable, strong) IBOutlet NSMenu *mainMenu;
 
 @end
 

@@ -34,7 +34,10 @@ srcs = [
 ]
 
 scanner_dep = dependency('wayland-scanner', native: true)
-scanner = find_program(scanner_dep.get_variable(pkgconfig : 'wayland_scanner'))
+scanner = find_program([
+			scanner_dep.get_variable(pkgconfig : 'wayland_scanner'),
+			'wayland-scanner',
+	])
 
 protocols_dep = dependency('wayland-protocols', version: wayland_protocols_req)
 protodir = protocols_dep.get_variable(pkgconfig : 'pkgdatadir')

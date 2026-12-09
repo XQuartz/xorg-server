@@ -51,6 +51,7 @@ srcs_libxquartz = [
     'keysym2ucs.c',
     'quartz.c',
     'quartzKeyboard.c',
+    'quartzProperty.c',
     'quartzStartup.c',
     'quartzRandR.c',
     '../../mi/miinitext.c',

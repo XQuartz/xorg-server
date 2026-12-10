@@ -55,7 +55,6 @@ typedef int (*FrameDrawProc)(WindowPtr pWin, xp_frame_class class,
                              const uint32_t *icon_argb);
 typedef int (*SendPSNProc)(uint32_t hi, uint32_t lo);
 typedef int (*AttachTransientProc)(WindowPtr pWinChild, WindowPtr pWinParent);
-typedef Bool (*CanDrawFrameIconProc)(void);
 
 /*
  * AppleWM implementation function list
@@ -69,7 +68,6 @@ typedef struct _AppleWMProcs {
     FrameDrawProc FrameDraw;
     SendPSNProc SendPSN;
     AttachTransientProc AttachTransient;
-    CanDrawFrameIconProc CanDrawFrameIcon;
 } AppleWMProcsRec, *AppleWMProcsPtr;
 
 void

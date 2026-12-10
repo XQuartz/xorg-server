@@ -137,9 +137,6 @@ AppleWMDoReorderWindow(WindowPtr pWin)
     return QuartzReadProperty(pWin, atom, atom, 32) == NULL;
 }
 
-/* Reported when libXplugin cannot draw a frame icon. FrameDrawWithIcon then draws the X11 logo. */
-#define APPLEWM_MINOR_VERSION_NO_FRAME_ICON 3
-
 static int
 ProcAppleWMQueryVersion(register ClientPtr client)
 {
@@ -150,10 +147,7 @@ ProcAppleWMQueryVersion(register ClientPtr client)
     rep.length = 0;
     rep.sequenceNumber = client->sequence;
     rep.majorVersion = SERVER_APPLEWM_MAJOR_VERSION;
-    if (appleWMProcs->CanDrawFrameIcon && appleWMProcs->CanDrawFrameIcon())
-        rep.minorVersion = SERVER_APPLEWM_MINOR_VERSION;
-    else
-        rep.minorVersion = APPLEWM_MINOR_VERSION_NO_FRAME_ICON;
+    rep.minorVersion = SERVER_APPLEWM_MINOR_VERSION;
     rep.patchVersion = SERVER_APPLEWM_PATCH_VERSION;
     if (client->swapped) {
         swaps(&rep.sequenceNumber);

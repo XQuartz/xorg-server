@@ -548,6 +548,57 @@ attention_client_state(CallbackListPtr *pcbl, void *unused, void *calldata)
     X11ApplicationSetUserAttention(AppleWMAttentionNone);
 }
 
+static int
+ProcAppleWMOfferForceQuit(register ClientPtr client)
+{
+    REQUEST(xAppleWMOfferForceQuitReq);
+    WindowPtr pWin;
+    int err;
+
+    REQUEST_AT_LEAST_SIZE(xAppleWMOfferForceQuitReq);
+
+    if (stuff->flags & ~(CARD32)AppleWMForceQuitLocal) {
+        client->errorValue = stuff->flags;
+        return BadValue;
+    }
+    if (stuff->title_length > AppleWMForceQuitTitleMaxLength) {
+        client->errorValue = stuff->title_length;
+        return BadValue;
+    }
+    /* The cap above bounds title_length, so the sum cannot overflow. */
+    if (client->req_len != bytes_to_int32(sizeof(xAppleWMOfferForceQuitReq) + stuff->title_length))
+        return BadLength;
+
+    err = dixLookupWindow(&pWin, stuff->window, client, DixGetAttrAccess);
+    if (err != Success)
+        return err;
+
+    X11ApplicationOfferForceQuit(stuff->window, stuff->flags, (const char *)&stuff[1], stuff->title_length,
+                                 client->index);
+    return Success;
+}
+
+static int
+ProcAppleWMCancelForceQuit(register ClientPtr client)
+{
+    REQUEST(xAppleWMCancelForceQuitReq);
+
+    REQUEST_SIZE_MATCH(xAppleWMCancelForceQuitReq);
+
+    X11ApplicationCancelForceQuit(stuff->window, client->index);
+    return Success;
+}
+
+static void
+force_quit_client_state(CallbackListPtr *pcbl, void *unused, void *calldata)
+{
+    ClientPtr client = ((NewClientInfoRec *)calldata)->client;
+
+    if (client->clientState != ClientStateGone)
+        return;
+    X11ApplicationCancelForceQuit(0, client->index);
+}
+
 /* frame functions */
 
 static int
@@ -736,6 +787,12 @@ ProcAppleWMDispatch(register ClientPtr client)
     case X_AppleWMSetUserAttention:
         return ProcAppleWMSetUserAttention(client);
 
+    case X_AppleWMOfferForceQuit:
+        return ProcAppleWMOfferForceQuit(client);
+
+    case X_AppleWMCancelForceQuit:
+        return ProcAppleWMCancelForceQuit(client);
+
     case X_AppleWMFrameGetRect:
         return ProcAppleWMFrameGetRect(client);
 
@@ -803,6 +860,7 @@ AppleWMExtensionInit(AppleWMProcsPtr procsPtr)
     /* dix frees the callback lists at each server reset, and the reset closes the owner of the request. */
     AddCallback(&ClientStateCallback, attention_client_state, NULL);
     attention_client = -1;
+    AddCallback(&ClientStateCallback, force_quit_client_state, NULL);
 
     ClientType = CreateNewResourceType(WMFreeClient, "WMClient");
     EventType = CreateNewResourceType(WMFreeEvents, "WMEvent");

@@ -172,6 +172,21 @@ X11Application *X11App;
 @property (nonatomic, readwrite, assign) OSX_BOOL attention_request_open;
 
 - (void) set_user_attention:(int)level;
+
+/* The open force quit alert, or nil. The alert is a window of its own, not a modal session, so X11 windows keep their
+ * input and a cancel needs no modal loop. A new offer starts a new generation, so the timeout of an earlier alert
+ * cannot close a later one. The owner is the index of the client that sent the offer.
+ */
+@property (nonatomic, readwrite, retain) NSAlert *force_quit_alert;
+@property (nonatomic, readwrite, assign) unsigned long force_quit_window;
+@property (nonatomic, readwrite, assign) int force_quit_owner;
+@property (nonatomic, readwrite, assign) OSX_BOOL force_quit_x_was_active;
+@property (nonatomic, readwrite, assign) NSUInteger force_quit_generation;
+
+- (void) offer_force_quit:(unsigned long)xid flags:(unsigned int)flags title:(NSString *)title owner:(int)owner;
+- (void) cancel_force_quit:(unsigned long)xid owner:(int)owner;
+- (void) end_force_quit:(int)kind;
+- (void) force_quit_button:(NSButton *)sender;
 @end
 
 @implementation X11Application
@@ -308,7 +323,12 @@ QuartzModeBundleInit(void);
         if ([e window] != nil) {
             /* Pointer event has an (AppKit) window. Probably something for the kit. */
             for_x = NO;
-            if (x_active) [self activateX:NO];
+            if (x_active) {
+                /* Only a click on the alert may lead to the restore in end_force_quit. */
+                self.force_quit_x_was_active = self.force_quit_alert != nil &&
+                                               [e window] == self.force_quit_alert.window;
+                [self activateX:NO];
+            }
         }
         else if ([self modalWindow] == nil) {
             /* Must be an X window. Tell appkit windows to resign main/key */
@@ -680,6 +700,190 @@ x11_front_window_id(void)
     self.attention_request_open = NO;
 }
 
+#pragma mark Force quit offer
+
+/* The alert expires, so an alert that nobody answers cannot hold the one alert slot. */
+#define FORCE_QUIT_TIMEOUT 300.0
+
+/* The first limit counts composed characters. The second limit counts UTF-16 units, so combining marks cannot make the
+ * title long.
+ */
+#define FORCE_QUIT_TITLE_MAX 100
+#define FORCE_QUIT_TITLE_MAX_UNITS 300
+
+/* Return YES if C is a control or bidirectional formatting character. */
+static OSX_BOOL
+force_quit_filtered_char(unichar c)
+{
+    if (c <= 0x001f || (c >= 0x007f && c <= 0x009f))
+        return YES;
+    if (c == 0x061c || c == 0x200e || c == 0x200f)
+        return YES;
+    if ((c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069))
+        return YES;
+    return NO;
+}
+
+/* The client controls the title. Keep it short, on one line, and without characters that reorder the text. */
+static NSString *
+force_quit_title(NSString *title)
+{
+    NSMutableString *out = [NSMutableString string];
+    NSUInteger i = 0, len = [title length], n = 0;
+
+    while (i < len) {
+        NSRange r = [title rangeOfComposedCharacterSequenceAtIndex:i];
+        unichar c = [title characterAtIndex:r.location];
+        OSX_BOOL filtered = NO;
+        NSUInteger j;
+
+        i = NSMaxRange(r);
+
+        if (n == FORCE_QUIT_TITLE_MAX || [out length] + r.length > FORCE_QUIT_TITLE_MAX_UNITS) {
+            [out appendString:@"…"];
+            break;
+        }
+
+        if (r.length == 1 && (c == '\n' || c == '\r' || c == '\t' || c == 0x2028 || c == 0x2029)) {
+            [out appendString:@" "];
+            n++;
+            continue;
+        }
+
+        for (j = r.location; j < NSMaxRange(r); j++) {
+            unichar u = [title characterAtIndex:j];
+
+            if (u == '\n' || u == '\r' || u == '\t' || u == 0x2028 || u == 0x2029 || force_quit_filtered_char(u)) {
+                filtered = YES;
+                break;
+            }
+        }
+        if (filtered)
+            continue;
+
+        [out appendString:[title substringWithRange:r]];
+        n++;
+    }
+
+    return [out stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+}
+
+/* KIND is the event kind to send, or -1 for no event. */
+- (void) end_force_quit:(int)kind
+{
+    /* The property holds the only reference. The autorelease keeps the alert and its button alive until the click
+     * that called this method ends.
+     */
+    NSAlert *alert = [[self.force_quit_alert retain] autorelease];
+    unsigned long xid = self.force_quit_window;
+
+    if (alert == nil)
+        return;
+
+    [alert.window orderOut:nil];
+    self.force_quit_alert = nil;
+
+    /* A click on the alert took the keyboard from the X11 windows. Give it back if nothing else took it since. */
+    if (self.force_quit_x_was_active && !self.x_active && self.isActive && self.keyWindow == nil)
+        [self activateX:YES];
+
+    if (kind >= 0)
+        DarwinSendDDXEvent(kXquartzControllerNotify, 2, kind, (uint32_t)xid);
+}
+
+- (void) force_quit_button:(NSButton *)sender
+{
+    NSAlert *alert = self.force_quit_alert;
+
+    /* A button of an alert that ended while the mouse was still down must not answer the next alert. */
+    if (alert == nil || ![alert.buttons containsObject:sender])
+        return;
+    [self end_force_quit:sender == [alert.buttons objectAtIndex:1] ? AppleWMForceQuitAccepted
+                                                                   : AppleWMForceQuitDeclined];
+}
+
+- (void) offer_force_quit:(unsigned long)xid flags:(unsigned int)flags title:(NSString *)raw_title owner:(int)owner
+{
+    NSString *title, *header, *message;
+    NSAlert *alert;
+    NSButton *button;
+    NSUInteger generation;
+
+    /* The window manager has no alert to wait for, so it learns at once that this offer ends. */
+    if (self.force_quit_alert != nil) {
+        DarwinSendDDXEvent(kXquartzControllerNotify, 2, AppleWMForceQuitDeclined, (uint32_t)xid);
+        return;
+    }
+
+    title = force_quit_title(raw_title != nil ? raw_title : @"");
+    if ([title length] > 0)
+        header = [NSString
+            stringWithFormat:NSLocalizedString(@"“%@” is not responding.", @"Force quit alert title"), title];
+    else
+        header = NSLocalizedString(@"An X11 application is not responding.", @"Force quit alert title");
+
+    if (flags & AppleWMForceQuitLocal)
+        message = [NSString stringWithFormat:NSLocalizedString(
+                                @"If you force it to quit, X11 closes all of its windows at once. You lose any unsaved "
+                                @"changes. If it does not quit in %d seconds, X11 stops it.",
+                                @"Force quit alert message"),
+                            AppleWMForceQuitTermGrace];
+    else
+        message = NSLocalizedString(
+            @"If you force it to quit, X11 disconnects the application and closes all of its windows. You lose any "
+            @"unsaved changes.",
+            @"Force quit alert message");
+
+    alert = [[[NSAlert alloc] init] autorelease];
+    alert.alertStyle = NSAlertStyleWarning;
+    alert.messageText = header;
+    alert.informativeText = message;
+    [alert addButtonWithTitle:NSLocalizedString(@"Wait", @"Force quit alert button")];
+    [alert addButtonWithTitle:NSLocalizedString(@"Force Quit", @"Force quit alert button")];
+
+    /* Without runModal, the buttons need their own action. */
+    for (button in alert.buttons) {
+        button.target = self;
+        button.action = @selector(force_quit_button:);
+    }
+
+    self.force_quit_alert = alert;
+    self.force_quit_window = xid;
+    self.force_quit_owner = owner;
+    self.force_quit_x_was_active = NO;
+    generation = ++self.force_quit_generation;
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(FORCE_QUIT_TIMEOUT * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (self.force_quit_alert != nil && self.force_quit_generation == generation)
+            [self end_force_quit:AppleWMForceQuitDeclined];
+    });
+
+    /* The alert must show above every X11 window, in every Space, and must not take the keyboard from the window the
+     * user types in. Rooted X11 windows sit at levels up to 23 unless RandR captures the display.
+     */
+    [alert layout];
+    alert.window.level = XQuartzIsRootless ? NSModalPanelWindowLevel
+                                           : MAX(NSMainMenuWindowLevel + 1, XQuartzShieldingWindowLevel + 2);
+    alert.window.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace |
+                                      NSWindowCollectionBehaviorFullScreenAuxiliary;
+    if ([alert.window isKindOfClass:[NSPanel class]]) {
+        NSPanel *panel = (NSPanel *)alert.window;
+
+        panel.becomesKeyOnlyIfNeeded = YES;
+    }
+    [alert.window center];
+    [alert.window orderFrontRegardless];
+}
+
+- (void) cancel_force_quit:(unsigned long)xid owner:(int)owner
+{
+    /* Only the client of the offer can close the alert. */
+    if (self.force_quit_alert == nil || owner != self.force_quit_owner || (xid != 0 && xid != self.force_quit_window))
+        return;
+    [self end_force_quit:-1];
+}
+
 #pragma mark Accessibility
 
 - (OSX_BOOL) accessibility_x_focused
@@ -884,6 +1088,26 @@ X11ApplicationSetUserAttention(int level)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
         [X11App set_user_attention:level];
+    });
+}
+
+void
+X11ApplicationOfferForceQuit(unsigned long xid, unsigned int flags, const char *title, unsigned int title_length,
+                             int owner)
+{
+    NSString *string = [[NSString alloc] initWithBytes:title length:title_length encoding:NSUTF8StringEncoding];
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [X11App offer_force_quit:xid flags:flags title:string owner:owner];
+        [string release];
+    });
+}
+
+void
+X11ApplicationCancelForceQuit(unsigned long xid, int owner)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [X11App cancel_force_quit:xid owner:owner];
     });
 }
 

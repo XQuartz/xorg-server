@@ -78,6 +78,18 @@ X11ApplicationSetCanQuit(int state);
 /* Server thread. LEVEL is AppleWMAttentionNone, AppleWMAttentionInformational or AppleWMAttentionCritical. */
 void
 X11ApplicationSetUserAttention(int level);
+/* Server thread. Shows an alert that offers to force the client of window XID to quit. TITLE holds TITLE_LENGTH
+ * bytes of UTF-8. FLAGS has AppleWMForceQuit* bits. OWNER is the index of the client that sent the offer. The alert
+ * ends with an AppleWMForceQuitAccepted or AppleWMForceQuitDeclined event, unless the cancel function closes it first.
+ */
+void
+X11ApplicationOfferForceQuit(unsigned long xid, unsigned int flags, const char *title, unsigned int title_length,
+                             int owner);
+/* Server thread. Closes the alert of client OWNER for window XID, or its alert for any window when XID is 0. Sends no
+ * event.
+ */
+void
+X11ApplicationCancelForceQuit(unsigned long xid, int owner);
 void
 X11ApplicationServerReady(void);
 void

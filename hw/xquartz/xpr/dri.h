@@ -95,6 +95,15 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
                   void (*notify)(void *arg,
                                  void *data), void *notify_data);
 
+extern void
+DRIReleaseSurface(xp_surface_id id, unsigned int count);
+
+extern xp_surface_id
+DRIGetSurfaceID(DrawablePtr pDrawable);
+
+extern void
+DRIRemoveSurfaceNotifiers(void (*notify)(void *arg, void *data), void *notify_data);
+
 extern Bool
 DRIDrawablePrivDelete(void *pResource, XID id);
 

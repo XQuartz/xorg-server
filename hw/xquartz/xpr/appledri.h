@@ -51,6 +51,7 @@
 #define X_AppleDRISwapBuffers                 6
 #define X_AppleDRICreatePixmap                7
 #define X_AppleDRIDestroyPixmap               8
+#define X_AppleDRISelectSurfaceShape          9
 
 /* Requests up to and including 18 were used in a previous version */
 
@@ -69,8 +70,11 @@
 /* Kinds of SurfaceNotify events: */
 #define AppleDRISurfaceNotifyChanged   0
 #define AppleDRISurfaceNotifyDestroyed 1
+#define AppleDRISurfaceNotifyShape     2
 
-#define AppleDRISurfaceShapeMaxBoxes    1024
+#define AppleDRISurfaceShapeMaxBoxes   1024
+#define AppleDRISurfaceShapeMaxSize    32767
+#define AppleDRISurfaceShapeUnknown    0xffff
 
 #ifndef _APPLEDRI_SERVER_
 

@@ -58,6 +58,10 @@ typedef struct {
 typedef struct {
     xp_surface_id id;
     int kind;
+    RegionPtr shape;           /* visible region in screen coordinates, or NULL */
+    int origin_x, origin_y;    /* screen coordinates of the surface origin */
+    int width, height;         /* surface size */
+    Bool shape_changed;        /* the region or the size differs from the last notification */
 } DRISurfaceNotifyArg;
 
 extern Bool
@@ -118,6 +122,12 @@ DRIClipNotify(WindowPtr pWin, int dx, int dy);
 
 extern void
 DRISurfaceNotify(xp_surface_id id, int kind);
+
+extern void
+DRISurfaceShape(DrawablePtr pDraw, DRISurfaceNotifyArg *arg);
+
+extern void
+DRIInvalidateSurfaceShape(xp_surface_id id);
 
 extern void
 DRIQueryVersion(int *majorVersion, int *minorVersion, int *patchVersion);

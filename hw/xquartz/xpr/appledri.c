@@ -40,6 +40,8 @@
 #include <dix-config.h>
 #endif
 
+#include <limits.h>
+
 #include <X11/X.h>
 #include <X11/Xproto.h>
 #include "misc.h"
@@ -78,6 +80,89 @@ typedef struct _DRIEvent {
     XID clientResource;
     unsigned int mask;
 } DRIEventRec;
+
+/* Per-client state. surfaces maps a surface id to the number of creates that the client did not destroy yet. */
+typedef struct {
+    x_hash_table *surfaces;
+} AppleDRIClientRec, *AppleDRIClientPtr;
+
+static DevPrivateKeyRec AppleDRIClientPrivKeyRec;
+#define AppleDRIClientPrivKey (&AppleDRIClientPrivKeyRec)
+static Bool AppleDRIClientPrivReady = FALSE;
+
+static AppleDRIClientPtr
+AppleDRIClientPriv(ClientPtr client)
+{
+    if (!AppleDRIClientPrivReady)
+        return NULL;
+    return dixGetPrivateAddr(&client->devPrivates, AppleDRIClientPrivKey);
+}
+
+static void
+AppleDRIClientAddSurface(ClientPtr client, xp_surface_id sid)
+{
+    AppleDRIClientPtr priv = AppleDRIClientPriv(client);
+    unsigned int count;
+
+    if (priv == NULL)
+        return;
+
+    if (priv->surfaces == NULL) {
+        priv->surfaces = x_hash_table_new(NULL, NULL, NULL, NULL);
+        if (priv->surfaces == NULL)
+            return;
+    }
+
+    count = x_cvt_vptr_to_uint(x_hash_table_lookup(priv->surfaces, x_cvt_uint_to_vptr(sid), NULL));
+
+    /* A saturated count never reaches 0, so the notifier stays until the surface or the client goes away. */
+    if (count < UINT_MAX)
+        count++;
+
+    x_hash_table_insert(priv->surfaces, x_cvt_uint_to_vptr(sid), x_cvt_uint_to_vptr(count));
+}
+
+/*
+ * Return FALSE if the client holds no create of the surface, so it cannot release a reference of another client.
+ * Set *last when this releases the last create of the client.
+ */
+static Bool
+AppleDRIClientRemoveSurface(ClientPtr client, xp_surface_id sid, Bool *last)
+{
+    AppleDRIClientPtr priv = AppleDRIClientPriv(client);
+    unsigned int count;
+
+    *last = FALSE;
+
+    if (priv == NULL || priv->surfaces == NULL || sid == 0)
+        return FALSE;
+
+    /* The table never stores 0, so 0 means no entry. A saturated count stays. */
+    count = x_cvt_vptr_to_uint(x_hash_table_lookup(priv->surfaces, x_cvt_uint_to_vptr(sid), NULL));
+    if (count == 0)
+        return FALSE;
+    if (count == UINT_MAX)
+        return TRUE;
+
+    if (--count == 0) {
+        x_hash_table_remove(priv->surfaces, x_cvt_uint_to_vptr(sid));
+        *last = TRUE;
+    }
+    else {
+        x_hash_table_insert(priv->surfaces, x_cvt_uint_to_vptr(sid), x_cvt_uint_to_vptr(count));
+    }
+
+    return TRUE;
+}
+
+static void
+AppleDRIClientForgetSurface(ClientPtr client, xp_surface_id sid)
+{
+    AppleDRIClientPtr priv = AppleDRIClientPriv(client);
+
+    if (priv != NULL && priv->surfaces != NULL)
+        x_hash_table_remove(priv->surfaces, x_cvt_uint_to_vptr(sid));
+}
 
 /*ARGSUSED*/
 static void
@@ -182,16 +267,25 @@ surface_notify(void *_arg,
 {
     DRISurfaceNotifyArg *arg = _arg;
     int client_index = (int)x_cvt_vptr_to_uint(data);
+    ClientPtr client;
     xAppleDRINotifyEvent se;
 
     if (client_index < 0 || client_index >= currentMaxClients)
         return;
 
+    client = clients[client_index];
+    if (client == NULL || client->clientGone)
+        return;
+
+    if (arg->kind == AppleDRISurfaceNotifyDestroyed)
+        AppleDRIClientForgetSurface(client, arg->id);
+
+    memset(&se, 0, sizeof(se));
     se.type = DRIEventBase + AppleDRISurfaceNotify;
     se.kind = arg->kind;
     se.arg = arg->id;
     se.time = currentTime.milliseconds;
-    WriteEventsToClient(clients[client_index], 1, (xEvent *)&se);
+    WriteEventsToClient(client, 1, (xEvent *)&se);
 }
 
 static int
@@ -209,6 +303,11 @@ ProcAppleDRICreateSurface(ClientPtr client)
     rep.length = 0;
     rep.sequenceNumber = client->sequence;
 
+    if (stuff->screen >= screenInfo.numScreens) {
+        client->errorValue = stuff->screen;
+        return BadValue;
+    }
+
     rc = dixLookupDrawable(&pDrawable, stuff->drawable, client, 0,
                            DixReadAccess);
     if (rc != Success)
@@ -223,6 +322,8 @@ ProcAppleDRICreateSurface(ClientPtr client)
                           x_cvt_uint_to_vptr(client->index))) {
         return BadValue;
     }
+
+    AppleDRIClientAddSurface(client, sid);
 
     rep.key_0 = key[0];
     rep.key_1 = key[1];
@@ -246,16 +347,35 @@ ProcAppleDRIDestroySurface(register ClientPtr client)
     int rc;
     REQUEST(xAppleDRIDestroySurfaceReq);
     DrawablePtr pDrawable;
+    void (*notify)(void *, void *) = NULL;
+    void *notify_data = NULL;
+    Bool last;
     REQUEST_SIZE_MATCH(xAppleDRIDestroySurfaceReq);
+
+    if (stuff->screen >= screenInfo.numScreens) {
+        client->errorValue = stuff->screen;
+        return BadValue;
+    }
 
     rc = dixLookupDrawable(&pDrawable, stuff->drawable, client, 0,
                            DixReadAccess);
     if (rc != Success)
         return rc;
 
+    /* A client can only release a surface that it created, and keeps its notifier until its last destroy. */
+    if (!AppleDRIClientRemoveSurface(client, DRIGetSurfaceID(pDrawable), &last)) {
+        client->errorValue = stuff->drawable;
+        return BadValue;
+    }
+
+    if (last) {
+        notify = surface_notify;
+        notify_data = x_cvt_uint_to_vptr(client->index);
+    }
+
     if (!DRIDestroySurface(screenInfo.screens[stuff->screen],
                            (Drawable)stuff->drawable,
-                           pDrawable, NULL, NULL)) {
+                           pDrawable, notify, notify_data)) {
         return BadValue;
     }
 
@@ -388,6 +508,8 @@ static void
 SNotifyEvent(xAppleDRINotifyEvent *from,
              xAppleDRINotifyEvent *to)
 {
+    /* The dix reuses the buffer for swapped events, so clear the pads. */
+    memset(to, 0, sizeof(*to));
     to->type = from->type;
     to->kind = from->kind;
     cpswaps(from->sequenceNumber, to->sequenceNumber);
@@ -498,10 +620,48 @@ SProcAppleDRIDispatch(register ClientPtr client)
     }
 }
 
+static void
+release_client_surface(void *key, void *value, void *data)
+{
+    DRIReleaseSurface((xp_surface_id)x_cvt_vptr_to_uint(key), x_cvt_vptr_to_uint(value));
+}
+
+static void
+AppleDRIClientState(CallbackListPtr *pcbl, void *unused, void *calldata)
+{
+    ClientPtr client = ((NewClientInfoRec *)calldata)->client;
+    AppleDRIClientPtr priv;
+
+    if (client->clientState != ClientStateGone)
+        return;
+
+    /* A later client in the same slot must not get the events of these surfaces. */
+    DRIRemoveSurfaceNotifiers(surface_notify, x_cvt_uint_to_vptr(client->index));
+
+    /*
+     * The client cannot destroy its surfaces any more, so release its references here. The notifiers are gone, so
+     * a surface that this frees does not reach the table that is walked.
+     */
+    priv = AppleDRIClientPriv(client);
+    if (priv != NULL && priv->surfaces != NULL) {
+        x_hash_table *surfaces = priv->surfaces;
+
+        priv->surfaces = NULL;
+        x_hash_table_foreach(surfaces, release_client_surface, NULL);
+        x_hash_table_free(surfaces);
+    }
+}
+
 void
 AppleDRIExtensionInit(void)
 {
     ExtensionEntry* extEntry;
+
+    AppleDRIClientPrivReady = dixRegisterPrivateKey(&AppleDRIClientPrivKeyRec, PRIVATE_CLIENT,
+                                                    sizeof(AppleDRIClientRec));
+
+    /* dix frees the callback lists at each server reset. */
+    AddCallback(&ClientStateCallback, AppleDRIClientState, NULL);
 
     if (DRIExtensionInit() &&
         (extEntry = AddExtension(APPLEDRINAME,

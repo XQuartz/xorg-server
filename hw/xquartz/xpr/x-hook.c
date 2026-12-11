@@ -68,6 +68,19 @@ X_PFX(hook_remove) (x_list * lst, x_hook_function * fun, void *data) {
     return lst;
 }
 
+X_EXTERN int
+X_PFX(hook_contains) (x_list * lst, x_hook_function * fun, void *data) {
+    x_list *node, *cell;
+
+    for (node = lst; node != NULL; node = node->next) {
+        cell = node->data;
+        if (CELL_FUN(cell) == fun && CELL_DATA(cell) == data)
+            return 1;
+    }
+
+    return 0;
+}
+
 X_EXTERN void
 X_PFX(hook_run) (x_list * lst, void *arg) {
     x_list *node;

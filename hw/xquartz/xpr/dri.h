@@ -108,6 +108,10 @@ DRIGetSurfaceID(DrawablePtr pDrawable);
 extern void
 DRIRemoveSurfaceNotifiers(void (*notify)(void *arg, void *data), void *notify_data);
 
+extern void
+DRIForEachSurfaceNotifier(void (*notify)(void *arg, void *data), void *notify_data,
+                          void (*fn)(DRISurfaceNotifyArg *arg, void *closure), void *closure);
+
 extern Bool
 DRIDrawablePrivDelete(void *pResource, XID id);
 
@@ -128,6 +132,10 @@ DRISurfaceShape(DrawablePtr pDraw, DRISurfaceNotifyArg *arg);
 
 extern void
 DRIInvalidateSurfaceShape(xp_surface_id id);
+
+/* Count the clients that want the region of a surface. The server stores the region only while the count is not 0. */
+extern void
+DRIAdjustShapeListeners(int delta);
 
 extern void
 DRIQueryVersion(int *majorVersion, int *minorVersion, int *patchVersion);

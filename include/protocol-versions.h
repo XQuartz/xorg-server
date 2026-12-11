@@ -30,7 +30,7 @@
 
 /* Apple DRI */
 #define SERVER_APPLEDRI_MAJOR_VERSION		1
-#define SERVER_APPLEDRI_MINOR_VERSION		0
+#define SERVER_APPLEDRI_MINOR_VERSION		1
 #define SERVER_APPLEDRI_PATCH_VERSION		0
 
 /* AppleWM. The QueryVersion reply lowers the minor version when libXplugin cannot draw frame icons. */

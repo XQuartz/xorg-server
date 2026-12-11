@@ -37,6 +37,8 @@
 #include "quartz.h"
 #include "quartzRandR.h"
 #include "xpr.h"
+#include <pthread.h>
+
 #include "xprEvent.h"
 #include "pseudoramiX.h"
 #include "darwinEvents.h"
@@ -61,6 +63,9 @@
 
 // Name of GLX bundle for native OpenGL
 static const char *xprOpenGLBundle = "glxCGL.bundle";
+
+/* The thread that runs the X server. DRI surface state is not thread safe, so only this thread changes it. */
+static pthread_t xprServerThread;
 
 /*
  * eventHandler
@@ -113,7 +118,11 @@ eventHandler(unsigned int type, const void *arg,
             else
                 kind = AppleDRISurfaceNotifyChanged;
 
-            DRISurfaceNotify(*(xp_surface_id *)arg, kind);
+            /* Xplugin can call this handler on its own thread, so hand the event to the server thread. */
+            if (pthread_equal(pthread_self(), xprServerThread))
+                DRISurfaceNotify(*(xp_surface_id *)arg, kind);
+            else
+                DarwinSendDDXEvent(kXquartzSurfaceNotify, 2, *(xp_surface_id *)arg, kind);
         }
         break;
 
@@ -287,6 +296,8 @@ xprDisplayInit(void)
         PseudoramiXExtensionInit();
         darwinScreensFound = 1;
     }
+
+    xprServerThread = pthread_self();
 
     if (xp_init(XP_BACKGROUND_EVENTS | XP_NO_DEFERRED_UPDATES) != Success)
         FatalError("Could not initialize the Xplugin library.");

@@ -468,11 +468,72 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
     }
 
     if (notify != NULL) {
+        /* A client that creates the surface again must not get each event twice. */
+        pDRIDrawablePriv->notifiers = x_hook_remove(pDRIDrawablePriv->notifiers,
+                                                    notify, notify_data);
         pDRIDrawablePriv->notifiers = x_hook_add(pDRIDrawablePriv->notifiers,
                                                  notify, notify_data);
     }
 
     return TRUE;
+}
+
+xp_surface_id
+DRIGetSurfaceID(DrawablePtr pDrawable)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv = NULL;
+
+    if (pDrawable->type == DRAWABLE_WINDOW)
+        pDRIDrawablePriv = DRI_DRAWABLE_PRIV_FROM_WINDOW((WindowPtr)pDrawable);
+    else if (pDrawable->type == DRAWABLE_PIXMAP)
+        pDRIDrawablePriv = DRI_DRAWABLE_PRIV_FROM_PIXMAP((PixmapPtr)pDrawable);
+
+    return pDRIDrawablePriv ? pDRIDrawablePriv->sid : 0;
+}
+
+typedef struct {
+    x_hook_function *notify;
+    void *notify_data;
+} DRINotifierMatch;
+
+static void
+DRIRemoveSurfaceNotifier(void *key, void *value, void *data)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv = value;
+    DRINotifierMatch *match = data;
+
+    pDRIDrawablePriv->notifiers = x_hook_remove(pDRIDrawablePriv->notifiers,
+                                                match->notify, match->notify_data);
+}
+
+void
+DRIRemoveSurfaceNotifiers(void (*notify)(void *arg, void *data), void *notify_data)
+{
+    DRINotifierMatch match = { notify, notify_data };
+
+    if (surface_hash != NULL)
+        x_hash_table_foreach(surface_hash, DRIRemoveSurfaceNotifier, &match);
+}
+
+/* Drop references that a client held on a surface. A surface that is already gone is ignored. */
+void
+DRIReleaseSurface(xp_surface_id id, unsigned int count)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv = NULL;
+
+    if (surface_hash != NULL)
+        pDRIDrawablePriv = x_hash_table_lookup(surface_hash, x_cvt_uint_to_vptr(id), NULL);
+
+    if (pDRIDrawablePriv == NULL)
+        return;
+
+    if (pDRIDrawablePriv->refCount > 0 && count < (unsigned int)pDRIDrawablePriv->refCount)
+        pDRIDrawablePriv->refCount -= count;
+    else
+        pDRIDrawablePriv->refCount = 0;
+
+    if (pDRIDrawablePriv->refCount <= 0)
+        FreeResourceByType(pDRIDrawablePriv->pDraw->id, DRIDrawablePrivResType, FALSE);
 }
 
 Bool
@@ -492,10 +553,7 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
     }
 
     if (pDRIDrawablePriv != NULL) {
-        /*
-         * This doesn't seem to be used, because notify is NULL in all callers.
-         */
-
+        /* A caller passes its notifier when it releases its last reference. */
         if (notify != NULL) {
             pDRIDrawablePriv->notifiers = x_hook_remove(
                 pDRIDrawablePriv->notifiers,

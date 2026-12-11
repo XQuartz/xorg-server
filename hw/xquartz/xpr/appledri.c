@@ -46,6 +46,7 @@
 #include <X11/Xproto.h>
 #include "misc.h"
 #include "dixstruct.h"
+#include "os.h"
 #include "extnsionst.h"
 #include "colormapst.h"
 #include "cursorstr.h"
@@ -70,6 +71,9 @@ ProcAppleDRICreatePixmap(ClientPtr client);
 static unsigned char DRIReqCode = 0;
 static int DRIEventBase = 0;
 
+/* A repeated select asks for a resend. A client that asks more often than this gets no new resend. */
+#define AppleDRIShapeResendIntervalMs 500
+
 static void
 SNotifyEvent(xAppleDRINotifyEvent *from, xAppleDRINotifyEvent *to);
 
@@ -84,6 +88,9 @@ typedef struct _DRIEvent {
 /* Per-client state. surfaces maps a surface id to the number of creates that the client did not destroy yet. */
 typedef struct {
     x_hash_table *surfaces;
+    Bool shape_events;          /* the client asked for shape events */
+    Bool resend_valid;          /* resend_time holds the time of the last resend for this client */
+    CARD32 resend_time;         /* in ms, from GetTimeInMillis */
 } AppleDRIClientRec, *AppleDRIClientPtr;
 
 static DevPrivateKeyRec AppleDRIClientPrivKeyRec;
@@ -262,6 +269,110 @@ ProcAppleDRIAuthConnection(register ClientPtr client)
 }
 
 static void
+fill_notify_event(xAppleDRINotifyEvent *se, xp_surface_id id, int kind)
+{
+    memset(se, 0, sizeof(*se));
+    se->type = DRIEventBase + AppleDRISurfaceNotify;
+    se->kind = kind;
+    se->arg = id;
+    se->time = currentTime.milliseconds;
+}
+
+static Bool
+shape_events_enabled(ClientPtr client)
+{
+    AppleDRIClientPtr priv = AppleDRIClientPriv(client);
+
+    return priv != NULL && priv->shape_events;
+}
+
+/* Return the box count to send, or AppleDRISurfaceShapeUnknown when the client cannot get the region exactly. */
+static int
+surface_shape_count(const DRISurfaceNotifyArg *arg)
+{
+    const BoxRec *box = RegionRects(arg->shape);
+    int count = RegionNumRects(arg->shape);
+    int i;
+
+    if (RegionNar(arg->shape) || count > AppleDRISurfaceShapeMaxBoxes)
+        return AppleDRISurfaceShapeUnknown;
+
+    if (arg->width <= 0 || arg->width > AppleDRISurfaceShapeMaxSize ||
+        arg->height <= 0 || arg->height > AppleDRISurfaceShapeMaxSize)
+        return AppleDRISurfaceShapeUnknown;
+
+    for (i = 0; i < count; i++, box++) {
+        int x1 = box->x1 - arg->origin_x, x2 = box->x2 - arg->origin_x;
+        int y1 = box->y1 - arg->origin_y, y2 = box->y2 - arg->origin_y;
+
+        if (x1 < 0 || x2 > arg->width || x1 > x2 || y1 < 0 || y2 > arg->height || y1 > y2)
+            return AppleDRISurfaceShapeUnknown;
+    }
+
+    return count;
+}
+
+/*
+ * SkyLight on macOS 26 and later does not apply the surface shape, so the client masks its surface layer. A reply
+ * cannot be awaited in the event hook of the client, so the server pushes the region as a run of shape events and
+ * ends the run with a Changed event. One write keeps the run together.
+ */
+static void
+send_surface_shape(ClientPtr client, const DRISurfaceNotifyArg *arg)
+{
+    const BoxRec *boxes = RegionRects(arg->shape);
+    int count = surface_shape_count(arg);
+    int nshape = (count == 0 || count == AppleDRISurfaceShapeUnknown) ? 1 : (count + 1) / 2;
+    xEvent *events;
+    int i;
+
+    events = calloc(nshape + 1, sizeof(xEvent));
+    if (events == NULL) {
+        xAppleDRINotifyEvent se;
+
+        fill_notify_event(&se, arg->id, AppleDRISurfaceNotifyChanged);
+        WriteEventsToClient(client, 1, (xEvent *)&se);
+
+        /* The client got no region, so the next change must send a run again. */
+        DRIInvalidateSurfaceShape(arg->id);
+        return;
+    }
+
+    for (i = 0; i < nshape; i++) {
+        xAppleDRISurfaceShapeEvent *se = (xAppleDRISurfaceShapeEvent *)&events[i];
+        int first = 2 * i;
+
+        se->type = DRIEventBase + AppleDRISurfaceNotify;
+        se->kind = AppleDRISurfaceNotifyShape;
+        se->count = count;
+        se->arg = arg->id;
+        if (arg->width > 0 && arg->width <= AppleDRISurfaceShapeMaxSize)
+            se->width = arg->width;
+        if (arg->height > 0 && arg->height <= AppleDRISurfaceShapeMaxSize)
+            se->height = arg->height;
+
+        if (count == AppleDRISurfaceShapeUnknown || count == 0)
+            continue;
+
+        se->first = first;
+        se->x1_0 = boxes[first].x1 - arg->origin_x;
+        se->y1_0 = boxes[first].y1 - arg->origin_y;
+        se->x2_0 = boxes[first].x2 - arg->origin_x;
+        se->y2_0 = boxes[first].y2 - arg->origin_y;
+        if (first + 1 < count) {
+            se->x1_1 = boxes[first + 1].x1 - arg->origin_x;
+            se->y1_1 = boxes[first + 1].y1 - arg->origin_y;
+            se->x2_1 = boxes[first + 1].x2 - arg->origin_x;
+            se->y2_1 = boxes[first + 1].y2 - arg->origin_y;
+        }
+    }
+
+    fill_notify_event((xAppleDRINotifyEvent *)&events[nshape], arg->id, AppleDRISurfaceNotifyChanged);
+    WriteEventsToClient(client, nshape + 1, events);
+    free(events);
+}
+
+static void
 surface_notify(void *_arg,
                void *data)
 {
@@ -280,12 +391,64 @@ surface_notify(void *_arg,
     if (arg->kind == AppleDRISurfaceNotifyDestroyed)
         AppleDRIClientForgetSurface(client, arg->id);
 
-    memset(&se, 0, sizeof(se));
-    se.type = DRIEventBase + AppleDRISurfaceNotify;
-    se.kind = arg->kind;
-    se.arg = arg->id;
-    se.time = currentTime.milliseconds;
+    if (arg->kind == AppleDRISurfaceNotifyChanged && arg->shape != NULL && arg->shape_changed &&
+        shape_events_enabled(client)) {
+        send_surface_shape(client, arg);
+        return;
+    }
+
+    fill_notify_event(&se, arg->id, arg->kind);
     WriteEventsToClient(client, 1, (xEvent *)&se);
+}
+
+static void
+resend_surface_shape(DRISurfaceNotifyArg *arg, void *closure)
+{
+    if (arg->shape == NULL)
+        return;
+
+    send_surface_shape(closure, arg);
+
+    /* The stored region can differ from the one this client got, so the next change sends a run again. */
+    DRIInvalidateSurfaceShape(arg->id);
+}
+
+static int
+ProcAppleDRISelectSurfaceShape(ClientPtr client)
+{
+    AppleDRIClientPtr priv;
+    Bool was_enabled;
+
+    REQUEST(xAppleDRISelectSurfaceShapeReq);
+    REQUEST_SIZE_MATCH(xAppleDRISelectSurfaceShapeReq);
+
+    if (stuff->enable != xFalse && stuff->enable != xTrue) {
+        client->errorValue = stuff->enable;
+        return BadValue;
+    }
+
+    priv = AppleDRIClientPriv(client);
+    if (priv == NULL)
+        return BadImplementation;
+
+    if (priv->shape_events != stuff->enable)
+        DRIAdjustShapeListeners(stuff->enable ? 1 : -1);
+    was_enabled = priv->shape_events;
+    priv->shape_events = stuff->enable;
+
+    /* A client that lost a region asks again, and gets the current region of each of its surfaces. */
+    if (priv->shape_events) {
+        CARD32 now = GetTimeInMillis();
+
+        if (!was_enabled || !priv->resend_valid || now - priv->resend_time >= AppleDRIShapeResendIntervalMs) {
+            priv->resend_valid = TRUE;
+            priv->resend_time = now;
+            DRIForEachSurfaceNotifier(surface_notify, x_cvt_uint_to_vptr(client->index), resend_surface_shape,
+                                      client);
+        }
+    }
+
+    return Success;
 }
 
 static int
@@ -338,6 +501,20 @@ ProcAppleDRICreateSurface(ClientPtr client)
     }
 
     WriteToClient(client, sizeof(xAppleDRICreateSurfaceReply), &rep);
+
+    /* The first configure of the surface ran before this client had a notifier, so send the region now. */
+    if (pDrawable->type == DRAWABLE_WINDOW && shape_events_enabled(client)) {
+        DRISurfaceNotifyArg arg;
+
+        arg.id = sid;
+        arg.kind = AppleDRISurfaceNotifyChanged;
+        DRISurfaceShape(pDrawable, &arg);
+        send_surface_shape(client, &arg);
+
+        /* The stored region can differ from the one this client got, so the next change sends a run again. */
+        DRIInvalidateSurfaceShape(sid);
+    }
+
     return Success;
 }
 
@@ -499,6 +676,9 @@ ProcAppleDRIDispatch(register ClientPtr client)
     case X_AppleDRIDestroyPixmap:
         return ProcAppleDRIDestroyPixmap(client);
 
+    case X_AppleDRISelectSurfaceShape:
+        return ProcAppleDRISelectSurfaceShape(client);
+
     default:
         return BadRequest;
     }
@@ -513,6 +693,27 @@ SNotifyEvent(xAppleDRINotifyEvent *from,
     to->type = from->type;
     to->kind = from->kind;
     cpswaps(from->sequenceNumber, to->sequenceNumber);
+
+    if (from->kind == AppleDRISurfaceNotifyShape) {
+        xAppleDRISurfaceShapeEvent *sfrom = (xAppleDRISurfaceShapeEvent *)from;
+        xAppleDRISurfaceShapeEvent *sto = (xAppleDRISurfaceShapeEvent *)to;
+
+        cpswaps(sfrom->first, sto->first);
+        cpswaps(sfrom->count, sto->count);
+        cpswaps(sfrom->width, sto->width);
+        cpswaps(sfrom->height, sto->height);
+        cpswapl(sfrom->arg, sto->arg);
+        cpswaps(sfrom->x1_0, sto->x1_0);
+        cpswaps(sfrom->y1_0, sto->y1_0);
+        cpswaps(sfrom->x2_0, sto->x2_0);
+        cpswaps(sfrom->y2_0, sto->y2_0);
+        cpswaps(sfrom->x1_1, sto->x1_1);
+        cpswaps(sfrom->y1_1, sto->y1_1);
+        cpswaps(sfrom->x2_1, sto->x2_1);
+        cpswaps(sfrom->y2_1, sto->y2_1);
+        return;
+    }
+
     cpswapl(from->time, to->time);
     cpswapl(from->arg, to->arg);
 }
@@ -584,6 +785,14 @@ SProcAppleDRIDestroyPixmap(register ClientPtr client)
 }
 
 static int
+SProcAppleDRISelectSurfaceShape(register ClientPtr client)
+{
+    /* The request has no field wider than a byte. */
+    REQUEST_SIZE_MATCH(xAppleDRISelectSurfaceShapeReq);
+    return ProcAppleDRISelectSurfaceShape(client);
+}
+
+static int
 SProcAppleDRIDispatch(register ClientPtr client)
 {
     REQUEST(xReq);
@@ -615,6 +824,9 @@ SProcAppleDRIDispatch(register ClientPtr client)
     case X_AppleDRIDestroyPixmap:
         return SProcAppleDRIDestroyPixmap(client);
 
+    case X_AppleDRISelectSurfaceShape:
+        return SProcAppleDRISelectSurfaceShape(client);
+
     default:
         return BadRequest;
     }
@@ -643,6 +855,11 @@ AppleDRIClientState(CallbackListPtr *pcbl, void *unused, void *calldata)
      * a surface that this frees does not reach the table that is walked.
      */
     priv = AppleDRIClientPriv(client);
+    if (priv != NULL && priv->shape_events) {
+        priv->shape_events = FALSE;
+        DRIAdjustShapeListeners(-1);
+    }
+
     if (priv != NULL && priv->surfaces != NULL) {
         x_hash_table *surfaces = priv->surfaces;
 

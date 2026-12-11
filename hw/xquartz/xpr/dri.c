@@ -81,6 +81,7 @@ static DevPrivateKeyRec DRIPixmapBufferPrivKeyRec;
 static RESTYPE DRIDrawablePrivResType;
 
 static x_hash_table *surface_hash;      /* maps surface ids -> drawablePrivs */
+static int DRIShapeListeners;           /* clients that asked for shape events */
 
 static Bool
 DRIFreePixmapImp(DrawablePtr pDrawable);
@@ -177,6 +178,7 @@ DRIReset(void)
      * Currently this routine is a stub because all the interesting resources
      * are managed via the screen init process.
      */
+    DRIShapeListeners = 0;
 }
 
 Bool
@@ -305,6 +307,14 @@ DRIStoreSurfaceShape(DRIDrawablePrivPtr pDRIDrawablePriv, const DRISurfaceNotify
     pDRIDrawablePriv->shape_valid = TRUE;
 
     return !same;
+}
+
+void
+DRIAdjustShapeListeners(int delta)
+{
+    DRIShapeListeners += delta;
+    if (DRIShapeListeners < 0)
+        DRIShapeListeners = 0;
 }
 
 void
@@ -595,6 +605,38 @@ DRIRemoveSurfaceNotifiers(void (*notify)(void *arg, void *data), void *notify_da
         x_hash_table_foreach(surface_hash, DRIRemoveSurfaceNotifier, &match);
 }
 
+typedef struct {
+    DRINotifierMatch match;
+    void (*fn)(DRISurfaceNotifyArg *arg, void *closure);
+    void *closure;
+} DRINotifierVisit;
+
+static void
+DRIVisitSurfaceNotifier(void *key, void *value, void *data)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv = value;
+    DRINotifierVisit *visit = data;
+    DRISurfaceNotifyArg arg;
+
+    if (!x_hook_contains(pDRIDrawablePriv->notifiers, visit->match.notify, visit->match.notify_data))
+        return;
+
+    arg.id = pDRIDrawablePriv->sid;
+    arg.kind = AppleDRISurfaceNotifyChanged;
+    DRISurfaceShape(pDRIDrawablePriv->pDraw, &arg);
+    visit->fn(&arg, visit->closure);
+}
+
+void
+DRIForEachSurfaceNotifier(void (*notify)(void *arg, void *data), void *notify_data,
+                          void (*fn)(DRISurfaceNotifyArg *arg, void *closure), void *closure)
+{
+    DRINotifierVisit visit = { { notify, notify_data }, fn, closure };
+
+    if (surface_hash != NULL)
+        x_hash_table_foreach(surface_hash, DRIVisitSurfaceNotifier, &visit);
+}
+
 /* Drop references that a client held on a surface. A surface that is already gone is ignored. */
 void
 DRIReleaseSurface(xp_surface_id id, unsigned int count)
@@ -811,8 +853,13 @@ DRISurfaceNotify(xp_surface_id id, int kind)
     /* pDraw is live: DRIDrawablePrivDelete removes the surface from surface_hash before it frees the private. */
     if (kind == AppleDRISurfaceNotifyChanged) {
         DRISurfaceShape(pDRIDrawablePriv->pDraw, &arg);
-        if (arg.shape != NULL)
-            arg.shape_changed = DRIStoreSurfaceShape(pDRIDrawablePriv, &arg);
+        if (arg.shape != NULL) {
+            /* The copy and the compare cost time, so skip them while no client reads the result. */
+            if (DRIShapeListeners > 0)
+                arg.shape_changed = DRIStoreSurfaceShape(pDRIDrawablePriv, &arg);
+            else
+                pDRIDrawablePriv->shape_valid = FALSE;
+        }
     }
 
     if (kind == AppleDRISurfaceNotifyDestroyed) {

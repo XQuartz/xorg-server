@@ -56,6 +56,7 @@
 
 #include "rootlessWindow.h"
 #include "xprEvent.h"
+#include "dri.h"
 
 Bool
 QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
@@ -70,6 +71,11 @@ QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
     case kXquartzWindowMoved:
         DEBUG_LOG("kXquartzWindowMoved\n");
         RootlessNativeWindowMoved(xprGetXWindow(e->data[0]));
+        return TRUE;
+
+    case kXquartzSurfaceNotify:
+        DEBUG_LOG("kXquartzSurfaceNotify\n");
+        DRISurfaceNotify(e->data[0], (int)e->data[1]);
         return TRUE;
 
     case kXquartzBringAllToFront:

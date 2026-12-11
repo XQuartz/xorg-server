@@ -70,6 +70,8 @@
 #define AppleDRISurfaceNotifyChanged   0
 #define AppleDRISurfaceNotifyDestroyed 1
 
+#define AppleDRISurfaceShapeMaxBoxes    1024
+
 #ifndef _APPLEDRI_SERVER_
 
 typedef struct {

@@ -249,6 +249,76 @@ DRIUpdateSurface(DRIDrawablePrivPtr pDRIDrawablePriv, DrawablePtr pDraw)
     xp_configure_surface(pDRIDrawablePriv->sid, flags, &wc);
 }
 
+/* Fill the visible region and the geometry that DRIUpdateSurface gives to the surface. */
+void
+DRISurfaceShape(DrawablePtr pDraw, DRISurfaceNotifyArg *arg)
+{
+    if (pDraw->type == DRAWABLE_WINDOW) {
+        WindowPtr pWin = (WindowPtr)pDraw;
+
+        arg->shape = &pWin->clipList;
+        arg->origin_x = pWin->drawable.x;
+        arg->origin_y = pWin->drawable.y;
+        arg->width = pWin->drawable.width + 2 * pWin->borderWidth;
+        arg->height = pWin->drawable.height + 2 * pWin->borderWidth;
+        arg->shape_changed = TRUE;
+    }
+    else {
+        arg->shape = NULL;
+        arg->origin_x = arg->origin_y = 0;
+        arg->width = arg->height = 0;
+        arg->shape_changed = FALSE;
+    }
+}
+
+/*
+ * Store the surface-relative region of arg and return TRUE if it differs from the stored one. A region with more
+ * boxes than a client accepts, or a broken region, is stored only as unknown, because every such region reaches the
+ * client the same way.
+ */
+static Bool
+DRIStoreSurfaceShape(DRIDrawablePrivPtr pDRIDrawablePriv, const DRISurfaceNotifyArg *arg)
+{
+    Bool unknown = RegionNar(arg->shape) || RegionNumRects(arg->shape) > AppleDRISurfaceShapeMaxBoxes;
+    Bool same = pDRIDrawablePriv->shape_valid &&
+                pDRIDrawablePriv->shape_unknown == unknown &&
+                pDRIDrawablePriv->shape_width == arg->width &&
+                pDRIDrawablePriv->shape_height == arg->height;
+    RegionRec rel;
+
+    RegionNull(&rel);
+    if (!unknown) {
+        if (!RegionCopy(&rel, arg->shape)) {
+            RegionUninit(&rel);
+            pDRIDrawablePriv->shape_valid = FALSE;
+            return TRUE;
+        }
+        RegionTranslate(&rel, -arg->origin_x, -arg->origin_y);
+        same = same && RegionEqual(&rel, &pDRIDrawablePriv->shape);
+    }
+
+    RegionUninit(&pDRIDrawablePriv->shape);
+    pDRIDrawablePriv->shape = rel;
+    pDRIDrawablePriv->shape_width = arg->width;
+    pDRIDrawablePriv->shape_height = arg->height;
+    pDRIDrawablePriv->shape_unknown = unknown;
+    pDRIDrawablePriv->shape_valid = TRUE;
+
+    return !same;
+}
+
+void
+DRIInvalidateSurfaceShape(xp_surface_id id)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv = NULL;
+
+    if (surface_hash != NULL)
+        pDRIDrawablePriv = x_hash_table_lookup(surface_hash, x_cvt_uint_to_vptr(id), NULL);
+
+    if (pDRIDrawablePriv != NULL)
+        pDRIDrawablePriv->shape_valid = FALSE;
+}
+
 /* Return NULL if an error occurs. */
 static DRIDrawablePrivPtr
 CreateSurfaceForWindow(ScreenPtr pScreen, WindowPtr pWin,
@@ -275,6 +345,11 @@ CreateSurfaceForWindow(ScreenPtr pScreen, WindowPtr pWin,
         pDRIDrawablePriv->refCount = 0;
         pDRIDrawablePriv->drawableIndex = -1;
         pDRIDrawablePriv->notifiers = NULL;
+        RegionNull(&pDRIDrawablePriv->shape);
+        pDRIDrawablePriv->shape_width = 0;
+        pDRIDrawablePriv->shape_height = 0;
+        pDRIDrawablePriv->shape_unknown = FALSE;
+        pDRIDrawablePriv->shape_valid = FALSE;
 
         /* find the physical window */
         wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWin, TRUE));
@@ -348,6 +423,11 @@ CreateSurfaceForPixmap(ScreenPtr pScreen, PixmapPtr pPix)
         pDRIDrawablePriv->refCount = 0;
         pDRIDrawablePriv->drawableIndex = -1;
         pDRIDrawablePriv->notifiers = NULL;
+        RegionNull(&pDRIDrawablePriv->shape);
+        pDRIDrawablePriv->shape_width = 0;
+        pDRIDrawablePriv->shape_height = 0;
+        pDRIDrawablePriv->shape_unknown = FALSE;
+        pDRIDrawablePriv->shape_valid = FALSE;
 
         /* Passing a null window id to Xplugin in 10.3+ asks for
            an accelerated offscreen surface. */
@@ -623,6 +703,7 @@ DRIDrawablePrivDelete(void *pResource, XID id)
     if (pDRIDrawablePriv->notifiers != NULL)
         x_hook_free(pDRIDrawablePriv->notifiers);
 
+    RegionUninit(&pDRIDrawablePriv->shape);
     free(pDRIDrawablePriv);
 
     if (pDrawable->type == DRAWABLE_WINDOW) {
@@ -714,6 +795,10 @@ DRISurfaceNotify(xp_surface_id id, int kind)
 
     arg.id = id;
     arg.kind = kind;
+    arg.shape = NULL;
+    arg.origin_x = arg.origin_y = 0;
+    arg.width = arg.height = 0;
+    arg.shape_changed = FALSE;
 
     if (surface_hash != NULL) {
         pDRIDrawablePriv = x_hash_table_lookup(surface_hash,
@@ -722,6 +807,13 @@ DRISurfaceNotify(xp_surface_id id, int kind)
 
     if (pDRIDrawablePriv == NULL)
         return;
+
+    /* pDraw is live: DRIDrawablePrivDelete removes the surface from surface_hash before it frees the private. */
+    if (kind == AppleDRISurfaceNotifyChanged) {
+        DRISurfaceShape(pDRIDrawablePriv->pDraw, &arg);
+        if (arg.shape != NULL)
+            arg.shape_changed = DRIStoreSurfaceShape(pDRIDrawablePriv, &arg);
+    }
 
     if (kind == AppleDRISurfaceNotifyDestroyed) {
         x_hash_table_remove(surface_hash, x_cvt_uint_to_vptr(id));

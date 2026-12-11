@@ -58,6 +58,10 @@ typedef struct _DRIDrawablePrivRec {
     int refCount;
     unsigned int key[2];
     x_list          *notifiers;     /* list of (FUN . DATA) */
+    RegionRec shape;                /* last visible region, relative to the surface origin */
+    int shape_width, shape_height;  /* surface size of the last notification */
+    Bool shape_unknown;             /* the region had too many boxes to store */
+    Bool shape_valid;               /* shape, size and unknown flag hold the last notification */
 } DRIDrawablePrivRec, *DRIDrawablePrivPtr;
 
 #define DRI_SCREEN_PRIV(pScreen)                ((DRIScreenPrivPtr) \

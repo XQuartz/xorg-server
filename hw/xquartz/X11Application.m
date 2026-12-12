@@ -66,6 +66,31 @@ xpbproxy_run(void);
 
 static dispatch_queue_t eventTranslationQueue;
 
+/*
+ * Set aquaMenuBarHeight to the height of the menu bar on the primary screen.  The height is 0 when the menu bar
+ * auto-hides.  NSMenu.menuBarHeight reports the height of a visible bar even when the bar is hidden, so measure the
+ * top inset of the visibleFrame instead.  The measurement is valid only while we do not hide the bar ourselves.
+ * Call this on the main thread.  If notify is true and the height changed, tell the server thread.
+ */
+static void
+RefreshMenuBarHeight(BOOL notify)
+{
+    NSScreen * const primaryScreen = NSScreen.screens.firstObject;
+    SystemUIMode mode;
+
+    GetSystemUIMode(&mode, NULL);
+    if (!primaryScreen || mode != kUIModeNormal)
+        return;
+
+    const int height = MAX(0, lround(NSHeight(primaryScreen.frame) - NSMaxY(primaryScreen.visibleFrame)));
+    if (height == aquaMenuBarHeight)
+        return;
+
+    aquaMenuBarHeight = height;
+    if (notify)
+        DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+}
+
 #ifndef __has_feature
 #define __has_feature(x) 0
 #endif
@@ -611,6 +636,8 @@ x11_front_window_id(void)
     else
         SetSystemUIMode(kUIModeAllHidden,
                         XQuartzFullscreenMenu ? kUIOptionAutoShowMenuBar : 0);                   // kUIModeAllSuppressed or kUIOptionAutoShowMenuBar can be used to allow "mouse-activation"
+
+    RefreshMenuBarHeight(YES);
 }
 
 - (void) launch_client:(NSString *)cmd
@@ -1309,11 +1336,16 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         QuartzModeBundleInit();
 
         /* Calculate the height of the menubar so we can avoid it. */
-        aquaMenuBarHeight = NSApp.mainMenu.menuBarHeight;
-        if (!aquaMenuBarHeight) {
-            NSScreen* primaryScreen = NSScreen.screens[0];
-            aquaMenuBarHeight = NSHeight(primaryScreen.frame) - NSMaxY(primaryScreen.visibleFrame);
-        }
+        RefreshMenuBarHeight(NO);
+
+        /* The user can change the menu bar auto-hide setting while we run. */
+        [NSNotificationCenter.defaultCenter
+            addObserverForName:NSApplicationDidChangeScreenParametersNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *note) {
+            RefreshMenuBarHeight(YES);
+        }];
 
         eventTranslationQueue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.NSEventsToX11EventsQueue", NULL);
         assert(eventTranslationQueue != NULL);

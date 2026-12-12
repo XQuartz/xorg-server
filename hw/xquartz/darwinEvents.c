@@ -202,6 +202,54 @@ DarwinUpdateModifiers(int pressed,                    // KeyPress or KeyRelease
         }
 }
 
+/* A display that wakes or re-attaches reports a series of changes, and the first ones can describe a layout with a
+ * display missing. Act once, after a quiet period, so that clients see only the final layout. The delay has a limit,
+ * so that a display that keeps changing still gets handled.
+ */
+#define DISPLAY_CHANGE_QUIET_MS 100
+#define DISPLAY_CHANGE_MAX_MS   5000
+
+static OsTimerPtr displayChangeTimer;
+static CARD32 displayChangeFirst;
+static Bool displayChangePending;
+
+static CARD32
+DarwinDisplayChangeTimer(OsTimerPtr timer, CARD32 now, void *arg)
+{
+    displayChangePending = FALSE;
+
+    QuartzUpdateScreens();
+
+    /* Update our RandR info */
+    QuartzRandRUpdateFakeModes(TRUE);
+
+    return 0;
+}
+
+static void
+DarwinDisplayChanged(CARD32 now)
+{
+    CARD32 elapsed, delay = DISPLAY_CHANGE_QUIET_MS;
+
+    if (!displayChangePending) {
+        displayChangePending = TRUE;
+        displayChangeFirst = now;
+    }
+
+    elapsed = now - displayChangeFirst;
+    if (elapsed >= DISPLAY_CHANGE_MAX_MS)
+        delay = 0;
+    else if (delay > DISPLAY_CHANGE_MAX_MS - elapsed)
+        delay = DISPLAY_CHANGE_MAX_MS - elapsed;
+
+    /* A delay of zero would cancel the timer. */
+    if (delay == 0)
+        delay = 1;
+
+    /* Setting the timer again replaces the previous deadline. */
+    displayChangeTimer = TimerSet(displayChangeTimer, 0, delay, DarwinDisplayChangeTimer, NULL);
+}
+
 /* Generic handler for Xquartz-specific events.  When possible, these should
    be moved into their own individual functions and set as handlers using
    mieqSetHandler. */
@@ -294,10 +342,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
 
     case kXquartzDisplayChanged:
         DEBUG_LOG("kXquartzDisplayChanged\n");
-        QuartzUpdateScreens();
-
-        /* Update our RandR info */
-        QuartzRandRUpdateFakeModes(TRUE);
+        DarwinDisplayChanged(GetTimeInMillis());
         break;
 
     default:
@@ -371,6 +416,10 @@ DarwinEQInit(void)
     for (p = darwin_all_modifier_mask_additions; *p; p++) {
         darwin_all_modifier_mask |= *p;
     }
+
+    /* The server frees its timers at reset. */
+    displayChangeTimer = NULL;
+    displayChangePending = FALSE;
 
     mieqInit();
     mieqSetHandler(ET_XQuartz, DarwinEventHandler);

@@ -36,6 +36,8 @@
 #endif
 
 #include <dlfcn.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl.h>     /* Just to prevent glxserver.h from loading mesa's and colliding with OpenGL.h */
@@ -547,6 +549,55 @@ __glXAquaScreenProbe(ScreenPtr pScreen)
     return &screen->base;
 }
 
+/* GL renders into an Xplugin surface, not into the pixmap's own memory.  Copy the result back, so X requests that read
+ * the pixmap (CopyArea, GetImage) see it.
+ */
+static void
+__glXAquaDrawableWaitGL(__GLXdrawable *base)
+{
+    __GLXAquaDrawable *draw = (__GLXAquaDrawable *)base;
+    PixmapPtr pPix = (PixmapPtr)base->pDraw;
+    GLsizei width, height;
+    size_t stride;
+    uint32_t *rows;
+    int y;
+
+    if (NULL == draw->context || CGLGetCurrentContext() != draw->context->ctx) {
+        return;
+    }
+
+    if (DRAWABLE_PIXMAP != base->pDraw->type || 32 != pPix->drawable.bitsPerPixel ||
+        NULL == pPix->devPrivate.ptr) {
+        return;
+    }
+
+    width = pPix->drawable.width;
+    height = pPix->drawable.height;
+    stride = (size_t)width * sizeof(*rows);
+
+    rows = malloc(stride * height);
+    if (NULL == rows) {
+        return;
+    }
+
+    glPushClientAttrib(GL_CLIENT_PIXEL_STORE_BIT);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+    glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+    glPixelStorei(GL_PACK_SWAP_BYTES, GL_FALSE);
+    glReadPixels(0, 0, width, height, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, rows);
+    glPopClientAttrib();
+
+    /* GL rows run bottom to top. */
+    for (y = 0; y < height; y++) {
+        memcpy((char *)pPix->devPrivate.ptr + (size_t)y * pPix->devKind,
+               (char *)rows + (size_t)(height - 1 - y) * stride, stride);
+    }
+
+    free(rows);
+}
+
 static void
 __glXAquaDrawableDestroy(__GLXdrawable *base)
 {
@@ -600,6 +651,10 @@ __glXAquaScreenCreateDrawable(ClientPtr client,
     glxPriv->base.destroy = __glXAquaDrawableDestroy;
     glxPriv->base.swapBuffers = __glXAquaDrawableSwapBuffers;
     glxPriv->base.copySubBuffer = NULL; /* __glXAquaDrawableCopySubBuffer; */
+
+    if (DRAWABLE_PIXMAP == pDraw->type) {
+        glxPriv->base.waitGL = __glXAquaDrawableWaitGL;
+    }
 
     glxPriv->pDraw = pDraw;
     glxPriv->sid = 0;

@@ -73,6 +73,7 @@
 #include <time.h>
 
 #include <IOKit/hidsystem/IOLLEvent.h>
+#include <CoreFoundation/CoreFoundation.h>
 
 #include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"
@@ -408,6 +409,8 @@ DarwinProcessFDAdditionQueue_thread(void *args)
     return NULL;
 }
 
+static CFRunLoopRef gX11RunLoop = NULL;
+
 Bool
 DarwinEQInit(void)
 {
@@ -425,6 +428,8 @@ DarwinEQInit(void)
     /* The server frees its timers at reset. */
     displayChangeTimer = NULL;
     displayChangePending = FALSE;
+
+    gX11RunLoop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
 
     mieqInit();
     mieqSetHandler(ET_XQuartz, DarwinEventHandler);
@@ -469,6 +474,30 @@ DarwinPokeEQ(void)
     char nullbyte = 0;
     //  <daniels> oh, i ... er ... christ.
     write(darwinEventWriteFD, &nullbyte, sizeof(nullbyte));
+}
+
+void
+XQuartzPerformOnX11Thread(dispatch_block_t block)
+{
+    if (!gX11RunLoop || CFRunLoopGetCurrent() == gX11RunLoop) {
+        block();
+        return;
+    }
+
+    CFRunLoopPerformBlock(gX11RunLoop, kCFRunLoopDefaultMode, block);
+    CFRunLoopWakeUp(gX11RunLoop);
+    DarwinPokeEQ();
+}
+
+void
+XQuartzPumpRunLoop(void)
+{
+    if (!gX11RunLoop)
+        return;
+
+    while (CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true) == kCFRunLoopRunHandledSource) {
+        /* Drain all pending blocks */
+    }
 }
 
 void

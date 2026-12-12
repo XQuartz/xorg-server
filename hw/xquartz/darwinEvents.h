@@ -28,8 +28,15 @@
 #ifndef _DARWIN_EVENTS_H
 #define _DARWIN_EVENTS_H
 
+#include <dispatch/dispatch.h>
+
 /* For extra precision of our cursor and other valuators */
 #define XQUARTZ_VALUATOR_LIMIT (1 << 16)
+
+void
+XQuartzPerformOnX11Thread(dispatch_block_t block);
+void
+XQuartzPumpRunLoop(void);
 
 Bool
 DarwinEQInit(void);

@@ -250,6 +250,11 @@ __glXDisp_Finish(__GLXclientState * cl, GLbyte * pc)
     /* Do a local glFinish */
     glFinish();
 
+    /* Make the results visible to X requests, as glXWaitGL does. */
+    if (cx->drawPriv && cx->drawPriv->waitGL) {
+        (*cx->drawPriv->waitGL) (cx->drawPriv);
+    }
+
     /* Send empty reply packet to indicate finish is finished */
     client = cl->client;
 

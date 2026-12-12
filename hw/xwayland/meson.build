@@ -2,6 +2,7 @@ srcs = [
     'xwayland.c',
     'xwayland-input.c',
     'xwayland-input.h',
+    'xwayland-linux-input-event-codes.h',
     'xwayland-selection.c',
     'xwayland-selection.h',
     'xwayland-cursor.c',

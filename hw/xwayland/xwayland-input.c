@@ -27,7 +27,7 @@
 #include <math.h>
 #include <xwayland-config.h>
 
-#include <linux/input.h>
+#include "xwayland-linux-input-event-codes.h"
 #include <sys/mman.h>
 
 #include <inputstr.h>

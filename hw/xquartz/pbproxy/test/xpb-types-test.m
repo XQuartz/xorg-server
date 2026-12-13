@@ -28,6 +28,7 @@
  * prior written authorization.
  */
 
+#include <unistd.h>
 #import "xpb-types.h"
 
 #include <stdio.h>
@@ -191,6 +192,23 @@ test_content_policy(void)
           "Universal Clipboard content is withheld");
 }
 
+static void
+test_client_machine(void)
+{
+    char host[256] = "";
+    gethostname(host, sizeof(host) - 1);
+    NSString *local = @(host);
+    NSString *shortName = [local componentsSeparatedByString:@"."].firstObject;
+
+    CHECK(XPBClientMachineIsLocal(@""), "a client with no machine name is not local");
+    CHECK(XPBClientMachineIsLocal(@"localhost"), "localhost is not local");
+    CHECK(XPBClientMachineIsLocal(local), "the full host name %s is not local", local.UTF8String);
+    CHECK(XPBClientMachineIsLocal(shortName), "the short host name %s is not local", shortName.UTF8String);
+    CHECK(XPBClientMachineIsLocal([shortName stringByAppendingString:@".example.com"]),
+          "the short name with another domain is not local");
+    CHECK(!XPBClientMachineIsLocal(@"no-such-host.invalid"), "another host is reported as local");
+}
+
 int
 main(void)
 {
@@ -203,6 +221,7 @@ main(void)
         test_uri_list();
         test_stamp();
         test_content_policy();
+        test_client_machine();
     }
 
     if (failures) {

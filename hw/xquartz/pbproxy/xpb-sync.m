@@ -38,6 +38,7 @@
 #undef Cursor
 
 #import "xpb-sync.h"
+#import "xpb-dnd.h"
 #import "xpb-types.h"
 #import "xpb-requestor.h"
 #import "xpb-owner.h"
@@ -144,6 +145,7 @@ shared_pasteboard(void)
     XPBOwner *_clipboard;
     XPBOwner *_primary;
     XPBOwner *_manager;
+    XPBDnD *_dnd;
     XPBMacSource *_macSource;
     XPBManagerSource *_managerSource;
     int _fixesBase;
@@ -212,6 +214,8 @@ shared_pasteboard(void)
     _clipboard = [[XPBOwner alloc] initWithDisplay:display window:_window selection:_CLIPBOARD];
     _primary = [[XPBOwner alloc] initWithDisplay:display window:_window selection:_PRIMARY];
     _manager = [[XPBOwner alloc] initWithDisplay:display window:_window selection:_MANAGER];
+
+    _dnd = [[XPBDnD alloc] initWithDisplay:display window:_window];
 
     _macSource = [XPBMacSource new];
     _macSource.sync = self;
@@ -317,6 +321,7 @@ shared_pasteboard(void)
     [_captures removeAllObjects];
     [_requestor cancelAll];
     [_untrustedRequestor cancelAll];
+    [_dnd stop];
 
     if (!_display.closed) {
         [_clipboard relinquish];
@@ -402,11 +407,25 @@ shared_pasteboard(void)
     });
 }
 
+#pragma mark - Drag and drop
+
+- (void)dragPhase:(XPBDragPhase)phase x:(int)x y:(int)y fileURLs:(NSArray<NSString *> *)fileURLs
+{
+    /* Only block new drags when disabled so any drag already in progress can finish cleanly. */
+    if (!_started)
+        return;
+    if (phase == XPBDragEnter && ![NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeyDragAndDrop])
+        return;
+    [_dnd dragPhase:phase x:x y:y fileURLs:fileURLs];
+}
+
 #pragma mark - Events
 
 - (void)handleEvent:(XEvent *)event
 {
     if ([_requestor handleEvent:event])
+        return;
+    if ([_dnd handleEvent:event])
         return;
     if ([_clipboard handleEvent:event] || [_primary handleEvent:event] || [_manager handleEvent:event])
         return;

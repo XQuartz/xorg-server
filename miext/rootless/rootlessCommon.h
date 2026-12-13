@@ -282,6 +282,9 @@ void RootlessFlushScreenColormaps(ScreenPtr pScreen);
 // Move a window to its proper location on the screen.
 void RootlessRepositionWindow(WindowPtr pWin);
 
+// Move the frame of a window to its proper location on the screen, without restacking it.
+void RootlessMoveWindowFrame(WindowPtr pWin);
+
 // Move the window to its correct place in the physical stacking order.
 void RootlessReorderWindow(WindowPtr pWin);
 

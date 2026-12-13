@@ -364,6 +364,11 @@ void RootlessUpdateScreenPixmap(ScreenPtr pScreen);
 void RootlessRepositionWindows(ScreenPtr pScreen);
 
 /*
+ * Move all windows on a screen to their correct positions, and keep their stacking order.
+ */
+void RootlessMoveWindows(ScreenPtr pScreen);
+
+/*
  * Bring all windows to the front of the native stack
  */
 void RootlessOrderAllWindows(Bool include_unhitable);

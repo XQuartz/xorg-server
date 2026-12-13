@@ -1118,6 +1118,26 @@ RootlessRepositionWindow(WindowPtr pWin)
 }
 
 /*
+ * RootlessMoveWindowFrame
+ *  Move the frame of a window to its correct location on the screen, and leave its place in the stacking order alone.
+ *  A change of the displays moves frames, and restacking them would raise them above the windows of other applications.
+ */
+void
+RootlessMoveWindowFrame(WindowPtr pWin)
+{
+    RootlessWindowRec *winRec = WINREC(pWin);
+    ScreenPtr pScreen = pWin->drawable.pScreen;
+
+    if (winRec == NULL)
+        return;
+
+    RootlessStopDrawing(pWin, FALSE);
+    SCREENREC(pScreen)->imp->MoveFrame(winRec->wid, pScreen,
+                                       winRec->x + SCREEN_TO_GLOBAL_X,
+                                       winRec->y + SCREEN_TO_GLOBAL_Y);
+}
+
+/*
  * RootlessReparentWindow
  *  Called after a window has been reparented. Generally windows are not
  *  framed until they are mapped. However, a window may be framed early by the

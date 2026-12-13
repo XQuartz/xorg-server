@@ -43,7 +43,7 @@
 
 @interface X11Application : NSApplication
 
-@property (nonatomic, readwrite, strong) X11Controller *controller;
+@property (nonatomic, readonly, strong) X11Controller *controller;
 @property (nonatomic, readonly, assign) OSX_BOOL x_active;
 
 /* X11 has the input focus: XQuartz is active, X11 has the input side, and no AppKit window is key. */
@@ -62,6 +62,9 @@
 @property (nullable, strong) IBOutlet NSMenu *windowsMenu;
 @property (nullable, strong) IBOutlet NSMenu *servicesMenu;
 - (IBAction)orderFrontStandardAboutPanel:(nullable id)sender;
+
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
 
 @end
 

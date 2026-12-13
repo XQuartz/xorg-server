@@ -595,6 +595,26 @@ RootlessRepositionWindows(ScreenPtr pScreen)
 }
 
 /*
+ * RootlessMoveWindows
+ *  Move all windows on a screen to their correct positions, and keep their stacking order.
+ */
+void
+RootlessMoveWindows(ScreenPtr pScreen)
+{
+    WindowPtr root = pScreen->root;
+    WindowPtr win;
+
+    if (root != NULL) {
+        RootlessMoveWindowFrame(root);
+
+        for (win = root->firstChild; win; win = win->nextSib) {
+            if (WINREC(win) != NULL)
+                RootlessMoveWindowFrame(win);
+        }
+    }
+}
+
+/*
  * RootlessRedisplayScreen
  *  Walk every window on a screen and redisplay the damaged regions.
  */

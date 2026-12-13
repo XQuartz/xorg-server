@@ -615,6 +615,9 @@ RootlessReorderWindow(WindowPtr pWin)
     }
 }
 
+/* Set while DIX moves or resizes a window. DIX then reports a restack even when the X order did not change. */
+static Bool rootlessMovingWindow;
+
 /*
  * RootlessRestackWindow
  *  This is a hook for when DIX changes the window stacking order.
@@ -642,7 +645,8 @@ RootlessRestackWindow(WindowPtr pWin, WindowPtr pOldNextSib)
     SCREEN_WRAP(pScreen, RestackWindow);
     NORMAL_ROOT(pWin);
 
-    if (winRec && pWin->viewable) {
+    /* A move does not change the order of the frames, and a reorder would raise the frame above other applications. */
+    if (winRec && pWin->viewable && !(rootlessMovingWindow && pWin->nextSib == pOldNextSib)) {
         RootlessReorderWindow(pWin);
     }
 
@@ -970,7 +974,9 @@ RootlessMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
         oldCopyWindowProc = pScreen->CopyWindow;
         pScreen->CopyWindow = RootlessNoCopyWindow;
     }
+    rootlessMovingWindow = TRUE;
     pScreen->MoveWindow(pWin, x, y, pSib, kind);
+    rootlessMovingWindow = FALSE;
     if (winRec) {
         pScreen->CopyWindow = oldCopyWindowProc;
     }
@@ -1038,7 +1044,9 @@ RootlessResizeWindow(WindowPtr pWin, int x, int y,
 
         HUGE_ROOT(pWin);
         SCREEN_UNWRAP(pScreen, ResizeWindow);
+        rootlessMovingWindow = TRUE;
         pScreen->ResizeWindow(pWin, x, y, w, h, pSib);
+        rootlessMovingWindow = FALSE;
         SCREEN_WRAP(pScreen, ResizeWindow);
         NORMAL_ROOT(pWin);
 

@@ -237,9 +237,18 @@ struct message_struct {
 Bool
 QuartzModeBundleInit(void);
 
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _controller = [X11Controller new];
+        self.delegate = _controller;
+    }
+    return self;
+}
+
 - (void) dealloc
 {
-    self.controller = nil;
+    _controller = nil;
     self.ax_windows = nil;
     self.ax_windows_by_id = nil;
     self.ax_main_element = nil;
@@ -695,7 +704,7 @@ x11_front_window_id(void)
     /* OS X 10.8 removed 15-bit backing stores, so depth 15 cannot work.
      * Use the registered default (From Display).
      */
-    if ([defaults integerForKey:XQuartzPrefKeyDepth] == 15) {
+    if ([defaults integerForKey:rootless] == 15) {
         [defaults removeObjectForKey:XQuartzPrefKeyDepth];
     }
 
@@ -1314,7 +1323,6 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         X11App = (X11Application *)[X11Application sharedApplication];
         [X11App read_defaults];
 
-        X11App.controller = [X11Controller new];
         [NSBundle loadNibNamed:@"main" owner:X11App.controller];
         [NSNotificationCenter.defaultCenter addObserver:X11App
                                                selector:@selector (became_key:)

@@ -41,6 +41,7 @@ extern NSString * const XQuartzPrefKeySyncClipboardToPasteBoard;
 extern NSString * const XQuartzPrefKeySyncPrimaryOnSelect;
 extern NSString * const XQuartzPrefKeySyncPasteboardConcealed;
 extern NSString * const XQuartzPrefKeySyncPasteboardFromUntrustedClients;
+extern NSString * const XQuartzPrefKeyDragAndDrop;
 
 @interface NSUserDefaults (XQuartzDefaults)
 

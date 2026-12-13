@@ -1833,10 +1833,10 @@ xwl_window_set_window_pixmap(WindowPtr window,
     xwl_screen->SetWindowPixmap = screen->SetWindowPixmap;
     screen->SetWindowPixmap = xwl_window_set_window_pixmap;
 
-    if (!RegionNotEmpty(&window->winSize))
-        return;
-
-    xwl_window = ensure_surface_for_window(window);
+    if (RegionNotEmpty(&window->winSize))
+        xwl_window = ensure_surface_for_window(window);
+    else
+        xwl_window = xwl_window_from_window(window);
 
     if (!xwl_window ||
         (old_pixmap->drawable.width == pixmap->drawable.width &&

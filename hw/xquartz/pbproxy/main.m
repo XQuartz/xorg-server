@@ -29,6 +29,7 @@
  */
 
 #include "pbproxy.h"
+#import "xpb-drag.h"
 #import "xpb-sync.h"
 #import "xpb-x11.h"
 #import "NSUserDefaults+XQuartzDefaults.h"
@@ -262,6 +263,26 @@ xpbproxy_run(void)
 
         sleep(1);
     }
+}
+
+void
+xpbproxy_drag(XPBDragPhase phase, int x, int y, CFArrayRef fileURLs)
+{
+    if (!xpb_queue)
+        return;
+
+    /* The queue runs later, and until then the answer of the last drag must not reach the Finder. */
+    if (phase == XPBDragEnter)
+        xpbproxy_drag_clear_accepting();
+
+    NSArray<NSString *> *urls = [(__bridge NSArray<NSString *> *)fileURLs copy];
+
+    dispatch_async(xpb_queue, ^{
+        XPBSync *sync = current_sync;
+
+        [sync dragPhase:phase x:x y:y fileURLs:urls];
+        [sync.display drain];
+    });
 }
 
 void

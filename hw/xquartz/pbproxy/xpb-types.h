@@ -115,6 +115,10 @@ XPBMakeURIList(NSArray<NSString *> *uris);
 NSString *
 XPBUTIForURIString(NSString *uri);
 
+/* Whether a WM_CLIENT_MACHINE value names this Mac. A client on another host cannot read the dragged files. */
+BOOL
+XPBClientMachineIsLocal(NSString *machine);
+
 /* The identity of this boot session and user. Two processes on the same Mac get the same value. */
 NSString *
 XPBHostIdentity(void);

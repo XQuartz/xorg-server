@@ -406,3 +406,25 @@ XPBContentPolicyForTypes(NSArray<NSString *> *types)
     }
     return XPBContentAllowed;
 }
+
+BOOL
+XPBClientMachineIsLocal(NSString *machine)
+{
+    char host[256] = "";
+
+    if (machine.length == 0)
+        return YES;
+    if ([machine isEqualToString:@"localhost"])
+        return YES;
+    if (gethostname(host, sizeof(host) - 1) != 0)
+        return YES;
+
+    /* The client can record the short name or the full name of the host. */
+    NSString *local = @(host);
+    if ([machine caseInsensitiveCompare:local] == NSOrderedSame)
+        return YES;
+
+    NSString *shortLocal = [local componentsSeparatedByString:@"."].firstObject;
+    NSString *shortMachine = [machine componentsSeparatedByString:@"."].firstObject;
+    return [shortLocal caseInsensitiveCompare:shortMachine] == NSOrderedSame;
+}

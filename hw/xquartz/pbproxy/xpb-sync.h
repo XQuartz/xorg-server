@@ -31,6 +31,7 @@
 #ifndef XPB_SYNC_H
 #define XPB_SYNC_H 1
 
+#import "xpb-drag.h"
 #import "xpb-x11.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -61,6 +62,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)start;
 - (void)stop;
 - (void)reloadPreferences;
+
+/* Forwards a Finder drag over an X11 window to the XDND source. Call on the queue. */
+- (void)dragPhase:(XPBDragPhase)phase x:(int)x y:(int)y fileURLs:(nullable NSArray<NSString *> *)fileURLs;
 
 @end
 

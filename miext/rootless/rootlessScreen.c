@@ -203,6 +203,74 @@ RootlessCloseScreen(ScreenPtr pScreen)
     return pScreen->CloseScreen(pScreen);
 }
 
+/*
+ * RootlessGetRootImage
+ *  The root window has no backing store of its own, so its pixmap holds no
+ *  screen contents.  Build the image from the top-level frames, bottom to top.
+ *  Call with the screen's GetImage unwrapped.
+ */
+static void
+RootlessGetRootImage(ScreenPtr pScreen, int sx, int sy, int w, int h,
+                     unsigned int format, unsigned long planeMask,
+                     char *pdstLine)
+{
+    WindowPtr root = pScreen->root;
+    WindowPtr win;
+    PixmapPtr scratch;
+    GCPtr gc;
+    ChangeGCVal gcvals[2];
+
+    scratch = (*pScreen->CreatePixmap) (pScreen, w, h, pScreen->rootDepth,
+                                        CREATE_PIXMAP_USAGE_SCRATCH);
+    if (scratch == NULL)
+        return;
+
+    gc = GetScratchGC(pScreen->rootDepth, pScreen);
+    if (gc == NULL) {
+        (*pScreen->DestroyPixmap) (scratch);
+        return;
+    }
+
+    /* Read through child windows and do not queue GraphicsExpose events. */
+    gcvals[0].val = IncludeInferiors;
+    gcvals[1].val = FALSE;
+    ChangeGC(NullClient, gc, GCSubwindowMode | GCGraphicsExposures, gcvals);
+    ValidateGC(&scratch->drawable, gc);
+
+    /* Areas that no frame covers read as black. */
+    {
+        xRectangle rect = { 0, 0, w, h };
+
+        (*gc->ops->PolyFillRect) (&scratch->drawable, gc, 1, &rect);
+    }
+
+    for (win = root->lastChild; win != NULL; win = win->prevSib) {
+        RootlessWindowRec *winRec = WINREC(win);
+        int x0, y0, x1, y1;
+
+        if (winRec == NULL || !win->mapped)
+            continue;
+
+        x0 = max(sx, winRec->x);
+        y0 = max(sy, winRec->y);
+        x1 = min(sx + w, winRec->x + winRec->width);
+        y1 = min(sy + h, winRec->y + winRec->height);
+        if (x0 >= x1 || y0 >= y1)
+            continue;
+
+        RootlessStartDrawing(win);
+        (*gc->ops->CopyArea) (&win->drawable, &scratch->drawable, gc,
+                              x0 - win->drawable.x, y0 - win->drawable.y,
+                              x1 - x0, y1 - y0, x0 - sx, y0 - sy);
+    }
+
+    (*pScreen->GetImage) (&scratch->drawable, 0, 0, w, h, format, planeMask,
+                          pdstLine);
+
+    FreeScratchGC(gc);
+    (*pScreen->DestroyPixmap) (scratch);
+}
+
 static void
 RootlessGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
                  unsigned int format, unsigned long planeMask, char *pdstLine)
@@ -210,6 +278,14 @@ RootlessGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
     ScreenPtr pScreen = pDrawable->pScreen;
 
     SCREEN_UNWRAP(pScreen, GetImage);
+
+    if (pDrawable->type == DRAWABLE_WINDOW &&
+        pDrawable == &pScreen->root->drawable) {
+        RootlessRedisplayScreen(pScreen);
+        RootlessGetRootImage(pScreen, sx, sy, w, h, format, planeMask,
+                             pdstLine);
+        goto out;
+    }
 
     if (pDrawable->type == DRAWABLE_WINDOW) {
         int x0, y0, x1, y1;

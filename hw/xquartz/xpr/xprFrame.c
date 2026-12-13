@@ -43,6 +43,8 @@
 #include "windowstr.h"
 #include "quartz.h"
 #include "quartzAccessibility.h"
+#include "darwin.h"
+#include "xprDrag.h"
 
 #include <dispatch/dispatch.h>
 
@@ -139,6 +141,34 @@ xprSetNativeProperty(RootlessWindowPtr pFrame)
     }
 }
 
+/* Makes a frame a target for files that the Finder drags. */
+static void
+xprDragRegisterFrame(RootlessWindowPtr pFrame)
+{
+    xprDragFrameCreated(x_cvt_vptr_to_uint(pFrame->wid));
+}
+
+static void
+xprDragUnregisterFrame(RootlessFrameID wid)
+{
+    xprDragFrameDestroyed(x_cvt_vptr_to_uint(wid));
+}
+
+bool
+xprDragGlobalToRoot(double globalX, double globalY, int *x, int *y)
+{
+    /*
+     * The drag code runs on the main thread. A screen change on the server thread can replace these between two reads,
+     * which gives one wrong position.
+     */
+    if (screenInfo.numScreens < 1 || !screenInfo.screens[0])
+        return false;
+
+    *x = (int)globalX - darwinMainScreenX - screenInfo.screens[0]->x;
+    *y = (int)globalY - darwinMainScreenY - screenInfo.screens[0]->y;
+    return true;
+}
+
 static xp_error
 xprColormapCallback(void *data, int first_color, int n_colors,
                     uint32_t *colors)
@@ -209,6 +239,7 @@ xprCreateFrame(RootlessWindowPtr pFrame, ScreenPtr pScreen,
                   });
 
     xprSetNativeProperty(pFrame);
+    xprDragRegisterFrame(pFrame);
     QuartzAccessibilityWindowsChanged();
 
     return TRUE;
@@ -225,6 +256,7 @@ xprDestroyFrame(RootlessFrameID wid)
     dispatch_sync(window_hash_serial_q, ^ {
                       x_hash_table_remove(window_hash, wid);
                   });
+    xprDragUnregisterFrame(wid);
     QuartzAccessibilityWindowsChanged();
 
     err = xp_destroy_window(x_cvt_vptr_to_uint(wid));

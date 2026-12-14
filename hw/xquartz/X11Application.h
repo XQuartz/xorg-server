@@ -54,7 +54,14 @@
 
 /* X11Controller is the delegate. Typing the property keeps the X11Controller reference visible to the compiler. */
 @property (nullable, weak) X11Controller<NSApplicationDelegate> *delegate;
+
+/* NSApplication.h does not declare these as IBOutlet. Interface Builder needs the declaration. */
 @property (nullable, strong) IBOutlet NSMenu *mainMenu;
+@property (nullable, strong) IBOutlet NSMenu *dockMenu;
+@property (nullable, strong) IBOutlet NSMenu *helpMenu;
+@property (nullable, strong) IBOutlet NSMenu *windowsMenu;
+@property (nullable, strong) IBOutlet NSMenu *servicesMenu;
+- (IBAction)orderFrontStandardAboutPanel:(nullable id)sender;
 
 @end
 

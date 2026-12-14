@@ -54,7 +54,13 @@
 
 /* By directly referencing X11Controller from X11Application, we avoid ensure the compiler doesn't think X11Controller is dead code. */
 @property (nullable, weak) X11Controller<NSApplicationDelegate> *delegate;
+/* Redeclare the IBOutlets that NSApplication.h doesn't, that Interface Builder special-cases. */
 @property (nullable, strong) IBOutlet NSMenu *mainMenu;
+@property (nullable, strong) IBOutlet NSMenu *dockMenu;
+@property (nullable, strong) IBOutlet NSMenu *helpMenu;
+@property (nullable, strong) IBOutlet NSMenu *windowsMenu;
+@property (nullable, strong) IBOutlet NSMenu *servicesMenu;
+- (IBAction)orderFrontStandardAboutPanel:(nullable id)sender;
 
 @end
 

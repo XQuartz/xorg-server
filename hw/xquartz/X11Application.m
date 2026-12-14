@@ -224,8 +224,13 @@ struct message_struct {
 };
 
 /* By directly referencing X11Controller from X11Application, we ensure the compiler doesn't think X11Controller is dead code. */
-@dynamic delegate; 
+@dynamic delegate;
+/* Redeclare the IBOutlets that NSApplication.h doesn't, that Interface Builder special-cases. */
 @dynamic mainMenu;
+@dynamic dockMenu;
+@dynamic helpMenu;
+@dynamic windowsMenu;
+@dynamic servicesMenu;
 
 /* Quartz mode initialization routine. This is often dynamically loaded
    but is statically linked into this X server. */

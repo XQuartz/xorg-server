@@ -43,6 +43,7 @@
             <connections>
                 <outlet property="delegate" destination="-2" id="SsH-2U-Qun"/>
                 <outlet property="dockMenu" destination="423" id="bfO-GQ-fSd"/>
+                <outlet property="helpMenu" destination="420" id="bya-8S-NbY"/>
                 <outlet property="mainMenu" destination="29" id="fe3-6I-N1H"/>
             </connections>
         </customObject>

@@ -224,7 +224,13 @@ struct message_struct {
 };
 
 @dynamic delegate;
+
+/* NSApplication.h does not declare these as IBOutlet. Interface Builder needs the declaration. */
 @dynamic mainMenu;
+@dynamic dockMenu;
+@dynamic helpMenu;
+@dynamic windowsMenu;
+@dynamic servicesMenu;
 
 /* Quartz mode initialization routine. This is often dynamically loaded
    but is statically linked into this X server. */

@@ -107,7 +107,12 @@ __glXDRIdrawableSwapBuffers(ClientPtr client, __GLXdrawable * drawable)
     __GLXDRIdrawable *private = (__GLXDRIdrawable *) drawable;
     const __DRIcoreExtension *core = private->screen->core;
 
-    (*core->swapBuffers) (private->driDrawable);
+    /*
+     * dril creates GLX drawables without a driver drawable (and leaves
+     * core->swapBuffers NULL) for direct-rendering clients.
+     */
+    if (private->driDrawable)
+        (*core->swapBuffers) (private->driDrawable);
 
     return TRUE;
 }
@@ -120,7 +125,7 @@ __glXDRIdrawableCopySubBuffer(__GLXdrawable * basePrivate,
     const __DRIcopySubBufferExtension *copySubBuffer =
         private->screen->copySubBuffer;
 
-    if (copySubBuffer)
+    if (copySubBuffer && private->driDrawable)
         (*copySubBuffer->copySubBuffer) (private->driDrawable, x, y, w, h);
 }
 
@@ -142,6 +147,9 @@ __glXDRIcontextMakeCurrent(__GLXcontext * baseContext)
     __GLXDRIdrawable *draw = (__GLXDRIdrawable *) baseContext->drawPriv;
     __GLXDRIdrawable *read = (__GLXDRIdrawable *) baseContext->readPriv;
     __GLXDRIscreen *screen = (__GLXDRIscreen *) context->base.pGlxScreen;
+
+    if (!draw->driDrawable || !read->driDrawable)
+        return FALSE;
 
     return (*screen->core->bindContext) (context->driContext,
                                          draw->driDrawable, read->driDrawable);
@@ -176,7 +184,7 @@ __glXDRIbindTexImage(__GLXcontext * baseContext,
     const __DRItexBufferExtension *texBuffer = drawable->screen->texBuffer;
     __GLXDRIcontext *context = (__GLXDRIcontext *) baseContext;
 
-    if (texBuffer == NULL)
+    if (texBuffer == NULL || drawable->driDrawable == NULL)
         return Success;
 
 #if __DRI_TEX_BUFFER_VERSION >= 2
@@ -278,10 +286,16 @@ __glXDRIscreenCreateDrawable(ClientPtr client,
     private->base.swapBuffers = __glXDRIdrawableSwapBuffers;
     private->base.copySubBuffer = __glXDRIdrawableCopySubBuffer;
 
+    /*
+     * Mesa's dril stub does not implement bindContext and never creates a
+     * driver drawable. Keep the GLX drawable for direct-rendering clients
+     * (the drawable and context hooks handle a NULL driDrawable). For any
+     * other driver, a NULL driDrawable is an allocation failure.
+     */
     private->driDrawable =
         (*driScreen->swrast->createNewDrawable) (driScreen->driScreen,
                                                  config->driConfig, private);
-    if (private->driDrawable == NULL) {
+    if (private->driDrawable == NULL && driScreen->core->bindContext) {
         __glXDrawableRelease(&private->base);
         free(private);
         return NULL;

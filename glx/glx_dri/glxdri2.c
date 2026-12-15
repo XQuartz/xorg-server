@@ -206,7 +206,7 @@ __glXDRIdrawableSwapBuffers(ClientPtr client, __GLXdrawable * drawable)
     __GLXcontext *cx = lastGLContext;
     int status;
 
-    if (screen->flush) {
+    if (screen->flush && priv->driDrawable) {
         (*screen->flush->flush) (priv->driDrawable);
         (*screen->flush->invalidate) (priv->driDrawable);
     }
@@ -256,6 +256,9 @@ __glXDRIcontextMakeCurrent(__GLXcontext * baseContext)
     __GLXDRIdrawable *draw = (__GLXDRIdrawable *) baseContext->drawPriv;
     __GLXDRIdrawable *read = (__GLXDRIdrawable *) baseContext->readPriv;
     __GLXDRIscreen *screen = (__GLXDRIscreen *) context->base.pGlxScreen;
+
+    if (!draw->driDrawable || !read->driDrawable)
+        return FALSE;
 
     return (*screen->core->bindContext) (context->driContext,
                                          draw->driDrawable, read->driDrawable);
@@ -311,7 +314,7 @@ __glXDRIbindTexImage(__GLXcontext * baseContext,
     const __DRItexBufferExtension *texBuffer = drawable->screen->texBuffer;
     __GLXDRIcontext *context = (__GLXDRIcontext *) baseContext;
 
-    if (texBuffer == NULL)
+    if (texBuffer == NULL || drawable->driDrawable == NULL)
         return Success;
 
     if (texBuffer->base.version >= 2 && texBuffer->setTexBuffer2 != NULL) {
@@ -629,10 +632,16 @@ __glXDRIscreenCreateDrawable(ClientPtr client,
         return NULL;
     }
 
+    /*
+     * Mesa's dril stub does not implement bindContext and never creates a
+     * driver drawable. Keep the GLX drawable for direct-rendering clients
+     * (the drawable and context hooks handle a NULL driDrawable). For any
+     * other driver, a NULL driDrawable is an allocation failure.
+     */
     private->driDrawable =
         (*driScreen->dri2->createNewDrawable) (driScreen->driScreen,
                                                config->driConfig, private);
-    if (private->driDrawable == NULL) {
+    if (private->driDrawable == NULL && driScreen->core->bindContext) {
         FreeResource(private->dri2_id, FALSE);
         __glXDrawableRelease(&private->base);
         free(private);

@@ -114,18 +114,20 @@ xprAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
     return Success;
 }
 
-#if XPLUGIN_VERSION >= 8
 static Bool
 xprCanDrawFrameIcon(void)
 {
+#if XPLUGIN_VERSION >= 8
 #if XPLUGIN_VERSION_MIN_REQUIRED < 8
     /* Weakly imported: NULL on a system with an older libXplugin. */
     return xp_frame_draw_with_icon != NULL;
 #else
     return TRUE;
 #endif
-}
+#else
+    return FALSE;
 #endif
+}
 
 static int
 xprFrameDraw(WindowPtr pWin,
@@ -186,7 +188,8 @@ static AppleWMProcsRec xprAppleWMProcs = {
     xp_frame_hit_test,
     xprFrameDraw,
     xp_set_dock_proxy,
-    xprAttachTransient
+    xprAttachTransient,
+    xprCanDrawFrameIcon
 };
 
 void

@@ -1755,12 +1755,10 @@ xwl_window_dispose(struct xwl_window *xwl_window)
         xwl_window_disable_viewport(xwl_window);
 #ifdef XWL_HAS_GLAMOR
     xwl_dmabuf_feedback_destroy(&xwl_window->feedback);
+#endif /* XWL_HAS_GLAMOR */
 
-#ifdef HAVE_GBM
     if (xwl_window->xwl_screen->present)
         xwl_present_for_each_frame_callback(xwl_window, xwl_present_unrealize_window);
-#endif /* HAVE_GBM */
-#endif /* XWL_HAS_GLAMOR */
 
     if (xwl_window->tearing_control)
         wp_tearing_control_v1_destroy(xwl_window->tearing_control);

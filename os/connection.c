@@ -987,6 +987,11 @@ MakeClientGrabPervious(ClientPtr client)
     }
 }
 
+/* Transport table indexes. Xtrans.c does not export them. */
+#define LISTENFD_TRANS_LOCAL_INDEX 5    /* TRANS_SOCKET_LOCAL_INDEX */
+#define LISTENFD_TRANS_INET_INDEX 6     /* TRANS_SOCKET_INET_INDEX */
+#define LISTENFD_TRANS_INET6_INDEX 14   /* TRANS_SOCKET_INET6_INDEX */
+
 /* Add a fd (from launchd or similar) to our listeners */
 void
 ListenOnOpenFD(int fd, int noxauth)
@@ -994,46 +999,152 @@ ListenOnOpenFD(int fd, int noxauth)
     char port[PATH_MAX];
     XtransConnInfo ciptr;
     const char *display_env = getenv("DISPLAY");
+    int trans_id = LISTENFD_TRANS_LOCAL_INDEX;
+    Bool is_tcp = FALSE;
+#if !defined(WIN32)
+    struct sockaddr_storage sockname;
+    socklen_t namelen = sizeof(sockname);
 
-    /* First check if display_env matches a <absolute path to unix socket>[.<screen number>] scheme (eg: launchd) */
-    if (display_env && display_env[0] == '/') {
-        struct stat sbuf;
-
-        strlcpy(port, display_env, sizeof(port));
-
-        /* If the path exists, we don't have do do anything else.
-         * If it doesn't, we need to check for a .<screen number> to strip off and recheck.
-         */
-        if (0 != stat(port, &sbuf)) {
-            char *dot = strrchr(port, '.');
-            if (dot) {
-                *dot = '\0';
-
-                if (0 != stat(port, &sbuf)) {
-                    display_env = NULL;
-                }
-            } else {
-                display_env = NULL;
-            }
-        }
-    }
-
-    if (!display_env || display_env[0] != '/') {
-        /* Just some default so things don't break and die. */
-        snprintf(port, sizeof(port), ":%d", atoi(display));
-    }
-
-    /* Make our XtransConnInfo
-     * TRANS_SOCKET_LOCAL_INDEX = 5 from Xtrans.c
-     */
-    ciptr = _XSERVTransReopenCOTSServer(5, fd, port);
-    if (ciptr == NULL) {
-        ErrorF("Got NULL while trying to Reopen listen port.\n");
+    memset(&sockname, 0, sizeof(sockname));
+    if (getsockname(fd, (struct sockaddr *) &sockname, &namelen) != 0) {
+        ErrorF("Refusing to listen on fd %d: getsockname failed: %s\n",
+               fd, strerror(errno));
+        close(fd);
         return;
     }
 
-    if (noxauth)
+    switch (sockname.ss_family) {
+    case AF_UNIX:
+        break;
+    case AF_INET:
+#if defined(TCPCONN)
+        if (namelen < sizeof(struct sockaddr_in)) {
+            ErrorF("Refusing to listen on TCP fd %d: invalid sockaddr_in length\n",
+                   fd);
+            close(fd);
+            return;
+        }
+        if (!_XSERVTransIsListening("inet")) {
+            ErrorF("Refusing to listen on TCP fd %d: inet transport is disabled\n",
+                   fd);
+            close(fd);
+            return;
+        }
+        trans_id = LISTENFD_TRANS_INET_INDEX;
+        snprintf(port, sizeof(port), "%u",
+                 (unsigned int) ntohs(((struct sockaddr_in *) &sockname)->sin_port));
+        is_tcp = TRUE;
+        break;
+#else
+        ErrorF("Refusing to listen on TCP fd %d: TCP transport is not supported\n",
+               fd);
+        close(fd);
+        return;
+#endif
+#ifdef AF_INET6
+    case AF_INET6:
+#if defined(TCPCONN) && defined(IPv6)
+        if (namelen < sizeof(struct sockaddr_in6)) {
+            ErrorF("Refusing to listen on TCP fd %d: invalid sockaddr_in6 length\n",
+                   fd);
+            close(fd);
+            return;
+        }
+        if (!_XSERVTransIsListening("inet6")) {
+            ErrorF("Refusing to listen on TCP fd %d: inet6 transport is disabled\n",
+                   fd);
+            close(fd);
+            return;
+        }
+#ifdef IPV6_V6ONLY
+        if (!_XSERVTransIsListening("inet")) {
+            int v6only = 0;
+            socklen_t optlen = sizeof(v6only);
+
+            if (getsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY,
+                           &v6only, &optlen) < 0 || !v6only) {
+                ErrorF("Refusing to listen on dual-stack IPv6 fd %d: inet transport is disabled\n",
+                       fd);
+                close(fd);
+                return;
+            }
+        }
+#else
+        if (!_XSERVTransIsListening("inet")) {
+            ErrorF("Refusing to listen on IPv6 fd %d: cannot check IPV6_V6ONLY\n",
+                   fd);
+            close(fd);
+            return;
+        }
+#endif
+        trans_id = LISTENFD_TRANS_INET6_INDEX;
+        snprintf(port, sizeof(port), "%u",
+                 (unsigned int) ntohs(((struct sockaddr_in6 *) &sockname)->sin6_port));
+        is_tcp = TRUE;
+        break;
+#else
+        ErrorF("Refusing to listen on TCP fd %d: inet6 transport is not supported\n",
+               fd);
+        close(fd);
+        return;
+#endif
+#endif
+    default:
+        ErrorF("Refusing to listen on fd %d: unsupported socket family %d\n",
+               fd, sockname.ss_family);
+        close(fd);
+        return;
+    }
+#endif
+
+    if (!is_tcp) {
+        /* First check if display_env matches a <absolute path to unix socket>[.<screen number>] scheme (eg: launchd) */
+        if (display_env && display_env[0] == '/') {
+            struct stat sbuf;
+
+            strlcpy(port, display_env, sizeof(port));
+
+            /* If the path exists, we don't have do do anything else.
+             * If it doesn't, we need to check for a .<screen number> to strip off and recheck.
+             */
+            if (0 != stat(port, &sbuf)) {
+                char *dot = strrchr(port, '.');
+                if (dot) {
+                    *dot = '\0';
+
+                    if (0 != stat(port, &sbuf)) {
+                        display_env = NULL;
+                    }
+                } else {
+                    display_env = NULL;
+                }
+            }
+        }
+
+        if (!display_env || display_env[0] != '/') {
+            /* Just some default so things don't break and die. */
+            snprintf(port, sizeof(port), ":%d", atoi(display));
+        }
+    }
+
+    /* Make our XtransConnInfo */
+    ciptr = _XSERVTransReopenCOTSServer(trans_id, fd, port);
+    if (ciptr == NULL) {
+        ErrorF("Got NULL while trying to Reopen listen port.\n");
+        close(fd);
+        return;
+    }
+
+    if (is_tcp) {
+#if defined(TCPCONN) && !defined(WIN32)
+        /* Reopen sets up a local Unix socket. TCP listeners need the same state as CreateWellKnownSockets. */
+        ciptr->flags = 0;
+        ciptr->family = sockname.ss_family;
+        _XSERVTransSetOption(ciptr, TRANS_CLOSEONEXEC, 0);
+#endif
+    } else if (noxauth) {
         ciptr->flags = ciptr->flags | TRANS_NOXAUTH;
+    }
 
     /* Allocate space to store it */
     ListenTransFds =
@@ -1047,6 +1158,9 @@ ListenOnOpenFD(int fd, int noxauth)
     ListenTransFds[ListenTransCount] = fd;
 
     SetNotifyFd(fd, EstablishNewConnections, X_NOTIFY_READ, NULL);
+
+    if (!_XSERVTransIsLocal(ciptr))
+        DefineSelf(fd);
 
     /* Increment the count */
     ListenTransCount++;

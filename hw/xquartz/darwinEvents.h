@@ -86,7 +86,6 @@ enum {
     kXquartzDisplayChanged,   // display configuration has changed
     kXquartzWindowState,      // window visibility state has changed
     kXquartzWindowMoved,      // window has moved on screen
-    kXquartzAccessibilityAction, // do an accessibility action on a managed window
     kXquartzSurfaceNotify,    // a DRI surface changed or was destroyed (surface id, kind)
 };
 

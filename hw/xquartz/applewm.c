@@ -37,7 +37,6 @@
 #include <errno.h>
 
 #include "quartz.h"
-#include "quartzProperty.h"
 
 #include "misc.h"
 #include "dixstruct.h"
@@ -132,9 +131,17 @@ AppleWMSetScreenOrigin(WindowPtr pWin)
 Bool
 AppleWMDoReorderWindow(WindowPtr pWin)
 {
-    Atom atom = xa_apple_no_order_in();
+    Atom atom;
+    PropertyPtr prop;
+    int rc;
 
-    return QuartzReadProperty(pWin, atom, atom, 32) == NULL;
+    atom = xa_apple_no_order_in();
+    rc = dixLookupProperty(&prop, pWin, atom, serverClient, DixReadAccess);
+
+    if (Success == rc && prop->type == atom)
+        return 0;
+
+    return 1;
 }
 
 /* Reported when libXplugin cannot draw a frame icon. FrameDrawWithIcon then draws the X11 logo. */

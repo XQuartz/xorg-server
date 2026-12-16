@@ -35,7 +35,6 @@
 #endif
 
 #import "X11Application.h"
-#import "X11AccessibilityWindow.h"
 #import "NSUserDefaults+XQuartzDefaults.h"
 
 #include "darwin.h"
@@ -50,7 +49,6 @@
 #include <unistd.h>
 
 #include <pthread.h>
-#include <stdatomic.h>
 
 #include <Xplugin.h>
 
@@ -185,10 +183,6 @@ X11Application *X11App;
 
 @interface X11Application ()
 @property (nonatomic, readwrite, assign) OSX_BOOL x_active;
-@property (nonatomic, readwrite, retain) NSMutableArray<X11AccessibilityWindow *> *ax_windows;
-@property (nonatomic, readwrite, retain) NSMutableDictionary<NSNumber *, X11AccessibilityWindow *> *ax_windows_by_id;
-@property (nonatomic, readwrite, retain) id ax_main_element;
-@property (nonatomic, readwrite, retain) id ax_focused_element;
 @end
 
 @implementation X11Application
@@ -208,10 +202,6 @@ QuartzModeBundleInit(void);
 - (void) dealloc
 {
     self.controller = nil;
-    self.ax_windows = nil;
-    self.ax_windows_by_id = nil;
-    self.ax_main_element = nil;
-    self.ax_focused_element = nil;
     [super dealloc];
 }
 
@@ -271,7 +261,6 @@ QuartzModeBundleInit(void);
     }
 
     self.x_active = state;
-    [self update_accessibility_focus];
 }
 
 - (void) became_key:(NSWindow *)win
@@ -670,146 +659,6 @@ x11_front_window_id(void)
     XQuartzScrollInDeviceDirection = [defaults boolForKey:XQuartzPrefKeyScrollInDeviceDirection];
 }
 
-#pragma mark Accessibility
-
-- (OSX_BOOL) accessibility_x_focused
-{
-    return self.x_active && self.isActive && self.keyWindow == nil;
-}
-
-- (X11AccessibilityWindow *) accessibility_window_for_native_id:(uint32_t)native_id
-{
-    return self.ax_windows_by_id[@(native_id)];
-}
-
-/* The X11 window that the window manager last activated, whether or not an AppKit window is main. */
-- (X11AccessibilityWindow *) accessibility_main_x11_window
-{
-    for (X11AccessibilityWindow *window in self.ax_windows)
-        if (window.state.flags & XQuartzAXWindowMain)
-            return window;
-    return nil;
-}
-
-/* The main and focused windows can change without a new snapshot: XQuartz activates or deactivates, or an AppKit
- * window becomes main or key. AppKit posts the notifications for changes between its own windows.
- */
-- (void) update_accessibility_focus
-{
-    id const main = self.accessibilityMainWindow;
-    id const focused = self.accessibilityFocusedWindow;
-    Class const x11 = X11AccessibilityWindow.class;
-
-    if (main != self.ax_main_element) {
-        OSX_BOOL const involves_x11 = [main isKindOfClass:x11] || [self.ax_main_element isKindOfClass:x11];
-        self.ax_main_element = main;
-        if (involves_x11)
-            NSAccessibilityPostNotification(main ?: self, NSAccessibilityMainWindowChangedNotification);
-    }
-
-    if (focused != self.ax_focused_element) {
-        OSX_BOOL const involves_x11 = [focused isKindOfClass:x11] || [self.ax_focused_element isKindOfClass:x11];
-        self.ax_focused_element = focused;
-        if (involves_x11) {
-            NSAccessibilityPostNotification(focused ?: self, NSAccessibilityFocusedWindowChangedNotification);
-            NSAccessibilityPostNotification(focused ?: self, NSAccessibilityFocusedUIElementChangedNotification);
-        }
-    }
-}
-
-- (void) accessibility_focus_changed:(NSNotification *)notification
-{
-    [self update_accessibility_focus];
-}
-
-- (void) update_accessibility_windows:(NSArray<X11AccessibilityWindowState *> *)states
-{
-    NSMutableArray<X11AccessibilityWindow *> * const windows = [NSMutableArray arrayWithCapacity:states.count];
-    NSMutableDictionary<NSNumber *, X11AccessibilityWindow *> * const by_id =
-        [NSMutableDictionary dictionaryWithCapacity:states.count];
-    NSMutableArray<X11AccessibilityWindow *> * const created = [NSMutableArray array];
-
-    if (@available(macOS 10.10, *)) {
-        for (X11AccessibilityWindowState *state in states) {
-            NSNumber * const key = @(state.native_id);
-            X11AccessibilityWindow *window = self.ax_windows_by_id[key];
-
-            if (window) {
-                [window updateState:state];
-            } else {
-                window = [[[X11AccessibilityWindow alloc] initWithState:state] autorelease];
-                [created addObject:window];
-            }
-            [windows addObject:window];
-            by_id[key] = window;
-        }
-    }
-
-    for (NSNumber *key in self.ax_windows_by_id) {
-        X11AccessibilityWindow * const window = self.ax_windows_by_id[key];
-
-        if (!by_id[key]) {
-            NSAccessibilityPostNotification(window, NSAccessibilityUIElementDestroyedNotification);
-            [window invalidate];
-        }
-    }
-
-    self.ax_windows = windows;
-    self.ax_windows_by_id = by_id;
-
-    for (X11AccessibilityWindow *window in created)
-        NSAccessibilityPostNotification(window, NSAccessibilityWindowCreatedNotification);
-
-    [self update_accessibility_focus];
-}
-
-- (NSArray *) accessibilityWindows
-{
-    NSArray * const windows = [super accessibilityWindows];
-
-    return self.ax_windows.count ? [windows ?: @[] arrayByAddingObjectsFromArray:self.ax_windows] : windows;
-}
-
-- (NSArray *) accessibilityChildren
-{
-    NSArray * const children = [super accessibilityChildren];
-
-    return self.ax_windows.count ? [children ?: @[] arrayByAddingObjectsFromArray:self.ax_windows] : children;
-}
-
-- (id) accessibilityMainWindow
-{
-    return self.mainWindow ? [super accessibilityMainWindow] : self.accessibility_main_x11_window;
-}
-
-- (id) accessibilityFocusedWindow
-{
-    if (self.keyWindow)
-        return [super accessibilityFocusedWindow];
-    return self.accessibility_x_focused ? self.accessibility_main_x11_window : nil;
-}
-
-- (id) accessibilityFocusedUIElement
-{
-    if (self.keyWindow)
-        return [super accessibilityFocusedUIElement];
-    return self.accessibility_x_focused ? self.accessibility_main_x11_window : nil;
-}
-
-/* point is in AppKit screen coordinates. Away from its windows, AppKit answers with the menu bar. */
-- (id) accessibilityHitTest:(NSPoint)point
-{
-    id const hit = [super accessibilityHitTest:point];
-    id const hit_window = [hit respondsToSelector:@selector(accessibilityWindow)] ? [hit accessibilityWindow] : nil;
-
-    if ([hit isKindOfClass:NSWindow.class] || [hit_window isKindOfClass:NSWindow.class])
-        return hit;
-    for (X11AccessibilityWindow *window in self.ax_windows)
-        if (!window.isAccessibilityMinimized && NSPointInRect(point, window.accessibilityFrame))
-            return window;
-    return hit;
-}
-
 /* This will end up at the end of the responder chain. */
 - (void) copy:sender
 {
@@ -894,20 +743,6 @@ X11ApplicationLaunchClient(const char *cmd)
             [X11App launch_client:string];
         });
     }
-}
-
-static _Atomic unsigned accessibility_snapshot_serial;
-
-void
-X11ApplicationSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *states)
-{
-    /* Each snapshot is complete, so the main thread takes only the newest one that is queued. */
-    unsigned const serial = atomic_fetch_add(&accessibility_snapshot_serial, 1) + 1;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (serial != atomic_load(&accessibility_snapshot_serial))
-            return;
-        [X11App update_accessibility_windows:states];
-    });
 }
 
 /* This is a special function in that it is run from the *SERVER* thread and
@@ -1044,17 +879,6 @@ X11ApplicationMain(int argc, char **argv, char **envp)
                                                selector:@selector (screen_params_changed:)
                                                    name:NSApplicationDidChangeScreenParametersNotification
                                                  object:nil];
-        for (NSNotificationName name in @[NSApplicationDidBecomeActiveNotification,
-                                          NSApplicationDidResignActiveNotification,
-                                          NSWindowDidBecomeMainNotification,
-                                          NSWindowDidResignMainNotification,
-                                          NSWindowDidBecomeKeyNotification,
-                                          NSWindowDidResignKeyNotification]) {
-            [NSNotificationCenter.defaultCenter addObserver:NSApp
-                                                   selector:@selector (accessibility_focus_changed:)
-                                                       name:name
-                                                     object:nil];
-        }
 
         /*
          * The xpr Quartz mode is statically linked into this server.

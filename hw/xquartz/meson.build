@@ -42,7 +42,6 @@ endif
 # libxquartz
 srcs_libxquartz = [
     'NSUserDefaults+XQuartzDefaults.m',
-    'X11AccessibilityWindow.m',
     'X11Application.m',
     'X11Controller.m',
     'applewm.c',
@@ -52,10 +51,8 @@ srcs_libxquartz = [
     'keysym2ucs.c',
     'quartz.c',
     'quartzKeyboard.c',
-    'quartzProperty.c',
     'quartzStartup.c',
     'quartzRandR.c',
-    'utf8Support.c',
     '../../mi/miinitext.c',
     '../../mi/miinitext.h',
 ]

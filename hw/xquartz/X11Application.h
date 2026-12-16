@@ -33,36 +33,18 @@
 
 #include <X11/Xdefs.h>
 
-#include "quartzAccessibility.h"
-
 #if __OBJC__
 
 #import "X11Controller.h"
-
-@class X11AccessibilityWindow;
 
 @interface X11Application : NSApplication
 
 @property (nonatomic, readwrite, strong) X11Controller *controller;
 @property (nonatomic, readonly, assign) OSX_BOOL x_active;
 
-/* X11 has the input focus: XQuartz is active, X11 has the input side, and no AppKit window is key. */
-- (OSX_BOOL) accessibility_x_focused;
-
-/* The element of the window with this CGWindowID, or nil when the window is gone. */
-- (X11AccessibilityWindow *) accessibility_window_for_native_id:(uint32_t)native_id;
-
 @end
 
 extern X11Application * X11App;
-
-@class X11AccessibilityWindowState;
-
-/* Server thread. Hands the states to the main thread. The states never change, so the main thread uses them as they
- * are.
- */
-void
-X11ApplicationSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *states);
 
 #endif /* __OBJC__ */
 

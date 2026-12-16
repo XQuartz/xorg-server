@@ -978,7 +978,7 @@ _XkbCopyClientMap(XkbDescPtr src, XkbDescPtr dst)
                 dst->map->key_sym_map = tmp;
             }
             if (gap > 0) {
-                memset((char *) &dst->map->key_sym_map[gap], 0,
+                memset((char *) &dst->map->key_sym_map[src->max_key_code + 1], 0,
                        gap * sizeof(XkbSymMapRec));
             }
             memcpy(dst->map->key_sym_map, src->map->key_sym_map,
@@ -1158,7 +1158,7 @@ _XkbCopyClientMap(XkbDescPtr src, XkbDescPtr dst)
                 dst->map->modmap = tmp;
             }
             if (gap > 0) {
-                memset(dst->map->modmap + gap, 0, gap);
+                memset(dst->map->modmap + src->max_key_code + 1, 0, gap);
             }
             memcpy(dst->map->modmap, src->map->modmap, src->max_key_code + 1);
         }
@@ -1199,7 +1199,7 @@ _XkbCopyServerMap(XkbDescPtr src, XkbDescPtr dst)
                 dst->server->explicit = tmp;
             }
             if (gap > 0)
-                memset(dst->server->explicit + gap, 0, gap);
+                memset(dst->server->explicit + src->max_key_code + 1, 0, gap);
             memcpy(dst->server->explicit, src->server->explicit,
                    src->max_key_code + 1);
         }
@@ -1235,7 +1235,7 @@ _XkbCopyServerMap(XkbDescPtr src, XkbDescPtr dst)
                 dst->server->key_acts = tmp;
             }
             if (gap > 0)
-                memset((char *) &dst->server->key_acts[gap], 0, gap * sizeof(unsigned short));
+                memset((char *) &dst->server->key_acts[src->max_key_code + 1], 0, gap * sizeof(unsigned short));
             memcpy(dst->server->key_acts, src->server->key_acts,
                    (src->max_key_code + 1) * sizeof(unsigned short));
         }
@@ -1253,7 +1253,7 @@ _XkbCopyServerMap(XkbDescPtr src, XkbDescPtr dst)
                 dst->server->behaviors = tmp;
             }
             if (gap > 0)
-                memset((char *) &dst->server->behaviors[gap], 0, gap * sizeof(XkbBehavior));
+                memset((char *) &dst->server->behaviors[src->max_key_code + 1], 0, gap * sizeof(XkbBehavior));
             memcpy(dst->server->behaviors, src->server->behaviors,
                    (src->max_key_code + 1) * sizeof(XkbBehavior));
         }
@@ -1273,7 +1273,7 @@ _XkbCopyServerMap(XkbDescPtr src, XkbDescPtr dst)
                 dst->server->vmodmap = tmp;
             }
             if (gap > 0)
-                memset((char *) &dst->server->vmodmap[gap], 0, gap * sizeof(unsigned short));
+                memset((char *) &dst->server->vmodmap[src->max_key_code + 1], 0, gap * sizeof(unsigned short));
             memcpy(dst->server->vmodmap, src->server->vmodmap,
                    (src->max_key_code + 1) * sizeof(unsigned short));
         }
@@ -1314,7 +1314,7 @@ _XkbCopyNames(XkbDescPtr src, XkbDescPtr dst)
                 dst->names->keys = tmp;
             }
             if (gap > 0)
-                memset((char *) &dst->names->keys[gap], 0, gap * sizeof(XkbKeyNameRec));
+                memset((char *) &dst->names->keys[src->max_key_code + 1], 0, gap * sizeof(XkbKeyNameRec));
             memcpy(dst->names->keys, src->names->keys,
                    (src->max_key_code + 1) * sizeof(XkbKeyNameRec));
         }

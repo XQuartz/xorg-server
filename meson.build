@@ -3,10 +3,10 @@ project('xorg-server', 'c',
             'buildtype=debugoptimized',
             'c_std=gnu99',
         ],
-        version: '26.0.99.904',
+        version: '26.1.0',
         meson_version: '>= 1.0.0',
 )
-release_date = '2026-11-10'
+release_date = '2026-12-16'
 
 add_project_arguments('-DHAVE_DIX_CONFIG_H', language: ['c', 'objc'])
 cc = meson.get_compiler('c')

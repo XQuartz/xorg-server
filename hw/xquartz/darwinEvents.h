@@ -34,6 +34,8 @@
 #define XQUARTZ_VALUATOR_LIMIT (1 << 16)
 
 void
+XQuartzInitRunLoop(void);
+void
 XQuartzPerformOnX11Thread(dispatch_block_t block);
 void
 XQuartzPumpRunLoop(void);

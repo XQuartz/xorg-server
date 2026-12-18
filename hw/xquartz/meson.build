@@ -22,6 +22,23 @@ endif
 
 bundle_id_def = '-DBUNDLE_ID_PREFIX="@0@"'.format(bundle_id_prefix)
 
+# Mesa installs libQuartzDRI and its headers.  Build Mesa and install it before the X server.
+quartzdri_include_dir = get_option('quartzdri-include-dir')
+if quartzdri_include_dir == ''
+    quartzdri_include_dir = get_option('prefix') / get_option('includedir')
+endif
+quartzdri_lib_dir = get_option('quartzdri-lib-dir')
+if quartzdri_lib_dir == ''
+    quartzdri_lib_dir = get_option('prefix') / get_option('libdir')
+endif
+if not import('fs').exists(quartzdri_include_dir / 'QuartzDRI' / 'QuartzDRI.h')
+    error('@0@/QuartzDRI/QuartzDRI.h not found.  Install Mesa before the X server, '.format(quartzdri_include_dir) +
+          'or set -Dquartzdri-include-dir.')
+endif
+quartzdri_inc = include_directories(quartzdri_include_dir)
+quartzdri_dep = meson.get_compiler('c').find_library('QuartzDRI', dirs: [quartzdri_lib_dir])
+
+
 bundle_root = apple_applications_dir / apple_application_name + '.app'
 xquartz_data_dir = get_option('prefix') / get_option('datadir') / 'X11' / 'XQuartz'
 

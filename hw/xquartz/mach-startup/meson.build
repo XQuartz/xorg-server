@@ -31,7 +31,8 @@ x11_bin_deps = [
      dependency('Carbon', method: 'extraframework'),
      cocoa,
      dependency('CoreAudio', method: 'extraframework'),
-     dependency('IOKit', method: 'extraframework')
+     dependency('IOKit', method: 'extraframework'),
+     dependency('IOSurface', method: 'extraframework')
 ]
 
 if build_glx

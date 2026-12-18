@@ -1,3 +1,11 @@
+# The library interface is Objective-C with ARC, which the other files of the server do not use.
+libXquartzQuartzDRI = static_library('XquartzQuartzDRI',
+    'appledriiosurface.m',
+    include_directories: [quartzdri_inc],
+    objc_args: ['-fobjc-arc'],
+    dependencies: [quartzdri_dep],
+)
+
 libXquartzXpr = static_library('XquartzXpr',
     [
      'appledri.c',
@@ -17,5 +25,6 @@ libXquartzXpr = static_library('XquartzXpr',
     include_directories: [inc, '..', '../../../pseudoramiX', '../../../miext/rootless'],
     c_args: [bundle_id_def, '-DXQUARTZ'],
     objc_args: [bundle_id_def, '-DXQUARTZ'],
-    dependencies: [xproto_dep, pixman_dep],
+    dependencies: [xproto_dep, pixman_dep, quartzdri_dep],
+    link_with: [libXquartzQuartzDRI],
 )

@@ -581,6 +581,57 @@ class TestXIChangeDeviceControl:
         atom = struct.unpack_from(f"{bo}I", resp_canary.data, 8)[0]
         assert atom != 0, "InternAtom canary returned None atom"
 
+    @pytest.mark.parametrize(
+        ("control", "ctl"),
+        [
+            pytest.param(
+                xi.DEVICE_ENABLE,
+                xi.DeviceEnableCtl(enable=1),
+                id="enable",
+            ),
+            pytest.param(
+                xi.DEVICE_RESOLUTION,
+                xi.DeviceResolutionCtl(
+                    first_valuator=0,
+                    num_valuators=1,
+                    resolutions=[0],
+                ),
+                id="resolution",
+            ),
+        ],
+    )
+    @pytest.mark.xorg_only
+    def test_change_device_control_master(self, xserver, xi_xclient, control, ctl):
+        """
+        ProcXChangeDeviceControl only rejected XTest devices with
+        BadMatch, but the virtual core pointer is a master device, not an
+        XTest device, so a ChangeDeviceControl request for it was passed
+        on to the DDX.
+
+        On the xfree86 DDX, ChangeDeviceControl dereferences the
+        device's devicePrivate as an InputInfoPtr to check control_proc.
+        For the VCP this is NULL, so the server crashes. Master devices
+        must be managed through XIChangeHierarchy, they must be rejected
+        with BadMatch instead.
+        """
+        conn = xi_xclient
+        opcode = conn.query_extension(Extension.XI).opcode
+
+        req = xi.XChangeDeviceControlRequest(
+            opcode=opcode,
+            control=control,
+            deviceid=xi.VirtualCorePointer,
+            control_data=ctl.to_bytes("<"),
+        )
+        conn.send_request(req)
+        resp = conn.recv_response(timeout=2.0)
+
+        assert xserver.is_alive, "Server crashed"
+        assert resp == X11Errors.BadMatch, (
+            f"Expected BadMatch for {ctl.__class__.__name__} on a master "
+            f"device, got {resp}"
+        )
+
 
 class TestXIChangeCursor:
     def test_change_cursor_null_window(self, xserver, xi_xclient):

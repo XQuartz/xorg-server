@@ -429,6 +429,24 @@ class DeviceResolutionCtl:
 
 
 @dataclass
+class DeviceEnableCtl:
+    """xDeviceEnableCtl structure (8 bytes).
+
+    control(2) + length(2) + enable(1) + pad(3)
+    """
+
+    enable: int = 1
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        return struct.pack(
+            f"{byte_order}HH B3x",
+            DEVICE_ENABLE,
+            2,  # length in 4-byte words
+            self.enable,
+        )
+
+
+@dataclass
 class XIAddMasterInfo:
     """XIAddMaster change body for XIChangeHierarchy.
 

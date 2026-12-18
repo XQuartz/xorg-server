@@ -436,6 +436,9 @@ SetDeviceMode(ClientPtr client, DeviceIntPtr dev, int mode)
 {
     InputInfoPtr pInfo = (InputInfoPtr) dev->public.devicePrivate;
 
+    if (!pInfo)                  /* non-DDX devices, e.g. master devices */
+        return BadMatch;
+
     if (pInfo->switch_mode) {
         return (*pInfo->switch_mode) (client, dev, mode);
     }
@@ -462,6 +465,9 @@ SetDeviceValuators(ClientPtr client, DeviceIntPtr dev, int *valuators,
 {
     InputInfoPtr pInfo = (InputInfoPtr) dev->public.devicePrivate;
 
+    if (!pInfo)                  /* non-DDX devices, e.g. master devices */
+        return BadMatch;
+
     if (pInfo->set_device_valuators)
         return (*pInfo->set_device_valuators) (pInfo, valuators, first_valuator,
                                                num_valuators);
@@ -482,6 +488,9 @@ int
 ChangeDeviceControl(ClientPtr client, DeviceIntPtr dev, xDeviceCtl * control)
 {
     InputInfoPtr pInfo = (InputInfoPtr) dev->public.devicePrivate;
+
+    if (!pInfo)                  /* non-DDX devices, e.g. master devices */
+        return BadMatch;
 
     if (!pInfo->control_proc) {
         switch (control->control) {

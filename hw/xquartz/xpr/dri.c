@@ -222,6 +222,12 @@ DRIUpdateSurface(DRIDrawablePrivPtr pDRIDrawablePriv, DrawablePtr pDraw)
     if (pDRIDrawablePriv->sid == 0)
         return;
 
+    /* No surface of libXplugin follows the window, so the server tells the client about a change itself. */
+    if (pDRIDrawablePriv->shared != NULL) {
+        DRISurfaceNotify(pDRIDrawablePriv->sid, AppleDRISurfaceNotifyChanged);
+        return;
+    }
+
     wc.depth = (pDraw->bitsPerPixel == 32 ? XP_DEPTH_ARGB8888
                 : pDraw->bitsPerPixel == 16 ? XP_DEPTH_RGB555 : XP_DEPTH_NIL);
     if (wc.depth != XP_DEPTH_NIL)
@@ -358,6 +364,7 @@ CreateSurfaceForWindow(ScreenPtr pScreen, WindowPtr pWin,
 
         pDRIDrawablePriv->pDraw = (DrawablePtr)pWin;
         pDRIDrawablePriv->pScreen = pScreen;
+        pDRIDrawablePriv->shared = NULL;
         pDRIDrawablePriv->refCount = 0;
         pDRIDrawablePriv->drawableIndex = -1;
         pDRIDrawablePriv->notifiers = NULL;
@@ -499,6 +506,10 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
         return FALSE;
     }
 
+    /* A window has either a surface of libXplugin or a shared surface. */
+    if (pDRIDrawablePriv->shared != NULL)
+        return FALSE;
+
     /* Finish initialization of new surfaces */
     if (pDRIDrawablePriv->refCount == 0) {
         unsigned int key[2] = { 0 };
@@ -572,6 +583,262 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
     }
 
     return TRUE;
+}
+
+/*
+ * IOSurface transport (AppleDRI 1.2).
+ *
+ * Data path: the client renders into one of the IOSurfaces that it shared, and sends PresentSharedSurface. The server
+ * locks that surface for reading, copies the damage into the window with a CopyArea from a pixmap header that points at
+ * the surface, and unlocks it. The CopyArea is the one CPU copy. It goes through the same GC operations as a PutImage
+ * of a client: the clip list of the window (so children and sibling windows stay above the GL image, and shapes apply),
+ * the window backing of rootless (xp_lock_window, which libXplugin on macOS 26 and later still supports), and the
+ * damage marks that make the frame redisplay (xp_mark_window, xp_flush_window). The GL image has the z order of a
+ * 2D drawing of the window.
+ */
+
+/* Ids of shared surfaces have the top bit set, so they stay apart from the ids of libXplugin in surface_hash. */
+#define DRISharedSurfaceIdBase 0x80000000u
+
+static xp_surface_id DRINextSharedSurfaceId = DRISharedSurfaceIdBase;
+
+/* Return an id that no surface uses, or 0. The id is never 0. */
+static xp_surface_id
+DRIAllocSharedSurfaceId(void)
+{
+    int tries;
+
+    for (tries = 0; tries < 16; tries++) {
+        xp_surface_id id = DRINextSharedSurfaceId++;
+
+        if (DRINextSharedSurfaceId < DRISharedSurfaceIdBase)
+            DRINextSharedSurfaceId = DRISharedSurfaceIdBase;
+
+        if (id >= DRISharedSurfaceIdBase &&
+            (surface_hash == NULL || x_hash_table_lookup(surface_hash, x_cvt_uint_to_vptr(id), NULL) == NULL))
+            return id;
+    }
+
+    return 0;
+}
+
+static void
+DRIFreeSharedSurface(DRISharedSurface *shared)
+{
+    if (shared == NULL)
+        return;
+
+    AppleDRIIOSurfaceSetFree(shared->set);
+    free(shared);
+}
+
+Bool
+DRIWindowCanHaveSharedSurface(WindowPtr pWin)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv = DRI_DRAWABLE_PRIV_FROM_WINDOW(pWin);
+
+    /* The copy is 32 bits per pixel BGRA, and the alpha channel stays with the window. */
+    if (pWin->drawable.bitsPerPixel != 32 || (pWin->drawable.depth != 24 && pWin->drawable.depth != 32))
+        return FALSE;
+
+    return pDRIDrawablePriv == NULL || pDRIDrawablePriv->shared != NULL;
+}
+
+Bool
+DRICreateSharedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, AppleDRIIOSurfaceSet *set,
+                       unsigned int width, unsigned int height, unsigned int nbuffers,
+                       void (*notify)(void *arg, void *data), void *notify_data,
+                       xp_surface_id *surface_id, xp_surface_id *old_id)
+{
+    DRIScreenPrivPtr pDRIPriv = DRI_SCREEN_PRIV(pScreen);
+    DRIDrawablePrivPtr pDRIDrawablePriv = DRI_DRAWABLE_PRIV_FROM_WINDOW(pWin);
+    DRISharedSurface *shared;
+    xp_surface_id sid;
+
+    *old_id = 0;
+
+    if (!DRIWindowCanHaveSharedSurface(pWin))
+        return FALSE;
+
+    sid = DRIAllocSharedSurfaceId();
+    if (sid == 0)
+        return FALSE;
+
+    shared = calloc(1, sizeof(*shared));
+    if (shared == NULL)
+        return FALSE;
+
+    shared->set = set;
+    shared->width = width;
+    shared->height = height;
+    shared->nbuffers = nbuffers;
+
+    if (surface_hash == NULL)
+        surface_hash = x_hash_table_new(NULL, NULL, NULL, NULL);
+    if (surface_hash == NULL) {
+        free(shared);
+        return FALSE;
+    }
+
+    if (pDRIDrawablePriv == NULL) {
+        pDRIDrawablePriv = calloc(1, sizeof(*pDRIDrawablePriv));
+        if (pDRIDrawablePriv == NULL) {
+            free(shared);
+            return FALSE;
+        }
+
+        pDRIDrawablePriv->pDraw = (DrawablePtr)pWin;
+        pDRIDrawablePriv->pScreen = pScreen;
+        pDRIDrawablePriv->drawableIndex = -1;
+        RegionNull(&pDRIDrawablePriv->shape);
+
+        /* The window destroys the surface with it, and a client that goes away destroys its windows. */
+        if (!AddResource(id, DRIDrawablePrivResType, (void *)pWin)) {
+            RegionUninit(&pDRIDrawablePriv->shape);
+            free(pDRIDrawablePriv);
+            free(shared);
+            return FALSE;
+        }
+
+        pDRIDrawablePriv->refCount = 1;
+        dixSetPrivate(&pWin->devPrivates, DRIWindowPrivKey, pDRIDrawablePriv);
+        ++pDRIPriv->nrWindows;
+    }
+    else {
+        /* The client replaces its surface, for example after a resize. The old buffers go. */
+        *old_id = pDRIDrawablePriv->sid;
+        x_hash_table_remove(surface_hash, x_cvt_uint_to_vptr(pDRIDrawablePriv->sid));
+        DRIFreeSharedSurface(pDRIDrawablePriv->shared);
+
+        /* The region of the old surface does not say what the client knows about the new one. */
+        pDRIDrawablePriv->shape_valid = FALSE;
+    }
+
+    pDRIDrawablePriv->sid = sid;
+    pDRIDrawablePriv->shared = shared;
+    x_hash_table_insert(surface_hash, x_cvt_uint_to_vptr(sid), pDRIDrawablePriv);
+
+    if (notify != NULL) {
+        pDRIDrawablePriv->notifiers = x_hook_remove(pDRIDrawablePriv->notifiers, notify, notify_data);
+        pDRIDrawablePriv->notifiers = x_hook_add(pDRIDrawablePriv->notifiers, notify, notify_data);
+    }
+
+    *surface_id = sid;
+    return TRUE;
+}
+
+/*
+ * Copy box of buffer index of shared into pWin. The box is inside the buffer and inside the window.
+ *
+ * A buffer with 8 byte aligned rows goes through CopyArea. A tight buffer with another row size, which the registry
+ * client accepts only when the rows are exactly width * 4 bytes, goes through PutImage of whole rows, because fb reads
+ * the rows of a pixmap in units of 8 bytes and PutImage reads them in units of 4 bytes.
+ */
+static void
+DRICopySharedBuffer(WindowPtr pWin, DRISharedSurface *shared, unsigned int index, const BoxRec *box)
+{
+    ScreenPtr pScreen = pWin->drawable.pScreen;
+    const void *base;
+    size_t bytes_per_row;
+    PixmapPtr pSrc;
+    GCPtr pGC;
+
+    if (!AppleDRIIOSurfaceSetLock(shared->set, index, &base, &bytes_per_row)) {
+        ErrorF("%s: could not lock buffer %u of the shared surface of window 0x%x\n", __func__, index,
+               (unsigned int)pWin->drawable.id);
+        return;
+    }
+
+    pGC = GetScratchGC(pWin->drawable.depth, pScreen);
+
+    if (bytes_per_row % 8 != 0) {
+        /* The rows are contiguous, so one request covers the band. fb reads the data and does not write it. */
+        if (pGC != NULL) {
+            pGC->graphicsExposures = FALSE;
+            ValidateGC(&pWin->drawable, pGC);
+            (*pGC->ops->PutImage)(&pWin->drawable, pGC, pWin->drawable.depth, 0, box->y1, shared->width,
+                                  box->y2 - box->y1, 0, ZPixmap,
+                                  (char *)base + (size_t)box->y1 * bytes_per_row);
+            FreeScratchGC(pGC);
+        }
+        AppleDRIIOSurfaceSetUnlock(shared->set, index);
+        return;
+    }
+
+    /* The pixmap header only describes the memory of the surface. fb reads it and does not write it. */
+    pSrc = GetScratchPixmapHeader(pScreen, shared->width, shared->height, pWin->drawable.depth, 32, bytes_per_row,
+                                  (void *)base);
+
+    if (pSrc != NULL && pGC != NULL) {
+        pGC->graphicsExposures = FALSE;
+        ValidateGC(&pWin->drawable, pGC);
+        (*pGC->ops->CopyArea)(&pSrc->drawable, &pWin->drawable, pGC, box->x1, box->y1, box->x2 - box->x1,
+                              box->y2 - box->y1, box->x1, box->y1);
+    }
+
+    if (pGC != NULL)
+        FreeScratchGC(pGC);
+    if (pSrc != NULL)
+        FreeScratchPixmapHeader(pSrc);
+
+    AppleDRIIOSurfaceSetUnlock(shared->set, index);
+}
+
+DRIPresentResult
+DRIPresentSharedSurface(WindowPtr pWin, unsigned int index, Bool damage_all, unsigned int x, unsigned int y,
+                        unsigned int width, unsigned int height, xp_surface_id *uid)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv = DRI_DRAWABLE_PRIV_FROM_WINDOW(pWin);
+    DRISharedSurface *shared;
+    BoxRec box;
+    int x1, y1, x2, y2, limit_x, limit_y;
+
+    if (pDRIDrawablePriv == NULL || pDRIDrawablePriv->shared == NULL)
+        return DRIPresentNoSurface;
+
+    shared = pDRIDrawablePriv->shared;
+    if (index >= shared->nbuffers)
+        return DRIPresentBadIndex;
+
+    *uid = pDRIDrawablePriv->sid;
+
+    /* The window can have another size than the buffers, for example while the client resizes them. */
+    limit_x = shared->width < (unsigned int)pWin->drawable.width ? shared->width : pWin->drawable.width;
+    limit_y = shared->height < (unsigned int)pWin->drawable.height ? shared->height : pWin->drawable.height;
+
+    /* The 16 bit fields of a box hold at most 32767. */
+    if (limit_x > 0x7fff)
+        limit_x = 0x7fff;
+    if (limit_y > 0x7fff)
+        limit_y = 0x7fff;
+
+    /* The sums are in int, because the 16 bit fields of a box overflow with 16 bit damage values. */
+    if (damage_all) {
+        x1 = y1 = 0;
+        x2 = limit_x;
+        y2 = limit_y;
+    }
+    else {
+        x1 = x;
+        y1 = y;
+        x2 = x + width;
+        y2 = y + height;
+    }
+    if (x2 > limit_x)
+        x2 = limit_x;
+    if (y2 > limit_y)
+        y2 = limit_y;
+
+    box.x1 = x1;
+    box.y1 = y1;
+    box.x2 = x2;
+    box.y2 = y2;
+
+    /* Rootless draws only into a window that is on screen. A window that is not has nothing to show. */
+    if (x1 < x2 && y1 < y2 && pWin->viewable)
+        DRICopySharedBuffer(pWin, shared, index, &box);
+
+    return DRIPresentDone;
 }
 
 xp_surface_id
@@ -751,6 +1018,8 @@ DRIDrawablePrivDelete(void *pResource, XID id)
     if (pDRIDrawablePriv->notifiers != NULL)
         x_hook_free(pDRIDrawablePriv->notifiers);
 
+    DRIFreeSharedSurface(pDRIDrawablePriv->shared);
+
     RegionUninit(&pDRIDrawablePriv->shape);
     free(pDRIDrawablePriv);
 
@@ -875,12 +1144,13 @@ DRISurfaceNotify(xp_surface_id id, int kind)
     x_hook_run(pDRIDrawablePriv->notifiers, &arg);
 
     if (kind == AppleDRISurfaceNotifyDestroyed) {
-        xp_error error;
+        /* A shared surface has no surface in libXplugin. */
+        if (pDRIDrawablePriv->shared == NULL) {
+            xp_error error = xp_destroy_surface(pDRIDrawablePriv->sid);
 
-        error = xp_destroy_surface(pDRIDrawablePriv->sid);
-
-        if (error)
-            ErrorF("%s: xp_destroy_surface failed: %d\n", __func__, error);
+            if (error)
+                ErrorF("%s: xp_destroy_surface failed: %d\n", __func__, error);
+        }
 
         /* Guard against reuse, even though we are freeing after this. */
         pDRIDrawablePriv->sid = 0;

@@ -50,8 +50,16 @@
                                                               devPrivates, \
                                                               DRIPixmapPrivKey))
 
+/* The IOSurfaces that a client shares for a window (AppleDRI 1.2). They replace the surface of libXplugin. */
+typedef struct _DRISharedSurface {
+    AppleDRIIOSurfaceSet *set;
+    unsigned int width, height;    /* size of each buffer, in pixels */
+    unsigned int nbuffers;
+} DRISharedSurface;
+
 typedef struct _DRIDrawablePrivRec {
-    xp_surface_id sid;
+    xp_surface_id sid;             /* an id of libXplugin, or an id of the server when shared is not NULL */
+    DRISharedSurface *shared;      /* NULL for a surface of libXplugin */
     int drawableIndex;
     DrawablePtr pDraw;
     ScreenPtr pScreen;

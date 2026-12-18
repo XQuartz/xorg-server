@@ -456,6 +456,24 @@ ProcAppleDRISelectSurfaceShape(ClientPtr client)
     return Success;
 }
 
+/* The first configure of a surface ran before this client had a notifier, so send the region now. */
+static void
+send_initial_surface_shape(ClientPtr client, DrawablePtr pDrawable, xp_surface_id sid)
+{
+    DRISurfaceNotifyArg arg;
+
+    if (pDrawable->type != DRAWABLE_WINDOW || !shape_events_enabled(client))
+        return;
+
+    arg.id = sid;
+    arg.kind = AppleDRISurfaceNotifyChanged;
+    DRISurfaceShape(pDrawable, &arg);
+    send_surface_shape(client, &arg);
+
+    /* The stored region can differ from the one this client got, so the next change sends a run again. */
+    DRIInvalidateSurfaceShape(sid);
+}
+
 static int
 ProcAppleDRICreateSurface(ClientPtr client)
 {
@@ -507,18 +525,7 @@ ProcAppleDRICreateSurface(ClientPtr client)
 
     WriteToClient(client, sizeof(xAppleDRICreateSurfaceReply), &rep);
 
-    /* The first configure of the surface ran before this client had a notifier, so send the region now. */
-    if (pDrawable->type == DRAWABLE_WINDOW && shape_events_enabled(client)) {
-        DRISurfaceNotifyArg arg;
-
-        arg.id = sid;
-        arg.kind = AppleDRISurfaceNotifyChanged;
-        DRISurfaceShape(pDrawable, &arg);
-        send_surface_shape(client, &arg);
-
-        /* The stored region can differ from the one this client got, so the next change sends a run again. */
-        DRIInvalidateSurfaceShape(sid);
-    }
+    send_initial_surface_shape(client, pDrawable, sid);
 
     return Success;
 }
@@ -650,63 +657,96 @@ ProcAppleDRIDestroyPixmap(ClientPtr client)
 /* shared surfaces (protocol 1.2) */
 
 /*
- * Capability bits for the version reply.  A bit is set only when the server implements the request behind it.
- * AppleDRIServerCreateSharedSurface and AppleDRIServerPresentSharedSurface are stubs until the IOSurface transport
- * exists, so no bit is set.
+ * Capability bits for the version reply.  A bit is set only when the server implements the request behind it.  The
+ * IOSurface transport needs the registry agent that hands over the surfaces.  Its plist is in the user domain of
+ * launchd, so the lookup works before the first use, and it does not wait for the agent.
  */
 static CARD32
 AppleDRIServerCapabilities(void)
 {
-    return 0;
+    CARD32 capabilities = 0;
+
+    if (AppleDRIIOSurfaceTransportAvailable())
+        capabilities |= APPLE_DRI_CAP_IOSURFACE;
+
+    return capabilities;
 }
 
 /*
- * Stub for the IOSurface transport.  The caller has checked every field of the request, and that the client owns the
- * window.  A real version fetches the surfaces for the cookie, creates a surface for the window, and returns its id
- * in *uid.  The id is never 0.  It returns Success, or an X error code.  A failure at run time that is not a protocol
- * error sets *uid to 0 and returns Success, so the reply is all zero.
+ * The caller has checked every field of the request, and that the client owns the window.  Redeem the cookie for the
+ * IOSurfaces of the client and make them the shared surface of the window.  A surface that the window already has goes
+ * away, so a client resizes with another create.  client_id is not used: the buffers reach the server through the
+ * registry and not through libXplugin.  *uid is 0 when the transport fails at run time (the registry does not answer,
+ * the cookie is unknown or the surfaces do not match the request), and the reply is then all zero.
  */
 static int
 AppleDRIServerCreateSharedSurface(ClientPtr client, ScreenPtr pScreen, DrawablePtr pDrawable, CARD32 client_id,
                                   const CARD8 cookie[QuartzDRISharedSurfaceCookieSize], unsigned int width,
                                   unsigned int height, unsigned int nbuffers, unsigned int format, xp_surface_id *uid)
 {
-    (void)client;
-    (void)pScreen;
-    (void)pDrawable;
+    AppleDRIIOSurfaceSet *set;
+    AppleDRIIOSurfaceResult result;
+    xp_surface_id sid, old_id;
+
     (void)client_id;
-    (void)cookie;
-    (void)width;
-    (void)height;
-    (void)nbuffers;
     (void)format;
 
     *uid = 0;
-    return BadImplementation;
+
+    /* Check the window first, so that a window that cannot take the surface costs no round trip to the registry. */
+    if (!DRIWindowCanHaveSharedSurface((WindowPtr)pDrawable))
+        return Success;
+
+    result = AppleDRIIOSurfaceSetFetch(cookie, width, height, nbuffers, &set);
+    if (result != AppleDRIIOSurfaceOK) {
+        /* An unknown cookie is the client's mistake, and the log needs no line for it. */
+        if (result != AppleDRIIOSurfaceRefused)
+            ErrorF("AppleDRI: no shared surface for window 0x%x: %s\n", (unsigned int)pDrawable->id,
+                   AppleDRIIOSurfaceResultString(result));
+        return Success;
+    }
+
+    if (!DRICreateSharedSurface(pScreen, pDrawable->id, (WindowPtr)pDrawable, set, width, height, nbuffers,
+                                surface_notify, x_cvt_uint_to_vptr(client->index), &sid, &old_id)) {
+        AppleDRIIOSurfaceSetFree(set);
+        return Success;
+    }
+
+    if (old_id != 0)
+        AppleDRIClientForgetSurface(client, old_id);
+    AppleDRIClientAddSurface(client, sid);
+
+    *uid = sid;
+    return Success;
 }
 
 /*
- * Stub for the IOSurface transport.  The caller has checked the window, the owner, flags, and that the damage is
- * either all zero (damage_all) or a non-empty box that fits in 16 bits.  A real version must check that the client
- * has a shared surface on the window, index below the nbuffers of that surface, and that the buffer is not in use,
- * clip the damage to the surface, and send AppleDRISendBufferIdle when it has read the buffer.
+ * The caller has checked the window, the owner, flags, and that the damage is either all zero (damage_all) or a
+ * non-empty box that fits in 16 bits.  The copy is synchronous, so the buffer is idle when this sends the event.
  */
 static int
 AppleDRIServerPresentSharedSurface(ClientPtr client, ScreenPtr pScreen, DrawablePtr pDrawable, unsigned int index,
                                    Bool damage_all, unsigned int x, unsigned int y, unsigned int width,
                                    unsigned int height)
 {
-    (void)client;
-    (void)pScreen;
-    (void)pDrawable;
-    (void)index;
-    (void)damage_all;
-    (void)x;
-    (void)y;
-    (void)width;
-    (void)height;
+    xp_surface_id uid;
 
-    return BadImplementation;
+    (void)pScreen;
+
+    switch (DRIPresentSharedSurface((WindowPtr)pDrawable, index, damage_all, x, y, width, height, &uid)) {
+    case DRIPresentDone:
+        AppleDRISendBufferIdle(client, uid, index);
+        return Success;
+
+    case DRIPresentBadIndex:
+        client->errorValue = index;
+        return BadValue;
+
+    case DRIPresentNoSurface:
+    default:
+        client->errorValue = pDrawable->id;
+        return BadMatch;
+    }
 }
 
 /* Tell the client that the server is done reading buffer index of the surface. */
@@ -807,6 +847,10 @@ ProcAppleDRICreateSharedSurface(ClientPtr client)
     }
 
     WriteToClient(client, sizeof(xAppleDRICreateSharedSurfaceReply), &rep);
+
+    if (uid != 0)
+        send_initial_surface_shape(client, pDrawable, uid);
+
     return Success;
 }
 

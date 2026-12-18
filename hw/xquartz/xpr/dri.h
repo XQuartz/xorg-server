@@ -42,6 +42,7 @@
 #define _APPLEDRI_SERVER_
 #include "appledri.h"
 #include <Xplugin.h>
+#include "appledriiosurface.h"
 
 typedef void (*ClipNotifyPtr)(WindowPtr, int, int);
 
@@ -105,6 +106,36 @@ DRIReleaseSurface(xp_surface_id id, unsigned int count);
 
 extern xp_surface_id
 DRIGetSurfaceID(DrawablePtr pDrawable);
+
+/* Return TRUE if pWin can take a shared surface: a 32 bpp window that has no surface of libXplugin. */
+extern Bool
+DRIWindowCanHaveSharedSurface(WindowPtr pWin);
+
+/*
+ * Make set the shared surface of pWin, with the same notifier as DRICreateSurface. On success the surface takes the
+ * set, *surface_id is the new id, and *old_id is the id of the surface that this replaced, or 0. The window must not
+ * have a surface of libXplugin.
+ */
+extern Bool
+DRICreateSharedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, AppleDRIIOSurfaceSet *set,
+                       unsigned int width, unsigned int height, unsigned int nbuffers,
+                       void (*notify)(void *arg, void *data), void *notify_data,
+                       xp_surface_id *surface_id, xp_surface_id *old_id);
+
+typedef enum {
+    DRIPresentDone,
+    DRIPresentNoSurface,    /* the window has no shared surface */
+    DRIPresentBadIndex      /* the shared surface has fewer buffers */
+} DRIPresentResult;
+
+/*
+ * Copy the damage of buffer index of the shared surface of pWin into the window. With damage_all, (x, y, width,
+ * height) is ignored and the damage is the whole buffer. On DRIPresentDone, *uid is the id of the surface and the
+ * server has read the buffer.
+ */
+extern DRIPresentResult
+DRIPresentSharedSurface(WindowPtr pWin, unsigned int index, Bool damage_all, unsigned int x, unsigned int y,
+                        unsigned int width, unsigned int height, xp_surface_id *uid);
 
 extern void
 DRIRemoveSurfaceNotifiers(void (*notify)(void *arg, void *data), void *notify_data);

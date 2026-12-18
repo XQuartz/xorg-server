@@ -67,6 +67,8 @@ static void
 AppleDRIResetProc(ExtensionEntry* extEntry);
 static int
 ProcAppleDRICreatePixmap(ClientPtr client);
+static CARD32
+AppleDRIServerCapabilities(void);
 
 static unsigned char DRIReqCode = 0;
 static int DRIEventBase = 0;
@@ -184,18 +186,21 @@ ProcAppleDRIQueryVersion(register ClientPtr client)
     xAppleDRIQueryVersionReply rep;
 
     REQUEST_SIZE_MATCH(xAppleDRIQueryVersionReq);
+    memset(&rep, 0, sizeof(rep));
     rep.type = X_Reply;
     rep.length = 0;
     rep.sequenceNumber = client->sequence;
     rep.majorVersion = SERVER_APPLEDRI_MAJOR_VERSION;
     rep.minorVersion = SERVER_APPLEDRI_MINOR_VERSION;
     rep.patchVersion = SERVER_APPLEDRI_PATCH_VERSION;
+    rep.capabilities = AppleDRIServerCapabilities();
     if (client->swapped) {
         swaps(&rep.sequenceNumber);
         swapl(&rep.length);
         swaps(&rep.majorVersion);
         swaps(&rep.minorVersion);
         swapl(&rep.patchVersion);
+        swapl(&rep.capabilities);
     }
     WriteToClient(client, sizeof(xAppleDRIQueryVersionReply), &rep);
     return Success;
@@ -642,6 +647,204 @@ ProcAppleDRIDestroyPixmap(ClientPtr client)
     return Success;
 }
 
+/* shared surfaces (protocol 1.2) */
+
+/*
+ * Capability bits for the version reply.  A bit is set only when the server implements the request behind it.
+ * AppleDRIServerCreateSharedSurface and AppleDRIServerPresentSharedSurface are stubs until the IOSurface transport
+ * exists, so no bit is set.
+ */
+static CARD32
+AppleDRIServerCapabilities(void)
+{
+    return 0;
+}
+
+/*
+ * Stub for the IOSurface transport.  The caller has checked every field of the request, and that the client owns the
+ * window.  A real version fetches the surfaces for the cookie, creates a surface for the window, and returns its id
+ * in *uid.  The id is never 0.  It returns Success, or an X error code.  A failure at run time that is not a protocol
+ * error sets *uid to 0 and returns Success, so the reply is all zero.
+ */
+static int
+AppleDRIServerCreateSharedSurface(ClientPtr client, ScreenPtr pScreen, DrawablePtr pDrawable, CARD32 client_id,
+                                  const CARD8 cookie[QuartzDRISharedSurfaceCookieSize], unsigned int width,
+                                  unsigned int height, unsigned int nbuffers, unsigned int format, xp_surface_id *uid)
+{
+    (void)client;
+    (void)pScreen;
+    (void)pDrawable;
+    (void)client_id;
+    (void)cookie;
+    (void)width;
+    (void)height;
+    (void)nbuffers;
+    (void)format;
+
+    *uid = 0;
+    return BadImplementation;
+}
+
+/*
+ * Stub for the IOSurface transport.  The caller has checked the window, the owner, flags, and that the damage is
+ * either all zero (damage_all) or a non-empty box that fits in 16 bits.  A real version must check that the client
+ * has a shared surface on the window, index below the nbuffers of that surface, and that the buffer is not in use,
+ * clip the damage to the surface, and send AppleDRISendBufferIdle when it has read the buffer.
+ */
+static int
+AppleDRIServerPresentSharedSurface(ClientPtr client, ScreenPtr pScreen, DrawablePtr pDrawable, unsigned int index,
+                                   Bool damage_all, unsigned int x, unsigned int y, unsigned int width,
+                                   unsigned int height)
+{
+    (void)client;
+    (void)pScreen;
+    (void)pDrawable;
+    (void)index;
+    (void)damage_all;
+    (void)x;
+    (void)y;
+    (void)width;
+    (void)height;
+
+    return BadImplementation;
+}
+
+/* Tell the client that the server is done reading buffer index of the surface. */
+void
+AppleDRISendBufferIdle(ClientPtr client, xp_surface_id uid, unsigned int index)
+{
+    xAppleDRISurfaceBufferIdleEvent se;
+
+    if (client == NULL || client->clientGone)
+        return;
+
+    memset(&se, 0, sizeof(se));
+    se.type = DRIEventBase + AppleDRISurfaceNotify;
+    se.kind = AppleDRISurfaceNotifyBufferIdle;
+    se.index = index;
+    se.arg = uid;
+    WriteEventsToClient(client, 1, (xEvent *)&se);
+}
+
+/*
+ * Find the window of a shared surface request.  The client must own it: the resource id has the index of the client,
+ * so the root window and the windows of other clients are out.  Return an X error code on failure.
+ */
+static int
+lookup_shared_window(ClientPtr client, CARD32 screen, CARD32 drawable, DrawablePtr *ppDrawable)
+{
+    int rc;
+
+    if (screen >= screenInfo.numScreens) {
+        client->errorValue = screen;
+        return BadValue;
+    }
+
+    if (CLIENT_ID(drawable) != client->index) {
+        client->errorValue = drawable;
+        return BadAccess;
+    }
+
+    rc = dixLookupDrawable(ppDrawable, drawable, client, 0, DixReadAccess);
+    if (rc != Success) {
+        client->errorValue = drawable;
+        return rc;
+    }
+
+    if ((*ppDrawable)->type != DRAWABLE_WINDOW || (*ppDrawable)->pScreen != screenInfo.screens[screen]) {
+        client->errorValue = drawable;
+        return BadMatch;
+    }
+
+    return Success;
+}
+
+static int
+ProcAppleDRICreateSharedSurface(ClientPtr client)
+{
+    xAppleDRICreateSharedSurfaceReply rep;
+    DrawablePtr pDrawable;
+    xp_surface_id uid = 0;
+    int rc;
+
+    REQUEST(xAppleDRICreateSharedSurfaceReq);
+    REQUEST_SIZE_MATCH(xAppleDRICreateSharedSurfaceReq);
+
+    rc = lookup_shared_window(client, stuff->screen, stuff->drawable, &pDrawable);
+    if (rc != Success)
+        return rc;
+
+    if (stuff->width == 0 || stuff->height == 0) {
+        client->errorValue = stuff->width ? stuff->height : stuff->width;
+        return BadValue;
+    }
+
+    if (stuff->nbuffers < QuartzDRISharedSurfaceMinBuffers || stuff->nbuffers > QuartzDRISharedSurfaceMaxBuffers) {
+        client->errorValue = stuff->nbuffers;
+        return BadValue;
+    }
+
+    if (stuff->format != QuartzDRISharedSurfaceFormatBGRA8) {
+        client->errorValue = stuff->format;
+        return BadValue;
+    }
+
+    rc = AppleDRIServerCreateSharedSurface(client, screenInfo.screens[stuff->screen], pDrawable, stuff->client_id,
+                                           stuff->cookie, stuff->width, stuff->height, stuff->nbuffers,
+                                           stuff->format, &uid);
+    if (rc != Success)
+        return rc;
+
+    memset(&rep, 0, sizeof(rep));
+    rep.type = X_Reply;
+    rep.sequenceNumber = client->sequence;
+    rep.uid = uid;
+
+    if (client->swapped) {
+        swaps(&rep.sequenceNumber);
+        swapl(&rep.length);
+        swapl(&rep.uid);
+    }
+
+    WriteToClient(client, sizeof(xAppleDRICreateSharedSurfaceReply), &rep);
+    return Success;
+}
+
+static int
+ProcAppleDRIPresentSharedSurface(ClientPtr client)
+{
+    DrawablePtr pDrawable;
+    Bool damage_all;
+    int rc;
+
+    REQUEST(xAppleDRIPresentSharedSurfaceReq);
+    REQUEST_SIZE_MATCH(xAppleDRIPresentSharedSurfaceReq);
+
+    rc = lookup_shared_window(client, stuff->screen, stuff->drawable, &pDrawable);
+    if (rc != Success)
+        return rc;
+
+    if (stuff->index >= QuartzDRISharedSurfaceMaxBuffers) {
+        client->errorValue = stuff->index;
+        return BadValue;
+    }
+
+    if (stuff->flags != 0) {
+        client->errorValue = stuff->flags;
+        return BadValue;
+    }
+
+    /* All zero is the whole surface.  Any other damage is a box that is not empty. */
+    damage_all = (stuff->x == 0 && stuff->y == 0 && stuff->width == 0 && stuff->height == 0);
+    if (!damage_all && (stuff->width == 0 || stuff->height == 0)) {
+        client->errorValue = stuff->width ? stuff->height : stuff->width;
+        return BadValue;
+    }
+
+    return AppleDRIServerPresentSharedSurface(client, screenInfo.screens[stuff->screen], pDrawable, stuff->index,
+                                              damage_all, stuff->x, stuff->y, stuff->width, stuff->height);
+}
+
 /* dispatch */
 
 static int
@@ -679,6 +882,12 @@ ProcAppleDRIDispatch(register ClientPtr client)
     case X_AppleDRISelectSurfaceShape:
         return ProcAppleDRISelectSurfaceShape(client);
 
+    case X_AppleDRICreateSharedSurface:
+        return ProcAppleDRICreateSharedSurface(client);
+
+    case X_AppleDRIPresentSharedSurface:
+        return ProcAppleDRIPresentSharedSurface(client);
+
     default:
         return BadRequest;
     }
@@ -693,6 +902,15 @@ SNotifyEvent(xAppleDRINotifyEvent *from,
     to->type = from->type;
     to->kind = from->kind;
     cpswaps(from->sequenceNumber, to->sequenceNumber);
+
+    if (from->kind == AppleDRISurfaceNotifyBufferIdle) {
+        xAppleDRISurfaceBufferIdleEvent *ifrom = (xAppleDRISurfaceBufferIdleEvent *)from;
+        xAppleDRISurfaceBufferIdleEvent *ito = (xAppleDRISurfaceBufferIdleEvent *)to;
+
+        ito->index = ifrom->index;
+        cpswapl(ifrom->arg, ito->arg);
+        return;
+    }
 
     if (from->kind == AppleDRISurfaceNotifyShape) {
         xAppleDRISurfaceShapeEvent *sfrom = (xAppleDRISurfaceShapeEvent *)from;
@@ -793,6 +1011,34 @@ SProcAppleDRISelectSurfaceShape(register ClientPtr client)
 }
 
 static int
+SProcAppleDRICreateSharedSurface(register ClientPtr client)
+{
+    REQUEST(xAppleDRICreateSharedSurfaceReq);
+    REQUEST_SIZE_MATCH(xAppleDRICreateSharedSurfaceReq);
+    swapl(&stuff->screen);
+    swapl(&stuff->drawable);
+    swapl(&stuff->client_id);
+    /* The cookie is raw bytes, so it stays as it is. */
+    swaps(&stuff->width);
+    swaps(&stuff->height);
+    return ProcAppleDRICreateSharedSurface(client);
+}
+
+static int
+SProcAppleDRIPresentSharedSurface(register ClientPtr client)
+{
+    REQUEST(xAppleDRIPresentSharedSurfaceReq);
+    REQUEST_SIZE_MATCH(xAppleDRIPresentSharedSurfaceReq);
+    swapl(&stuff->screen);
+    swapl(&stuff->drawable);
+    swaps(&stuff->x);
+    swaps(&stuff->y);
+    swaps(&stuff->width);
+    swaps(&stuff->height);
+    return ProcAppleDRIPresentSharedSurface(client);
+}
+
+static int
 SProcAppleDRIDispatch(register ClientPtr client)
 {
     REQUEST(xReq);
@@ -826,6 +1072,12 @@ SProcAppleDRIDispatch(register ClientPtr client)
 
     case X_AppleDRISelectSurfaceShape:
         return SProcAppleDRISelectSurfaceShape(client);
+
+    case X_AppleDRICreateSharedSurface:
+        return SProcAppleDRICreateSharedSurface(client);
+
+    case X_AppleDRIPresentSharedSurface:
+        return SProcAppleDRIPresentSharedSurface(client);
 
     default:
         return BadRequest;

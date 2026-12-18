@@ -44,7 +44,7 @@
 #define APPLEDRINAME            "Apple-DRI"
 
 #define APPLE_DRI_MAJOR_VERSION 1       /* current version numbers */
-#define APPLE_DRI_MINOR_VERSION 1
+#define APPLE_DRI_MINOR_VERSION 2
 #define APPLE_DRI_PATCH_VERSION 0
 
 typedef struct _AppleDRIQueryVersion {
@@ -62,7 +62,7 @@ typedef struct {
     CARD16 majorVersion;         /* major version of DRI protocol */
     CARD16 minorVersion;         /* minor version of DRI protocol */
     CARD32 patchVersion;         /* patch version of DRI protocol */
-    CARD32 pad3;
+    CARD32 capabilities;         /* APPLE_DRI_CAP_*, valid from protocol 1.2 */
     CARD32 pad4;
     CARD32 pad5;
     CARD32 pad6;
@@ -189,6 +189,86 @@ typedef struct _AppleDRISurfaceShape {
 #define sz_xAppleDRISurfaceShapeEvent 32
 _Static_assert(sizeof(xAppleDRISurfaceShapeEvent) == sz_xAppleDRISurfaceShapeEvent,
                "xAppleDRISurfaceShapeEvent must be as large as an X event");
+
+/* Protocol 1.2: shared surfaces.  Each request is a multiple of 4 bytes with every field at its natural alignment.
+ * The cookie is 16 raw bytes (an NSUUID).  Nobody swaps it, so it has the same bytes on both ends.
+ */
+typedef struct _AppleDRICreateSharedSurface {
+    CARD8 reqType;               /* always DRIReqCode */
+    CARD8 driReqType;            /* always X_AppleDRICreateSharedSurface */
+    CARD16 length B16;           /* 10 */
+    CARD32 screen B32;
+    CARD32 drawable B32;
+    CARD32 client_id B32;        /* as in xAppleDRICreateSurfaceReq */
+    CARD8 cookie[16];            /* raw bytes, never swapped */
+    CARD16 width B16;            /* pixels, not 0 */
+    CARD16 height B16;           /* pixels, not 0 */
+    CARD8 nbuffers;              /* 2 to 4 */
+    CARD8 format;                /* QuartzDRISharedSurfaceFormatBGRA8 */
+    CARD16 pad1 B16;
+} xAppleDRICreateSharedSurfaceReq;
+#define sz_xAppleDRICreateSharedSurfaceReq 40
+_Static_assert(sizeof(xAppleDRICreateSharedSurfaceReq) == sz_xAppleDRICreateSharedSurfaceReq,
+               "xAppleDRICreateSharedSurfaceReq must match the wire size");
+
+/* uid is at the same offset as in xAppleDRICreateSurfaceReply.  The two words before it are zero.  uid is 0 on failure,
+ * and the server never allocates uid 0.
+ */
+typedef struct {
+    BYTE type;                   /* X_Reply */
+    BOOL pad1;
+    CARD16 sequenceNumber B16;
+    CARD32 length B32;           /* 0 */
+    CARD32 pad2 B32;
+    CARD32 pad3 B32;
+    CARD32 uid B32;
+    CARD32 pad4 B32;
+    CARD32 pad5 B32;
+    CARD32 pad6 B32;
+} xAppleDRICreateSharedSurfaceReply;
+#define sz_xAppleDRICreateSharedSurfaceReply 32
+_Static_assert(sizeof(xAppleDRICreateSharedSurfaceReply) == sz_xAppleDRICreateSharedSurfaceReply,
+               "xAppleDRICreateSharedSurfaceReply must match the wire size");
+
+/* No reply.  The damage is in pixels of the surface.  All four damage fields zero mean the whole surface. */
+typedef struct _AppleDRIPresentSharedSurface {
+    CARD8 reqType;               /* always DRIReqCode */
+    CARD8 driReqType;            /* always X_AppleDRIPresentSharedSurface */
+    CARD16 length B16;           /* 6 */
+    CARD32 screen B32;
+    CARD32 drawable B32;
+    CARD8 index;                 /* buffer to present, below nbuffers */
+    CARD8 flags;                 /* must be 0 */
+    CARD16 x B16;                /* damage */
+    CARD16 y B16;
+    CARD16 width B16;
+    CARD16 height B16;
+    CARD16 pad1 B16;
+} xAppleDRIPresentSharedSurfaceReq;
+#define sz_xAppleDRIPresentSharedSurfaceReq 24
+_Static_assert(sizeof(xAppleDRIPresentSharedSurfaceReq) == sz_xAppleDRIPresentSharedSurfaceReq,
+               "xAppleDRIPresentSharedSurfaceReq must match the wire size");
+
+/* The server is done reading buffer index of surface arg.  The client may render into it again.  arg is at the same
+ * offset as in xAppleDRINotifyEvent.
+ */
+typedef struct _AppleDRISurfaceBufferIdle {
+    BYTE type;                   /* always eventBase + AppleDRISurfaceNotify */
+    BYTE kind;                   /* always AppleDRISurfaceNotifyBufferIdle */
+    CARD16 sequenceNumber B16;
+    CARD8 index;                 /* buffer index */
+    CARD8 pad1;
+    CARD16 pad2 B16;
+    CARD32 pad3 B32;
+    CARD32 arg B32;              /* surface uid */
+    CARD32 pad4 B32;
+    CARD32 pad5 B32;
+    CARD32 pad6 B32;
+    CARD32 pad7 B32;
+} xAppleDRISurfaceBufferIdleEvent;
+#define sz_xAppleDRISurfaceBufferIdleEvent 32
+_Static_assert(sizeof(xAppleDRISurfaceBufferIdleEvent) == sz_xAppleDRISurfaceBufferIdleEvent,
+               "xAppleDRISurfaceBufferIdleEvent must be as large as an X event");
 
 typedef struct {
     CARD8 reqType;

@@ -52,6 +52,8 @@
 #define X_AppleDRICreatePixmap                7
 #define X_AppleDRIDestroyPixmap               8
 #define X_AppleDRISelectSurfaceShape          9
+#define X_AppleDRICreateSharedSurface         10
+#define X_AppleDRIPresentSharedSurface        11
 
 /* Requests up to and including 18 were used in a previous version */
 
@@ -71,6 +73,16 @@
 #define AppleDRISurfaceNotifyChanged   0
 #define AppleDRISurfaceNotifyDestroyed 1
 #define AppleDRISurfaceNotifyShape     2
+#define AppleDRISurfaceNotifyBufferIdle 3
+
+/* Capability bits in xAppleDRIQueryVersionReply.capabilities (valid when the reply version is 1.2 or later) */
+#define APPLE_DRI_CAP_IOSURFACE   (1u << 0)     /* CreateSharedSurface with IOSurface buffers */
+
+/* Limits and values of the shared surface requests */
+#define QuartzDRISharedSurfaceMinBuffers 2
+#define QuartzDRISharedSurfaceMaxBuffers 4
+#define QuartzDRISharedSurfaceFormatBGRA8 0      /* 8 bit BGRA, premultiplied alpha; the only format */
+#define QuartzDRISharedSurfaceCookieSize 16
 
 #define AppleDRISurfaceShapeMaxBoxes   1024
 #define AppleDRISurfaceShapeMaxSize    32767

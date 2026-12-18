@@ -138,6 +138,10 @@ DRIInvalidateSurfaceShape(xp_surface_id id);
 extern void
 DRIAdjustShapeListeners(int delta);
 
+/* Send the BufferIdle event of a shared surface (in appledri.c). */
+void
+AppleDRISendBufferIdle(ClientPtr client, xp_surface_id uid, unsigned int index);
+
 extern void
 DRIQueryVersion(int *majorVersion, int *minorVersion, int *patchVersion);
 

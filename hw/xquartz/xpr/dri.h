@@ -63,6 +63,7 @@ typedef struct {
     RegionPtr shape;           /* visible region in screen coordinates, or NULL */
     int origin_x, origin_y;    /* screen coordinates of the surface origin */
     int width, height;         /* surface size */
+    int win_width, win_height; /* size of the window, 0 when there is no window */
     Bool shape_changed;        /* the region or the size differs from the last notification */
 } DRISurfaceNotifyArg;
 

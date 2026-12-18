@@ -274,12 +274,17 @@ ProcAppleDRIAuthConnection(register ClientPtr client)
 }
 
 static void
-fill_notify_event(xAppleDRINotifyEvent *se, xp_surface_id id, int kind)
+fill_notify_event(xAppleDRINotifyEvent *se, const DRISurfaceNotifyArg *arg)
 {
     memset(se, 0, sizeof(*se));
     se->type = DRIEventBase + AppleDRISurfaceNotify;
-    se->kind = kind;
-    se->arg = id;
+    se->kind = arg->kind;
+    se->arg = arg->id;
+    if (arg->kind == AppleDRISurfaceNotifyChanged && arg->win_width > 0 && arg->win_width <= 0xffff &&
+        arg->win_height > 0 && arg->win_height <= 0xffff) {
+        se->width = arg->win_width;
+        se->height = arg->win_height;
+    }
     se->time = currentTime.milliseconds;
 }
 
@@ -335,7 +340,7 @@ send_surface_shape(ClientPtr client, const DRISurfaceNotifyArg *arg)
     if (events == NULL) {
         xAppleDRINotifyEvent se;
 
-        fill_notify_event(&se, arg->id, AppleDRISurfaceNotifyChanged);
+        fill_notify_event(&se, arg);
         WriteEventsToClient(client, 1, (xEvent *)&se);
 
         /* The client got no region, so the next change must send a run again. */
@@ -372,7 +377,7 @@ send_surface_shape(ClientPtr client, const DRISurfaceNotifyArg *arg)
         }
     }
 
-    fill_notify_event((xAppleDRINotifyEvent *)&events[nshape], arg->id, AppleDRISurfaceNotifyChanged);
+    fill_notify_event((xAppleDRINotifyEvent *)&events[nshape], arg);
     WriteEventsToClient(client, nshape + 1, events);
     free(events);
 }
@@ -402,7 +407,7 @@ surface_notify(void *_arg,
         return;
     }
 
-    fill_notify_event(&se, arg->id, arg->kind);
+    fill_notify_event(&se, arg);
     WriteEventsToClient(client, 1, (xEvent *)&se);
 }
 
@@ -472,6 +477,25 @@ send_initial_surface_shape(ClientPtr client, DrawablePtr pDrawable, xp_surface_i
 
     /* The stored region can differ from the one this client got, so the next change sends a run again. */
     DRIInvalidateSurfaceShape(sid);
+}
+
+/* A client without shape events reads the window size from the Changed event.  A resize between the size query of the
+ * client and this create sent no event for the new surface, so this event gives the client the size now.
+ */
+static void
+send_initial_surface_size(ClientPtr client, DrawablePtr pDrawable, xp_surface_id sid)
+{
+    DRISurfaceNotifyArg arg;
+    xAppleDRINotifyEvent se;
+
+    if (pDrawable->type != DRAWABLE_WINDOW || shape_events_enabled(client))
+        return;
+
+    arg.id = sid;
+    arg.kind = AppleDRISurfaceNotifyChanged;
+    DRISurfaceShape(pDrawable, &arg);
+    fill_notify_event(&se, &arg);
+    WriteEventsToClient(client, 1, (xEvent *)&se);
 }
 
 static int
@@ -848,8 +872,10 @@ ProcAppleDRICreateSharedSurface(ClientPtr client)
 
     WriteToClient(client, sizeof(xAppleDRICreateSharedSurfaceReply), &rep);
 
-    if (uid != 0)
+    if (uid != 0) {
         send_initial_surface_shape(client, pDrawable, uid);
+        send_initial_surface_size(client, pDrawable, uid);
+    }
 
     return Success;
 }
@@ -978,6 +1004,8 @@ SNotifyEvent(xAppleDRINotifyEvent *from,
 
     cpswapl(from->time, to->time);
     cpswapl(from->arg, to->arg);
+    cpswaps(from->width, to->width);
+    cpswaps(from->height, to->height);
 }
 
 static int

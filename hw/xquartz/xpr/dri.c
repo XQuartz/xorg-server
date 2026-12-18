@@ -275,12 +275,15 @@ DRISurfaceShape(DrawablePtr pDraw, DRISurfaceNotifyArg *arg)
         arg->origin_y = pWin->drawable.y;
         arg->width = pWin->drawable.width + 2 * pWin->borderWidth;
         arg->height = pWin->drawable.height + 2 * pWin->borderWidth;
+        arg->win_width = pWin->drawable.width;
+        arg->win_height = pWin->drawable.height;
         arg->shape_changed = TRUE;
     }
     else {
         arg->shape = NULL;
         arg->origin_x = arg->origin_y = 0;
         arg->width = arg->height = 0;
+        arg->win_width = arg->win_height = 0;
         arg->shape_changed = FALSE;
     }
 }
@@ -1115,6 +1118,7 @@ DRISurfaceNotify(xp_surface_id id, int kind)
     arg.shape = NULL;
     arg.origin_x = arg.origin_y = 0;
     arg.width = arg.height = 0;
+    arg.win_width = arg.win_height = 0;
     arg.shape_changed = FALSE;
 
     if (surface_hash != NULL) {

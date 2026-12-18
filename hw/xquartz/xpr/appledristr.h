@@ -157,7 +157,8 @@ typedef struct _AppleDRINotify {
     CARD32 time;                 /* time of change */
     CARD32 pad1;
     CARD32 arg;
-    CARD32 pad3;
+    CARD16 width;                /* Changed events: the window size, so the client needs no GetGeometry; 0 if unknown */
+    CARD16 height;
     CARD32 pad4;
     CARD32 pad5;
     CARD32 pad6;

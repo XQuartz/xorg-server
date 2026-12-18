@@ -70,7 +70,6 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <errno.h>
-#include <time.h>
 
 #include <IOKit/hidsystem/IOLLEvent.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -85,13 +84,6 @@ QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
 int darwin_all_modifier_flags = 0;  // last known modifier state
 int darwin_all_modifier_mask = 0;
 int darwin_x11_modifier_mask = 0;
-
-#define FD_ADD_MAX 128
-static int fd_add[FD_ADD_MAX];
-int fd_add_count = 0;
-static pthread_mutex_t fd_add_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t fd_add_ready_cond = PTHREAD_COND_INITIALIZER;
-static pthread_t fd_add_tid = NULL;
 
 static BOOL mieqInitialized;
 static pthread_mutex_t mieqInitializedMutex = PTHREAD_MUTEX_INITIALIZER;
@@ -118,25 +110,6 @@ signal_mieq_init(void)
     mieqInitialized = TRUE;
     pthread_cond_broadcast(&mieqInitializedCond);
     pthread_mutex_unlock(&mieqInitializedMutex);
-}
-
-/*** Pthread Magics ***/
-static pthread_t
-create_thread(void *(*func)(void *), void *arg)
-{
-    pthread_attr_t attr;
-    pthread_t tid;
-
-    pthread_attr_init(&attr);
-    pthread_attr_setscope(&attr, PTHREAD_SCOPE_SYSTEM);
-    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    if (&pthread_attr_set_qos_class_np) {
-        pthread_attr_set_qos_class_np(&attr, QOS_CLASS_USER_INITIATED, 0);
-    }
-    pthread_create(&tid, &attr, func, arg);
-    pthread_attr_destroy(&attr);
-
-    return tid;
 }
 
 /*
@@ -289,59 +262,31 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
     }
 }
 
+static dispatch_queue_t
+DarwinFDAddQueue(void)
+{
+    static dispatch_queue_t q = NULL;
+    static dispatch_once_t once;
+
+    dispatch_once(&once, ^{
+        q = dispatch_queue_create("org.xquartz.X11.fd_add", DISPATCH_QUEUE_SERIAL);
+        dispatch_suspend(q);
+    });
+    return q;
+}
+
 void
 DarwinListenOnOpenFD(int fd)
 {
     ErrorF("DarwinListenOnOpenFD: %d\n", fd);
 
-    pthread_mutex_lock(&fd_add_lock);
-    if (fd_add_count < FD_ADD_MAX)
-        fd_add[fd_add_count++] = fd;
-    else
-        ErrorF("FD Addition buffer at max.  Dropping fd addition request.\n");
-
-    pthread_cond_broadcast(&fd_add_ready_cond);
-    pthread_mutex_unlock(&fd_add_lock);
-}
-
-static void *
-DarwinProcessFDAdditionQueue_thread(void *args)
-{
-    /* TODO: Possibly adjust this to no longer be a race... maybe trigger this
-     *       once a client connects and claims to be the WM.
-     *
-     * From ajax:
-     * There's already an internal callback chain for setting selection [in 1.5]
-     * ownership.  See the CallSelectionCallback at the bottom of
-     * ProcSetSelectionOwner, and xfixes/select.c for an example of how to hook
-     * into it.
-     */
-
-    struct timespec sleep_for;
-    struct timespec sleep_remaining;
-
-    sleep_for.tv_sec = 3;
-    sleep_for.tv_nsec = 0;
-
-    ErrorF(
-        "X11.app: DarwinProcessFDAdditionQueue_thread: Sleeping to allow xinitrc to catchup.\n");
-    while (nanosleep(&sleep_for, &sleep_remaining) != 0) {
-        sleep_for = sleep_remaining;
-    }
-
-    pthread_mutex_lock(&fd_add_lock);
-    while (true) {
-        while (fd_add_count) {
-            int fd = fd_add[--fd_add_count];
-            XQuartzPerformOnX11Thread(^{
-                ErrorF("Calling ListenOnOpenFD() for new fd: %d\n", fd);
-                ListenOnOpenFD(fd, 1);
-            });
-        }
-        pthread_cond_wait(&fd_add_ready_cond, &fd_add_lock);
-    }
-
-    return NULL;
+    /* Buffered on a suspended serial queue until DarwinEQInit() initializes gX11RunLoop. */
+    dispatch_async(DarwinFDAddQueue(), ^{
+        XQuartzPerformOnX11Thread(^{
+            ErrorF("Calling ListenOnOpenFD() for new fd: %d\n", fd);
+            ListenOnOpenFD(fd, 1);
+        });
+    });
 }
 
 static CFRunLoopRef gX11RunLoop = NULL;
@@ -377,8 +322,10 @@ DarwinEQInit(void)
     mieqInit();
     mieqSetHandler(ET_XQuartz, DarwinEventHandler);
 
-    if (!fd_add_tid)
-        fd_add_tid = create_thread(DarwinProcessFDAdditionQueue_thread, NULL);
+    static dispatch_once_t fd_add_resume_once;
+    dispatch_once(&fd_add_resume_once, ^{
+        dispatch_resume(DarwinFDAddQueue());
+    });
 
     signal_mieq_init();
 

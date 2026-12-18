@@ -323,15 +323,6 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         QuartzSetRootClip(e->data[0]);
         break;
 
-    case kXquartzQuit:
-        GiveUp(0);
-        break;
-
-    case kXquartzSpaceChanged:
-        DEBUG_LOG("kXquartzSpaceChanged\n");
-        QuartzSpaceChanged(e->data[0]);
-        break;
-
     case kXquartzListenOnOpenFD:
         ErrorF("Calling ListenOnOpenFD() for new fd: %d\n", (int)e->data[0]);
         ListenOnOpenFD((int)e->data[0], 1);

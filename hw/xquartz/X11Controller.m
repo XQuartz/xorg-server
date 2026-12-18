@@ -811,7 +811,9 @@ extern char *bundle_id_prefix;
 
 - (IBAction) quit:sender
 {
-    DarwinSendDDXEvent(kXquartzQuit, 0);
+    XQuartzPerformOnX11Thread(^{
+        GiveUp(0);
+    });
 }
 
 - (IBAction) x11_help:sender
@@ -894,7 +896,9 @@ extern char *bundle_id_prefix;
 - (void) applicationWillTerminate:(NSNotification *)aNotification _X_NORETURN
 {
     /* shutdown the X server, it will exit () for us. */
-    DarwinSendDDXEvent(kXquartzQuit, 0);
+    XQuartzPerformOnX11Thread(^{
+        GiveUp(0);
+    });
 
     /* In case it doesn't, exit anyway after 5s. */
     [NSThread sleepForTimeInterval:5.0];

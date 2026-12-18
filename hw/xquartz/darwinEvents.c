@@ -234,32 +234,34 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
     XQuartzEvent *e = &(ie->xquartz_event);
 
     switch (e->subtype) {
-    case kXquartzControllerNotify:
-        DEBUG_LOG("kXquartzControllerNotify\n");
-        AppleWMSendEvent(AppleWMControllerNotify,
-                         AppleWMControllerNotifyMask,
-                         e->data[0],
-                         e->data[1]);
-        break;
-
     case kXquartzSetRootClip:
         QuartzSetRootClip(e->data[0]);
-        break;
-
-    case kXquartzReloadKeyRepeat:
-        DEBUG_LOG("kXquartzReloadKeyRepeat\n");
-        DarwinKeyboardReloadRepeat();
-        break;
-
-    case kXquartzDisplayChanged:
-        DEBUG_LOG("kXquartzDisplayChanged\n");
-        DarwinDisplayChanged(GetTimeInMillis());
         break;
 
     default:
         if (!QuartzModeEventHandler(screenNum, e, dev))
             ErrorF("Unknown application defined event type %d.\n", e->subtype);
     }
+}
+
+void
+DarwinSendDisplayChanged(void)
+{
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzDisplayChanged\n");
+        DarwinDisplayChanged(GetTimeInMillis());
+    });
+}
+
+void
+DarwinSendControllerNotify(uint32_t type, uint32_t arg)
+{
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzControllerNotify\n");
+        AppleWMSendEvent(AppleWMControllerNotify,
+                         AppleWMControllerNotifyMask,
+                         type, arg);
+    });
 }
 
 static dispatch_queue_t

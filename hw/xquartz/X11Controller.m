@@ -120,8 +120,7 @@ extern char *bundle_id_prefix;
 {
     [NSApp activateIgnoringOtherApps:YES];
 
-    DarwinSendDDXEvent(kXquartzControllerNotify, 2,
-                       AppleWMWindowMenuItem, [sender tag]);
+    DarwinSendControllerNotify(AppleWMWindowMenuItem, (uint32_t)[sender tag]);
 }
 
 - (void) remove_apps_menu
@@ -273,7 +272,7 @@ extern char *bundle_id_prefix;
         }
     }
 
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMWindowMenuNotify);
+    DarwinSendControllerNotify(AppleWMWindowMenuNotify, 0);
 }
 
 - (void) set_window_menu_check:(NSNumber *)nn
@@ -632,20 +631,20 @@ extern char *bundle_id_prefix;
 - (void) hide_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMHideWindow);
+        DarwinSendControllerNotify(AppleWMHideWindow, 0);
     else
         NSBeep();                       /* FIXME: something here */
 }
 
 - (IBAction)bring_to_front:sender
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMBringAllToFront);
+    DarwinSendControllerNotify(AppleWMBringAllToFront, 0);
 }
 
 - (IBAction)close_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMCloseWindow);
+        DarwinSendControllerNotify(AppleWMCloseWindow, 0);
     else
         [[NSApp keyWindow] performClose:sender];
 }
@@ -653,7 +652,7 @@ extern char *bundle_id_prefix;
 - (IBAction)minimize_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMMinimizeWindow);
+        DarwinSendControllerNotify(AppleWMMinimizeWindow, 0);
     else
         [[NSApp keyWindow] performMiniaturize:sender];
 }
@@ -661,19 +660,19 @@ extern char *bundle_id_prefix;
 - (IBAction)zoom_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMZoomWindow);
+        DarwinSendControllerNotify(AppleWMZoomWindow, 0);
     else
         [[NSApp keyWindow] performZoom:sender];
 }
 
 - (IBAction) next_window:sender
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMNextWindow);
+    DarwinSendControllerNotify(AppleWMNextWindow, 0);
 }
 
 - (IBAction) previous_window:sender
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMPreviousWindow);
+    DarwinSendControllerNotify(AppleWMPreviousWindow, 0);
 }
 
 - (IBAction) enable_fullscreen_changed:sender
@@ -856,7 +855,7 @@ extern char *bundle_id_prefix;
 
 - (void) applicationDidHide:(NSNotification *)notify
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMHideAll);
+    DarwinSendControllerNotify(AppleWMHideAll, 0);
 
     /* Toggle off fullscreen mode to leave our non-default video
      * mode and hide our guard window.
@@ -868,7 +867,7 @@ extern char *bundle_id_prefix;
 
 - (void) applicationDidUnhide:(NSNotification *)notify
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMShowAll);
+    DarwinSendControllerNotify(AppleWMShowAll, 0);
 }
 
 /* AppKit restores a minimized window on reopen only for its own windows. quartz-wm manages the X11 windows, so
@@ -879,7 +878,7 @@ extern char *bundle_id_prefix;
     if ((AppleWMSelectedEvents() & AppleWMControllerNotifyMask) == 0)
         return YES;
 
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMReopenApplication);
+    DarwinSendControllerNotify(AppleWMReopenApplication, 0);
     return NO;
 }
 

@@ -411,6 +411,14 @@ DarwinProcessFDAdditionQueue_thread(void *args)
 
 static CFRunLoopRef gX11RunLoop = NULL;
 
+void
+XQuartzInitRunLoop(void)
+{
+    if (!gX11RunLoop) {
+        gX11RunLoop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
+    }
+}
+
 Bool
 DarwinEQInit(void)
 {
@@ -429,7 +437,7 @@ DarwinEQInit(void)
     displayChangeTimer = NULL;
     displayChangePending = FALSE;
 
-    gX11RunLoop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
+    XQuartzInitRunLoop();
 
     mieqInit();
     mieqSetHandler(ET_XQuartz, DarwinEventHandler);
@@ -479,7 +487,10 @@ DarwinPokeEQ(void)
 void
 XQuartzPerformOnX11Thread(dispatch_block_t block)
 {
-    if (!gX11RunLoop || CFRunLoopGetCurrent() == gX11RunLoop) {
+    if (!block || !gX11RunLoop)
+        return;
+
+    if (CFRunLoopGetCurrent() == gX11RunLoop) {
         block();
         return;
     }
@@ -492,7 +503,7 @@ XQuartzPerformOnX11Thread(dispatch_block_t block)
 void
 XQuartzPumpRunLoop(void)
 {
-    if (!gX11RunLoop)
+    if (!gX11RunLoop || CFRunLoopGetCurrent() != gX11RunLoop)
         return;
 
     while (CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true) == kCFRunLoopRunHandledSource) {

@@ -68,23 +68,16 @@ void
 DarwinUpdateModKeys(int flags);
 void
 DarwinListenOnOpenFD(int fd);
+void
+DarwinSendControllerNotify(uint32_t type, uint32_t arg);
+void
+DarwinSendDisplayChanged(void);
 
 /*
  * Subtypes for the ET_XQuartz event type
  */
 enum {
     kXquartzSetRootClip,      // enable or disable drawing to the X screen
-    /*
-     * AppleWM events
-     */
-    kXquartzControllerNotify, // send an AppleWMControllerNotify event
-    /*
-     * Xplugin notification events
-     */
-    kXquartzDisplayChanged,   // display configuration has changed
-    kXquartzWindowState,      // window visibility state has changed
-    kXquartzWindowMoved,      // window has moved on screen
-    kXquartzAccessibilityAction, // do an accessibility action on a managed window
 };
 
 /* Send one of the above events to the server thread. */

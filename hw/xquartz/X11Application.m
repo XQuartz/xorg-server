@@ -1393,6 +1393,16 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         X11App = (X11Application *)[X11Application sharedApplication];
         [X11App read_defaults];
 
+        /*
+         * The server owns no NSWindow, so the system treats it as idle and App Naps it, even while it serves
+         * clients. A napped server runs at background priority and renders several times slower.
+         */
+        static id appNapActivity;
+        appNapActivity = [[NSProcessInfo processInfo]
+            beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep
+                              reason:@"X server serves clients"];
+        [appNapActivity retain];
+
         [NSBundle loadNibNamed:@"main" owner:X11App.controller];
         [NSNotificationCenter.defaultCenter addObserver:X11App
                                                selector:@selector (became_key:)

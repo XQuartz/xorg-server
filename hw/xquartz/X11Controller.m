@@ -862,13 +862,7 @@ extern char *bundle_id_prefix;
      * mode and hide our guard window.
      */
     if (!XQuartzIsRootless && XQuartzFullscreenVisible) {
-        XQuartzPerformOnX11Thread(^{
-            DEBUG_LOG("kXquartzToggleFullscreen\n");
-            if (XQuartzIsRootless)
-                ErrorF("Ignoring kXquartzToggleFullscreen because of rootless mode.");
-            else
-                QuartzRandRToggleFullscreen();
-        });
+        [self toggle_fullscreen:nil];
     }
 }
 

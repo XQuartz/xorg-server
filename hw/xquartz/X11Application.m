@@ -40,7 +40,6 @@
 
 #include "darwin.h"
 #include "quartz.h"
-#include "quartzRandR.h"
 #include "darwinEvents.h"
 #include "quartzKeyboard.h"
 #include <X11/extensions/applewmconst.h>
@@ -471,13 +470,7 @@ QuartzModeBundleInit(void);
                     do_swallow = YES;
                     for_x = NO;
                     for_appkit = NO;
-                    XQuartzPerformOnX11Thread(^{
-                        DEBUG_LOG("kXquartzToggleFullscreen\n");
-                        if (XQuartzIsRootless)
-                            ErrorF("Ignoring kXquartzToggleFullscreen because of rootless mode.");
-                        else
-                            QuartzRandRToggleFullscreen();
-                    });
+                    [self.controller toggle_fullscreen:nil];
                 }
                 else {
                     /* No kit window is focused, so send it to X. */

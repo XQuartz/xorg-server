@@ -41,6 +41,7 @@
 #include "pseudoramiX.h"
 #include "darwinEvents.h"
 #include "rootless.h"
+#include "rootlessWindow.h"
 #include "dri.h"
 #include "globals.h"
 #include <Xplugin.h>
@@ -74,18 +75,25 @@ eventHandler(unsigned int type, const void *arg,
     switch (type) {
     case XP_EVENT_DISPLAY_CHANGED:
         DEBUG_LOG("XP_EVENT_DISPLAY_CHANGED\n");
-        DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+        DarwinSendDisplayChanged();
         break;
 
     case XP_EVENT_WINDOW_STATE_CHANGED:
         if (arg_size >= sizeof(xp_window_state_event)) {
             const xp_window_state_event *ws_arg = arg;
+            xp_window_id id = ws_arg->id;
+            unsigned int state = ws_arg->state;
+            unsigned long expectedGeneration = serverGeneration;
 
             DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: id=%d, state=%d\n",
-                      ws_arg->id,
-                      ws_arg->state);
-            DarwinSendDDXEvent(kXquartzWindowState, 2,
-                               ws_arg->id, ws_arg->state);
+                      id,
+                      state);
+            XQuartzPerformOnX11Thread(^{
+                if (expectedGeneration != serverGeneration)
+                    return;
+                DEBUG_LOG("kXquartzWindowState\n");
+                RootlessNativeWindowStateChanged(xprGetXWindow(id), state);
+            });
         }
         else {
             DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: ignored\n");
@@ -96,7 +104,13 @@ eventHandler(unsigned int type, const void *arg,
         DEBUG_LOG("XP_EVENT_WINDOW_MOVED\n");
         if (arg_size == sizeof(xp_window_id)) {
             xp_window_id id = *(xp_window_id *)arg;
-            DarwinSendDDXEvent(kXquartzWindowMoved, 1, id);
+            unsigned long expectedGeneration = serverGeneration;
+            XQuartzPerformOnX11Thread(^{
+                if (expectedGeneration != serverGeneration)
+                    return;
+                DEBUG_LOG("kXquartzWindowMoved\n");
+                RootlessNativeWindowMoved(xprGetXWindow(id));
+            });
         }
         break;
 

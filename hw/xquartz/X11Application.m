@@ -89,7 +89,7 @@ RefreshMenuBarHeight(BOOL notify)
 
     aquaMenuBarHeight = height;
     if (notify)
-        DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+        DarwinSendDisplayChanged();
 }
 
 #ifndef __has_feature
@@ -288,7 +288,7 @@ QuartzModeBundleInit(void);
 			/* Clicking an X11 window activates X11 without posting
 			 * NSApplicationDidBecomeActiveNotification.
 			 */
-			DarwinSendDDXEvent(kXquartzReloadKeyRepeat, 0);
+			DarwinKeyboardReloadRepeat();
         });
     }
     else {
@@ -334,7 +334,7 @@ QuartzModeBundleInit(void);
      * leaves that process with no screen parameter notifications at all and
      * a permanently stale [NSScreen visibleFrame].
      */
-    DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+    DarwinSendDisplayChanged();
 }
 
 /* macOS posts no notification when key repeat settings change. Switching to
@@ -846,7 +846,7 @@ force_quit_title(NSString *title)
         [self activateX:YES];
 
     if (kind >= 0)
-        DarwinSendDDXEvent(kXquartzControllerNotify, 2, kind, (uint32_t)xid);
+        DarwinSendControllerNotify(kind, (uint32_t)xid);
 }
 
 - (void) force_quit_button:(NSButton *)sender
@@ -869,7 +869,7 @@ force_quit_title(NSString *title)
 
     /* The window manager has no alert to wait for, so it learns at once that this offer ends. */
     if (self.force_quit_alert != nil) {
-        DarwinSendDDXEvent(kXquartzControllerNotify, 2, AppleWMForceQuitDeclined, (uint32_t)xid);
+        DarwinSendControllerNotify(AppleWMForceQuitDeclined, (uint32_t)xid);
         return;
     }
 

@@ -312,6 +312,9 @@ AppleWMSendEvent(int type, unsigned int mask, int which, int arg)
     xAppleWMNotifyEvent se;
     int i;
 
+    if (!serverClient || !eventMask)
+        return;
+
     i =
         dixLookupResourceByType((void **)&pHead, eventResource, EventType,
                                 serverClient,

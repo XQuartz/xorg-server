@@ -106,6 +106,10 @@ X11ApplicationCancelForceQuit(unsigned long xid, int owner);
 void
 X11ApplicationServerReady(void);
 void
+X11ApplicationSetInputReady(Bool ready);
+void
+X11ApplicationSetOutputOpen(Bool open);
+void
 X11ApplicationShowHideMenubar(int state);
 void
 X11ApplicationLaunchClient(const char *cmd);
@@ -115,6 +119,12 @@ X11ApplicationCanEnterRandR(void);
 
 void
 X11ApplicationStartPBProxy(void);
+
+void
+X11ApplicationShowWarningAlert(const char *title, const char *message);
+
+void
+X11ApplicationProcessSubsequentArguments(int argc, char **argv);
 
 int
 X11ApplicationMain(int argc, char **argv, char **envp);

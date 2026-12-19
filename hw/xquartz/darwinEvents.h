@@ -41,6 +41,15 @@ void
 XQuartzPumpRunLoop(void);
 
 Bool
+XQuartzIsInputReady(void);
+void
+XQuartzSetInputReady(Bool ready);
+Bool
+XQuartzIsDIXRunning(void);
+void
+XQuartzSetDIXRunning(Bool running);
+
+Bool
 DarwinEQInit(void);
 void
 DarwinEQFini(void);

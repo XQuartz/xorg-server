@@ -44,12 +44,13 @@
 #include "fb.h"                 // fb framebuffer code
 #include "globals.h"
 #include "dix.h"
+#include "dixstruct.h"
 #include "xkbsrv.h"
+#include "opaque.h"
 
 #include <X11/extensions/XI.h>
 #include <X11/extensions/XIproto.h>
 #include "exevents.h"
-#include "extinit.h"
 #include "glx_extinit.h"
 #include "xserver-properties.h"
 
@@ -496,6 +497,37 @@ DarwinParseModifierList(const char *constmodifiers, int separatelr)
     return result;
 }
 
+void
+DarwinSetFakeButtons(Bool enabled)
+{
+    darwinFakeButtons = enabled ? TRUE : FALSE;
+}
+
+void
+DarwinSetFakeMouse2Mask(int mask)
+{
+    darwinFakeMouse2Mask = mask;
+}
+
+void
+DarwinSetFakeMouse3Mask(int mask)
+{
+    darwinFakeMouse3Mask = mask;
+}
+
+void
+DarwinSetSyncKeymap(Bool enabled)
+{
+    darwinSyncKeymap = enabled ? TRUE : FALSE;
+}
+
+void
+DarwinSetDesiredDepth(int depth)
+{
+    if (depth == -1 || depth == 8 || depth == 24)
+        darwinDesiredDepth = depth;
+}
+
 /*
    ===========================================================================
 
@@ -561,7 +593,16 @@ InitInput(int argc, char **argv)
 void
 CloseInput(void)
 {
+    X11ApplicationSetInputReady(FALSE);
+    X11ApplicationSetOutputOpen(FALSE);
+    darwinKeyboard = NULL;
+    darwinPointer = NULL;
+    darwinTabletStylus = NULL;
+    darwinTabletCursor = NULL;
+    darwinTabletEraser = NULL;
     DarwinEQFini();
+    if (!(dispatchException & DE_TERMINATE))
+        DarwinApplyPendingResetOptions();
 }
 
 /*
@@ -701,101 +742,6 @@ OsVendorInit(void)
 }
 
 /*
- * ddxProcessArgument
- *  Process device-dependent command line args. Returns 0 if argument is
- *  not device dependent, otherwise Count of number of elements of argv
- *  that are part of a device dependent commandline option.
- */
-int
-ddxProcessArgument(int argc, char *argv[], int i)
-{
-    //    if ( !strcmp( argv[i], "-fullscreen" ) ) {
-    //        ErrorF( "Running full screen in parallel with Mac OS X Quartz window server.\n" );
-    //        return 1;
-    //    }
-
-    //    if ( !strcmp( argv[i], "-rootless" ) ) {
-    //        ErrorF( "Running rootless inside Mac OS X window server.\n" );
-    //        return 1;
-    //    }
-
-    // This command line arg is passed when launched from the Aqua GUI.
-    if (!strncmp(argv[i], "-psn_", 5)) {
-        return 1;
-    }
-
-    if (!strcmp(argv[i], "-fakebuttons")) {
-        darwinFakeButtons = TRUE;
-        ErrorF("Faking a three button mouse\n");
-        return 1;
-    }
-
-    if (!strcmp(argv[i], "-nofakebuttons")) {
-        darwinFakeButtons = FALSE;
-        ErrorF("Not faking a three button mouse\n");
-        return 1;
-    }
-
-    if (!strcmp(argv[i], "-fakemouse2")) {
-        if (i == argc - 1) {
-            FatalError("-fakemouse2 must be followed by a modifier list\n");
-        }
-        if (!strcasecmp(argv[i + 1], "none") || !strcmp(argv[i + 1], ""))
-            darwinFakeMouse2Mask = 0;
-        else
-            darwinFakeMouse2Mask = DarwinParseModifierList(argv[i + 1], 1);
-        ErrorF("Modifier mask to fake mouse button 2 = 0x%x\n",
-               darwinFakeMouse2Mask);
-        return 2;
-    }
-
-    if (!strcmp(argv[i], "-fakemouse3")) {
-        if (i == argc - 1) {
-            FatalError("-fakemouse3 must be followed by a modifier list\n");
-        }
-        if (!strcasecmp(argv[i + 1], "none") || !strcmp(argv[i + 1], ""))
-            darwinFakeMouse3Mask = 0;
-        else
-            darwinFakeMouse3Mask = DarwinParseModifierList(argv[i + 1], 1);
-        ErrorF("Modifier mask to fake mouse button 3 = 0x%x\n",
-               darwinFakeMouse3Mask);
-        return 2;
-    }
-
-    if (!strcmp(argv[i], "+synckeymap")) {
-        darwinSyncKeymap = TRUE;
-        return 1;
-    }
-
-    if (!strcmp(argv[i], "-synckeymap")) {
-        darwinSyncKeymap = FALSE;
-        return 1;
-    }
-
-    if (!strcmp(argv[i], "-depth")) {
-        if (i == argc - 1) {
-            FatalError("-depth must be followed by a number\n");
-        }
-        darwinDesiredDepth = atoi(argv[i + 1]);
-        if (darwinDesiredDepth != -1 &&
-            darwinDesiredDepth != 8 &&
-            darwinDesiredDepth != 24) {
-            FatalError("Unsupported pixel depth. Use 8 or 24 bits\n");
-        }
-
-        ErrorF("Attempting to use pixel depth of %i\n", darwinDesiredDepth);
-        return 2;
-    }
-
-    if (!strcmp(argv[i], "-showconfig") || !strcmp(argv[i], "-version")) {
-        DarwinPrintBanner();
-        exit(0);
-    }
-
-    return 0;
-}
-
-/*
  * ddxUseMsg --
  *  Print out correct use of device dependent commandline options.
  *  Maybe the user now knows what really to do ...
@@ -817,6 +763,8 @@ ddxUseMsg(void)
         "-fakemouse3 <modifiers> : fake right mouse button with modifier keys.\n");
     ErrorF(
         "  ex: -fakemouse2 \"option,shift\" = option-shift-click is middle button.\n");
+    ErrorF("+synckeymap : synchronize X11 keymap with macOS input source.\n");
+    ErrorF("-synckeymap : don't synchronize X11 keymap with macOS input source.\n");
     ErrorF("-version : show the server version.\n");
     ErrorF("\n");
 }
@@ -828,6 +776,10 @@ ddxUseMsg(void)
 void
 ddxGiveUp(enum ExitCode error)
 {
+    XQuartzSetInputReady(FALSE);
+    X11ApplicationSetOutputOpen(FALSE);
+    XQuartzSetDIXRunning(FALSE);
+    DarwinFreePendingResetOptions();
     LogClose(error);
 }
 

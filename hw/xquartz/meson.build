@@ -49,6 +49,7 @@ srcs_libxquartz = [
     'applewm.c',
     'darwin.c',
     'darwinEvents.c',
+    'darwinResetSupport.c',
     'darwinXinput.c',
     'keysym2ucs.c',
     'quartz.c',

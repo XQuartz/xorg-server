@@ -88,7 +88,7 @@ RefreshMenuBarHeight(BOOL notify)
         return;
 
     aquaMenuBarHeight = height;
-    if (notify)
+    if (notify && XQuartzIsDIXRunning())
         DarwinSendDisplayChanged();
 }
 
@@ -289,43 +289,55 @@ QuartzModeBundleInit(void);
         return;
 
     DEBUG_LOG("state=%d, x_active=%d, \n", state, x_active);
-    if (state) {
-        if (bgMouseLocationUpdated) {
-            DarwinSendPointerEvents(darwinPointer, MotionNotify, 0,
-                                    bgMouseLocation.x, bgMouseLocation.y,
-                                    0.0, 0.0);
-            bgMouseLocationUpdated = FALSE;
-        }
-        XQuartzPerformOnX11Thread(^{
-            DEBUG_LOG("kXquartzActivate\n");
-            QuartzShow();
-            AppleWMSendEvent(AppleWMActivationNotify,
-                             AppleWMActivationNotifyMask,
-                             AppleWMIsActive, 0);
-        });
-    }
-    else {
-
-        if (darwin_all_modifier_flags)
-            DarwinUpdateModKeys(0);
-
-        DarwinInputReleaseButtonsAndKeys(darwinKeyboard);
-        DarwinInputReleaseButtonsAndKeys(darwinPointer);
-        DarwinInputReleaseButtonsAndKeys(darwinTabletCursor);
-        DarwinInputReleaseButtonsAndKeys(darwinTabletStylus);
-        DarwinInputReleaseButtonsAndKeys(darwinTabletEraser);
-
-        XQuartzPerformOnX11Thread(^{
-            DEBUG_LOG("kXquartzDeactivate\n");
-            AppleWMSendEvent(AppleWMActivationNotify,
-                             AppleWMActivationNotifyMask,
-                             AppleWMIsInactive, 0);
-            QuartzHide();
-        });
-    }
-
     self.x_active = state;
     [self update_accessibility_focus];
+
+    if (!eventTranslationQueue)
+        return;
+
+    /* Serialize X11 device state updates onto eventTranslationQueue alongside sendX11NSEvent:. */
+    dispatch_async(eventTranslationQueue, ^{
+        if (state) {
+            if (bgMouseLocationUpdated && darwinPointer) {
+                DarwinSendPointerEvents(darwinPointer, MotionNotify, 0,
+                                        bgMouseLocation.x, bgMouseLocation.y,
+                                        0.0, 0.0);
+                bgMouseLocationUpdated = FALSE;
+            }
+            XQuartzPerformOnX11Thread(^{
+                DEBUG_LOG("kXquartzActivate\n");
+                QuartzShow();
+                AppleWMSendEvent(AppleWMActivationNotify,
+                                 AppleWMActivationNotifyMask,
+                                 AppleWMIsActive, 0);
+            });
+        }
+        else {
+            bgMouseLocationUpdated = FALSE;
+
+            if (darwinKeyboard && darwin_all_modifier_flags)
+                DarwinUpdateModKeys(0);
+
+            if (darwinKeyboard)
+                DarwinInputReleaseButtonsAndKeys(darwinKeyboard);
+            if (darwinPointer)
+                DarwinInputReleaseButtonsAndKeys(darwinPointer);
+            if (darwinTabletCursor)
+                DarwinInputReleaseButtonsAndKeys(darwinTabletCursor);
+            if (darwinTabletStylus)
+                DarwinInputReleaseButtonsAndKeys(darwinTabletStylus);
+            if (darwinTabletEraser)
+                DarwinInputReleaseButtonsAndKeys(darwinTabletEraser);
+
+            XQuartzPerformOnX11Thread(^{
+                DEBUG_LOG("kXquartzDeactivate\n");
+                AppleWMSendEvent(AppleWMActivationNotify,
+                                 AppleWMActivationNotifyMask,
+                                 AppleWMIsInactive, 0);
+                QuartzHide();
+            });
+        }
+    });
 }
 
 - (void) became_key:(NSWindow *)win
@@ -352,10 +364,8 @@ QuartzModeBundleInit(void);
 
 - (void) sendEvent:(NSEvent *)e
 {
-    /* Don't try sending to X if we haven't initialized.  This can happen if AppKit takes over
-     * (eg: uncaught exception) early in launch.
-     */
-    if (!eventTranslationQueue) {
+    /* Don't try sending to X if we haven't initialized or DIX input is torn down. */
+    if (!eventTranslationQueue || !XQuartzIsInputReady()) {
         [super sendEvent:e];
         return;
     }
@@ -1090,6 +1100,9 @@ force_quit_title(NSString *title)
 /* This will end up at the end of the responder chain. */
 - (void) copy:sender
 {
+    if ((AppleWMSelectedEvents() & AppleWMPasteboardNotifyMask) == 0)
+        return;
+
     XQuartzPerformOnX11Thread(^{
         DEBUG_LOG("kXquartzPasteboardNotify\n");
         AppleWMSendEvent(AppleWMPasteboardNotify,
@@ -1183,6 +1196,39 @@ X11ApplicationServerReady(void)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
         [X11App.controller server_ready];
+    });
+}
+
+void
+X11ApplicationSetInputReady(Bool ready)
+{
+    static Bool eventTranslationQueueResumed = NO;
+
+    XQuartzSetInputReady(ready);
+    if (!eventTranslationQueue)
+        return;
+
+    if (ready) {
+        if (!eventTranslationQueueResumed) {
+            eventTranslationQueueResumed = YES;
+            dispatch_resume(eventTranslationQueue);
+        }
+        X11ApplicationServerReady();
+    } else if (eventTranslationQueueResumed) {
+        /* Drain any in-flight event translation block and pause until the next generation's InitInput. */
+        dispatch_sync(eventTranslationQueue, ^{
+            dispatch_suspend(eventTranslationQueue);
+        });
+        eventTranslationQueueResumed = NO;
+    }
+}
+
+void
+X11ApplicationSetOutputOpen(Bool open)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        X11App.controller.output_open = open ? YES : NO;
+        [X11App.controller.toggle_fullscreen_item setEnabled:(open && !XQuartzIsRootless)];
     });
 }
 
@@ -1342,6 +1388,31 @@ X11ApplicationStartPBProxy(void)
     });
 }
 
+void
+X11ApplicationShowWarningAlert(const char *title, const char *message)
+{
+    NSString *nsTitle = title ? [[NSString alloc] initWithUTF8String:title] : nil;
+    NSString *nsMessage = message ? [[NSString alloc] initWithUTF8String:message] : nil;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+        alert.alertStyle = NSAlertStyleWarning;
+        alert.messageText = nsTitle ? nsTitle : NSLocalizedString(@"X11 Warning", @"Warning alert title");
+        if (nsMessage)
+            alert.informativeText = nsMessage;
+        [alert addButtonWithTitle:NSLocalizedString(@"OK", @"")];
+        [alert runModal];
+        [nsTitle release];
+        [nsMessage release];
+    });
+}
+
+void
+X11ApplicationProcessSubsequentArguments(int argc, char **argv)
+{
+    DarwinProcessSubsequentArguments(argc, argv);
+}
+
 /* called from bundle-main.c via do_start_x11_server() */
 int
 X11ApplicationMain(int argc, char **argv, char **envp)
@@ -1400,6 +1471,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
 
         eventTranslationQueue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.NSEventsToX11EventsQueue", NULL);
         assert(eventTranslationQueue != NULL);
+        dispatch_suspend(eventTranslationQueue);
 
         /* Set the key layout seed before we start the server */
         last_key_layout = TISCopyCurrentKeyboardLayoutInputSource();
@@ -1489,9 +1561,6 @@ untrusted_str(NSEvent *e)
 }
 #endif
 
-extern void
-wait_for_mieq_init(void);
-
 - (void) sendX11NSEvent:(NSEvent *)e
 {
     NSPoint location = NSZeroPoint;
@@ -1504,13 +1573,39 @@ wait_for_mieq_init(void);
     int modifierFlags;
     BOOL isMouseOrTabletEvent, isTabletEvent;
 
-    if (!darwinTabletCurrent) {
-        /* Ensure that the event system is initialized */
-        wait_for_mieq_init();
-        assert(darwinTabletStylus);
+    if (!XQuartzIsInputReady())
+        return;
 
-        tilt = NSZeroPoint;
-        darwinTabletCurrent = darwinTabletStylus;
+    if (([e type] == NSKeyDown || [e type] == NSKeyUp) && darwinSyncKeymap) {
+        __block TISInputSourceRef key_layout = NULL;
+        dispatch_block_t copyCurrentKeyboardLayoutInputSource = ^{
+            key_layout = TISCopyCurrentKeyboardLayoutInputSource();
+        };
+        /* This is an ugly anti-pattern, but it is more expedient to address the problem right now. */
+        if (pthread_main_np()) {
+            copyCurrentKeyboardLayoutInputSource();
+        } else {
+            dispatch_sync(dispatch_get_main_queue(), copyCurrentKeyboardLayoutInputSource);
+        }
+
+        if (key_layout) {
+            if (last_key_layout && CFEqual(key_layout, last_key_layout)) {
+                CFRelease(key_layout);
+            }
+            else {
+                /* Swap/free thread-safely */
+                TISInputSourceRef clear = last_key_layout;
+                last_key_layout = key_layout;
+                if (clear)
+                    CFRelease(clear);
+
+                /* Update keyInfo */
+                if (!QuartsResyncKeymap(TRUE)) {
+                    ErrorF(
+                        "sendX11NSEvent: Could not build a valid keymap.\n");
+                }
+            }
+        }
     }
 
     isMouseOrTabletEvent = [e type] == NSLeftMouseDown ||
@@ -1617,6 +1712,16 @@ wait_for_mieq_init(void);
 #endif
 
     modifierFlags &= darwin_all_modifier_mask;
+
+    if (!darwinPointer || !darwinKeyboard || !darwinTabletStylus)
+        return;
+
+    if (darwinTabletCurrent != darwinTabletStylus &&
+        darwinTabletCurrent != darwinTabletCursor &&
+        darwinTabletCurrent != darwinTabletEraser) {
+        tilt = NSZeroPoint;
+        darwinTabletCurrent = darwinTabletStylus;
+    }
 
     /* We don't receive modifier key events while out of focus, and 3button
      * emulation mucks this up, so we need to check our modifier flag state
@@ -1931,47 +2036,18 @@ handle_mouse:
     case NSKeyDown:
     case NSKeyUp:
     {
-        /* XKB clobbers our keymap at startup, so we need to force it on the first keypress.
+        /* XKB clobbers our keymap at startup (and on server reset), so we need to force it
+         * on the first keypress of each server generation.
          * TODO: Make this less of a kludge.
          */
-        static int force_resync_keymap = YES;
-        if (force_resync_keymap) {
+        static unsigned long force_resync_generation = 0;
+        if (force_resync_generation != serverGeneration) {
+            force_resync_generation = serverGeneration;
             XQuartzPerformOnX11Thread(^{
                 DarwinKeyboardReloadHandler();
             });
-            force_resync_keymap = NO;
         }
     }
-
-        if (darwinSyncKeymap) {
-            __block TISInputSourceRef key_layout;
-            dispatch_block_t copyCurrentKeyboardLayoutInputSource = ^{
-                key_layout = TISCopyCurrentKeyboardLayoutInputSource();
-            };
-            /* This is an ugly ant-pattern, but it is more expedient to address the problem right now. */
-            if (pthread_main_np()) {
-                copyCurrentKeyboardLayoutInputSource();
-            } else {
-                dispatch_sync(dispatch_get_main_queue(), copyCurrentKeyboardLayoutInputSource);
-            }
-
-            TISInputSourceRef clear;
-            if (CFEqual(key_layout, last_key_layout)) {
-                CFRelease(key_layout);
-            }
-            else {
-                /* Swap/free thread-safely */
-                clear = last_key_layout;
-                last_key_layout = key_layout;
-                CFRelease(clear);
-
-                /* Update keyInfo */
-                if (!QuartsResyncKeymap(TRUE)) {
-                    ErrorF(
-                        "sendX11NSEvent: Could not build a valid keymap.\n");
-                }
-            }
-        }
 
         ev_type = ([e type] == NSKeyDown) ? KeyPress : KeyRelease;
         DarwinSendKeyboardEvents(ev_type, [e keyCode]);

@@ -113,6 +113,7 @@ extern char *bundle_id_prefix;
 
 - (void) item_selected:sender
 {
+    /* Window/Dock menu items are disabled by validateMenuItem: unless AppleWMControllerNotifyMask is selected. */
     [NSApp activateIgnoringOtherApps:YES];
 
     DarwinSendControllerNotify(AppleWMWindowMenuItem, (uint32_t)[sender tag]);
@@ -353,6 +354,10 @@ extern char *bundle_id_prefix;
 
     s = getenv("DISPLAY");
     if (s == NULL || s[0] == 0) {
+        if (!display || NoListenAll) {
+            ErrorF("launch_client: Cannot launch client before DISPLAY is ready.\n");
+            return;
+        }
         snprintf(buf, sizeof(buf), ":%s", display);
         setenv("DISPLAY", buf, TRUE);
     }
@@ -677,14 +682,16 @@ extern char *bundle_id_prefix;
     [self.enable_fullscreen_menu setEnabled:!XQuartzRootlessDefault];
     [self.enable_fullscreen_menu_text setTextColor:XQuartzRootlessDefault ? NSColor.disabledControlTextColor : NSColor.controlTextColor];
 
-    Bool const rootless = XQuartzRootlessDefault;
-    XQuartzPerformOnX11Thread(^{
-        DEBUG_LOG("kXquartzSetRootless\n");
-        if (rootless)
-            QuartzRandRSetFakeRootless();
-        else
-            QuartzRandRSetFakeFullscreen(FALSE);
-    });
+    if (self.output_open) {
+        Bool const rootless = XQuartzRootlessDefault;
+        XQuartzPerformOnX11Thread(^{
+            DEBUG_LOG("kXquartzSetRootless\n");
+            if (rootless)
+                QuartzRandRSetFakeRootless();
+            else
+                QuartzRandRSetFakeFullscreen(FALSE);
+        });
+    }
 
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
     [defaults setBool:XQuartzRootlessDefault forKey:XQuartzPrefKeyRootless];
@@ -692,6 +699,7 @@ extern char *bundle_id_prefix;
 
 - (IBAction) toggle_fullscreen:sender
 {
+    /* Check skipped because the Fullscreen toggle UI is disabled when DIX output is closed. */
     XQuartzPerformOnX11Thread(^{
         DEBUG_LOG("kXquartzToggleFullscreen\n");
         if (XQuartzIsRootless)
@@ -765,12 +773,14 @@ extern char *bundle_id_prefix;
         [defaults setBool:XQuartzScrollInDeviceDirection forKey:XQuartzPrefKeyScrollInDeviceDirection];
     }
 
-    XQuartzPerformOnX11Thread(^{
-        DEBUG_LOG("kXquartzReloadPreferences\n");
-        AppleWMSendEvent(AppleWMActivationNotify,
-                         AppleWMActivationNotifyMask,
-                         AppleWMReloadPreferences, 0);
-    });
+    if (AppleWMSelectedEvents() & AppleWMActivationNotifyMask) {
+        XQuartzPerformOnX11Thread(^{
+            DEBUG_LOG("kXquartzReloadPreferences\n");
+            AppleWMSendEvent(AppleWMActivationNotify,
+                             AppleWMActivationNotifyMask,
+                             AppleWMReloadPreferences, 0);
+        });
+    }
 }
 
 - (IBAction) prefs_show:sender
@@ -824,6 +834,11 @@ extern char *bundle_id_prefix;
 
 - (IBAction) quit:sender
 {
+    if (!XQuartzIsDIXRunning()) {
+        [NSApp terminate:nil];
+        return;
+    }
+
     XQuartzPerformOnX11Thread(^{
         GiveUp(0);
     });
@@ -840,7 +855,7 @@ extern char *bundle_id_prefix;
     NSMenu * const dock_menu = self.dock_menu;
 
     if (item == self.toggle_fullscreen_item)
-        return !XQuartzIsRootless;
+        return !XQuartzIsRootless && self.output_open;
     else if (menu == [X11App windowsMenu] || menu == dock_menu
              || (menu == [self.x11_about_item menu] && [item tag] == 42))
         return (AppleWMSelectedEvents() & AppleWMControllerNotifyMask) != 0;
@@ -884,7 +899,7 @@ extern char *bundle_id_prefix;
 
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
 
-    if (self.can_quit || [defaults boolForKey:XQuartzPrefKeyNoQuitAlert]) {
+    if (!XQuartzIsDIXRunning() || self.can_quit || [defaults boolForKey:XQuartzPrefKeyNoQuitAlert]) {
         return NSTerminateNow;
     }
 
@@ -908,13 +923,28 @@ extern char *bundle_id_prefix;
 
 - (void) applicationWillTerminate:(NSNotification *)aNotification _X_NORETURN
 {
+    if (!XQuartzIsDIXRunning()) {
+        exit(0);
+    }
+
     /* shutdown the X server, it will exit () for us. */
     XQuartzPerformOnX11Thread(^{
         GiveUp(0);
     });
 
-    /* In case it doesn't, exit anyway after 5s. */
-    [NSThread sleepForTimeInterval:5.0];
+    /* In case it doesn't, pump the main run loop so any in-flight main-queue
+     * dispatch_sync from eventTranslationQueue can complete, then exit after 5s.
+     */
+    CFAbsoluteTime deadline = CFAbsoluteTimeGetCurrent() + 5.0;
+    for (;;) {
+        CFTimeInterval remaining = deadline - CFAbsoluteTimeGetCurrent();
+        if (remaining <= 0.0)
+            break;
+        if (CFRunLoopRunInMode(kCFRunLoopDefaultMode, remaining, false) == kCFRunLoopRunFinished) {
+            [NSThread sleepForTimeInterval:remaining];
+            break;
+        }
+    }
 
     exit(1);
 }

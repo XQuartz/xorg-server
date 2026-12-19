@@ -68,7 +68,7 @@
 #include <sys/types.h>
 #include <sys/uio.h>
 #include <unistd.h>
-#include <pthread.h>
+#include <stdatomic.h>
 #include <errno.h>
 
 #include <IOKit/hidsystem/IOLLEvent.h>
@@ -81,31 +81,31 @@ int darwin_all_modifier_flags = 0;  // last known modifier state
 int darwin_all_modifier_mask = 0;
 int darwin_x11_modifier_mask = 0;
 
-static BOOL mieqInitialized;
-static pthread_mutex_t mieqInitializedMutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t mieqInitializedCond = PTHREAD_COND_INITIALIZER;
+static _Atomic Bool xquartz_input_ready = FALSE;
+static _Atomic Bool xquartz_dix_running = FALSE;
 
-_X_NOTSAN
-extern inline void
-wait_for_mieq_init(void)
+Bool
+XQuartzIsInputReady(void)
 {
-    if (!mieqInitialized) {
-        pthread_mutex_lock(&mieqInitializedMutex);
-        while (!mieqInitialized) {
-            pthread_cond_wait(&mieqInitializedCond, &mieqInitializedMutex);
-        }
-        pthread_mutex_unlock(&mieqInitializedMutex);
-    }
+    return atomic_load_explicit(&xquartz_input_ready, memory_order_acquire);
 }
 
-_X_NOTSAN
-static inline void
-signal_mieq_init(void)
+void
+XQuartzSetInputReady(Bool ready)
 {
-    pthread_mutex_lock(&mieqInitializedMutex);
-    mieqInitialized = TRUE;
-    pthread_cond_broadcast(&mieqInitializedCond);
-    pthread_mutex_unlock(&mieqInitializedMutex);
+    atomic_store_explicit(&xquartz_input_ready, ready, memory_order_release);
+}
+
+Bool
+XQuartzIsDIXRunning(void)
+{
+    return atomic_load_explicit(&xquartz_dix_running, memory_order_acquire);
+}
+
+void
+XQuartzSetDIXRunning(Bool running)
+{
+    atomic_store_explicit(&xquartz_dix_running, running, memory_order_release);
 }
 
 /*
@@ -188,6 +188,9 @@ DarwinDisplayChangeTimer(OsTimerPtr timer, CARD32 now, void *arg)
 {
     displayChangePending = FALSE;
 
+    if (screenInfo.numScreens < 1)
+        return 0;
+
     QuartzUpdateScreens();
 
     /* Update our RandR info */
@@ -200,6 +203,9 @@ static void
 DarwinDisplayChanged(CARD32 now)
 {
     CARD32 elapsed, delay = DISPLAY_CHANGE_QUIET_MS;
+
+    if (!XQuartzIsDIXRunning() || screenInfo.numScreens < 1)
+        return;
 
     if (!displayChangePending) {
         displayChangePending = TRUE;
@@ -223,6 +229,9 @@ DarwinDisplayChanged(CARD32 now)
 void
 DarwinSendDisplayChanged(void)
 {
+    if (!XQuartzIsDIXRunning())
+        return;
+
     XQuartzPerformOnX11Thread(^{
         DEBUG_LOG("kXquartzDisplayChanged\n");
         DarwinDisplayChanged(GetTimeInMillis());
@@ -232,6 +241,9 @@ DarwinSendDisplayChanged(void)
 void
 DarwinSendControllerNotify(uint32_t type, uint32_t arg)
 {
+    if ((AppleWMSelectedEvents() & AppleWMControllerNotifyMask) == 0)
+        return;
+
     XQuartzPerformOnX11Thread(^{
         DEBUG_LOG("kXquartzControllerNotify\n");
         AppleWMSendEvent(AppleWMControllerNotify,
@@ -309,8 +321,6 @@ DarwinEQInit(void)
     dispatch_once(&fd_add_resume_once, ^{
         dispatch_resume(DarwinFDAddQueue());
     });
-
-    signal_mieq_init();
 
     return TRUE;
 }

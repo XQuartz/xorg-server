@@ -420,6 +420,10 @@ DarwinKeyboardReloadHandler(void)
         keyRepeatValue = 6;
 
     pthread_mutex_lock(&keyInfo_mutex);
+    if (!darwinKeyboard) {
+        pthread_mutex_unlock(&keyInfo_mutex);
+        return;
+    }
     {
         /* Initialize our keySyms */
         keySyms.map = keyInfo.keyMap;

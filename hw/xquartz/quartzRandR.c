@@ -483,6 +483,9 @@ QuartzRandRSetFakeFullscreen(BOOL state)
 
     DEBUG_LOG("QuartzRandRSetFakeFullscreen called.\n");
 
+    if (screenInfo.numScreens < 1)
+        return;
+
     for (i = 0; i < screenInfo.numScreens; i++) {
         ScreenPtr pScreen = screenInfo.screens[i];
         QuartzScreenPtr pQuartzScreen = QUARTZ_PRIV(pScreen);
@@ -501,6 +504,9 @@ QuartzRandRSetFakeFullscreen(BOOL state)
 void
 QuartzRandRToggleFullscreen(void)
 {
+    if (screenInfo.numScreens < 1)
+        return;
+
     ScreenPtr pScreen = screenInfo.screens[0];
     QuartzScreenPtr pQuartzScreen = QUARTZ_PRIV(pScreen);
 

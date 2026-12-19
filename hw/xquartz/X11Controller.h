@@ -83,6 +83,7 @@
 @property (nonatomic, readwrite, strong) IBOutlet NSMenu *dock_menu;
 
 @property (nonatomic, readwrite, assign) OSX_BOOL can_quit;
+@property (nonatomic, readwrite, assign) OSX_BOOL output_open;
 
 - (void)set_window_menu:(NSArray *)list;
 - (void)set_window_menu_check:(NSNumber *)n;

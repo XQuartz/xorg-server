@@ -44,6 +44,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <signal.h>
 
 #include <dispatch/dispatch.h>
@@ -101,6 +102,8 @@ static char *server_bootstrap_name = NULL;
 /* This is in X11Application.m */
 int
 X11ApplicationMain(int argc, char **argv, char **envp);
+void
+X11ApplicationProcessSubsequentArguments(int argc, char **argv);
 
 static int
 execute(const char *command);
@@ -367,18 +370,11 @@ do_start_x11_server(mach_port_t port, string_array_t argv,
                     string_array_t envp,
                     mach_msg_type_number_t envpCnt)
 {
+    static _Atomic bool dix_started = false;
     /* And now back to char ** */
     char **_argv = alloca((argvCnt + 1) * sizeof(char *));
     char **_envp = alloca((envpCnt + 1) * sizeof(char *));
     size_t i;
-
-    /* If we didn't get handed a launchd DISPLAY socket, we should
-     * unset DISPLAY or we can run into problems with pbproxy
-     */
-    if (!launchd_socket_handed_off) {
-        ErrorF("X11.app: No launchd socket handed off, unsetting DISPLAY\n");
-        unsetenv("DISPLAY");
-    }
 
     if (!_argv || !_envp) {
         return KERN_FAILURE;
@@ -395,6 +391,21 @@ do_start_x11_server(mach_port_t port, string_array_t argv,
         _envp[i] = envp[i];
     }
     _envp[envpCnt] = NULL;
+
+    bool expected = false;
+    bool first_start = atomic_compare_exchange_strong(&dix_started, &expected, true);
+    if (!first_start) {
+        X11ApplicationProcessSubsequentArguments(argvCnt, _argv);
+        return KERN_SUCCESS;
+    }
+
+    /* If we didn't get handed a launchd DISPLAY socket, we should
+     * unset DISPLAY or we can run into problems with pbproxy
+     */
+    if (!launchd_socket_handed_off) {
+        ErrorF("X11.app: No launchd socket handed off, unsetting DISPLAY\n");
+        unsetenv("DISPLAY");
+    }
 
     if (X11ApplicationMain(argvCnt, _argv, _envp) == 0)
         return KERN_SUCCESS;

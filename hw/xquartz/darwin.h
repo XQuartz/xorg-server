@@ -45,6 +45,22 @@ int
 DarwinParseModifierList(const char *constmodifiers, int separatelr);
 void
 DarwinAdjustScreenOrigins(ScreenInfo *pScreenInfo);
+void
+DarwinSetFakeButtons(Bool enabled);
+void
+DarwinSetFakeMouse2Mask(int mask);
+void
+DarwinSetFakeMouse3Mask(int mask);
+void
+DarwinSetSyncKeymap(Bool enabled);
+void
+DarwinSetDesiredDepth(int depth);
+void
+DarwinProcessSubsequentArguments(int argc, char *argv[]);
+void
+DarwinApplyPendingResetOptions(void);
+void
+DarwinFreePendingResetOptions(void);
 
 #define SCREEN_PRIV(pScreen) ((DarwinFramebufferPtr) \
                               dixLookupPrivate(&pScreen->devPrivates, \

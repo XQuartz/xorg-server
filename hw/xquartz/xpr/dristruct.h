@@ -50,11 +50,23 @@
                                                               devPrivates, \
                                                               DRIPixmapPrivKey))
 
-/* The IOSurfaces that a client shares for a window (AppleDRI 1.2). They replace the surface of libXplugin. */
+/* The layer that a client hosts in the window (AppleDRI 1.3). */
+typedef struct _DRIHostedLayer {
+    void *token;                   /* the hosting token (xpc), kept so that a new frame can host the layer again */
+    xp_window_id wid;              /* the frame of libXplugin that hosts the layer, or 0 when the window has none */
+    uint32_t layer;                /* the layer in that frame, or 0 when it is not attached */
+    AppleDRIHostBox box;           /* the box that libXplugin has */
+} DRIHostedLayer;
+
+/*
+ * The surface that a client shares for a window.  It replaces the surface of libXplugin.  A surface has either the
+ * IOSurfaces of AppleDRI 1.2 (set) or a hosted layer of AppleDRI 1.3 (hosted).
+ */
 typedef struct _DRISharedSurface {
-    AppleDRIIOSurfaceSet *set;
-    unsigned int width, height;    /* size of each buffer, in pixels */
-    unsigned int nbuffers;
+    AppleDRIIOSurfaceSet *set;     /* NULL for a hosted layer */
+    DRIHostedLayer *hosted;        /* NULL for IOSurfaces */
+    unsigned int width, height;    /* size of each buffer, or of the layer of the client, in pixels */
+    unsigned int nbuffers;         /* 0 for a hosted layer */
 } DRISharedSurface;
 
 typedef struct _DRIDrawablePrivRec {

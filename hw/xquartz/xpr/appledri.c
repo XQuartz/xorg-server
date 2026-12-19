@@ -58,6 +58,7 @@
 #include "dri.h"
 #include "dristruct.h"
 #include "xpr.h"
+#include "appledrihost.h"
 #include "x-hash.h"
 #include "protocol-versions.h"
 
@@ -690,8 +691,14 @@ AppleDRIServerCapabilities(void)
 {
     CARD32 capabilities = 0;
 
-    if (AppleDRIIOSurfaceTransportAvailable())
-        capabilities |= APPLE_DRI_CAP_IOSURFACE;
+    if (!AppleDRIIOSurfaceTransportAvailable())
+        return capabilities;
+
+    capabilities |= APPLE_DRI_CAP_IOSURFACE;
+
+    /* Hosting needs libXplugin to host layers, and the registry to hand over the hosting token. */
+    if (AppleDRIHostSupported())
+        capabilities |= APPLE_DRI_CAP_CALAYERHOST;
 
     return capabilities;
 }
@@ -745,6 +752,49 @@ AppleDRIServerCreateSharedSurface(ClientPtr client, ScreenPtr pScreen, DrawableP
 }
 
 /*
+ * The caller has checked every field of the request, and that the client owns the window.  Redeem the cookie for the
+ * hosting token of the client and host its layer in the window.  A surface that the window already has goes away.
+ * *uid is 0 when the transport fails at run time (libXplugin cannot host, the registry does not answer, the cookie is
+ * unknown, the token is not a hosting token or libXplugin refuses it), and the reply is then all zero.
+ */
+static int
+AppleDRIServerCreateHostedSurface(ClientPtr client, ScreenPtr pScreen, DrawablePtr pDrawable,
+                                  const CARD8 cookie[QuartzDRISharedSurfaceCookieSize], unsigned int width,
+                                  unsigned int height, xp_surface_id *uid)
+{
+    AppleDRIIOSurfaceResult result;
+    xp_surface_id sid, old_id;
+    void *token;
+
+    *uid = 0;
+
+    if (!AppleDRIHostSupported() || !DRIWindowCanHaveHostedSurface((WindowPtr)pDrawable))
+        return Success;
+
+    result = AppleDRIIOSurfaceTokenFetch(cookie, &token);
+    if (result != AppleDRIIOSurfaceOK) {
+        /* An unknown cookie is the client's mistake, and the log needs no line for it. */
+        if (result != AppleDRIIOSurfaceRefused)
+            ErrorF("AppleDRI: no hosted surface for window 0x%x: %s\n", (unsigned int)pDrawable->id,
+                   AppleDRIIOSurfaceResultString(result));
+        return Success;
+    }
+
+    if (!DRICreateHostedSurface(pScreen, pDrawable->id, (WindowPtr)pDrawable, token, width, height, surface_notify,
+                                x_cvt_uint_to_vptr(client->index), &sid, &old_id)) {
+        AppleDRIIOSurfaceTokenFree(token);
+        return Success;
+    }
+
+    if (old_id != 0)
+        AppleDRIClientForgetSurface(client, old_id);
+    AppleDRIClientAddSurface(client, sid);
+
+    *uid = sid;
+    return Success;
+}
+
+/*
  * The caller has checked the window, the owner, flags, and that the damage is either all zero (damage_all) or a
  * non-empty box that fits in 16 bits.  The copy is synchronous, so the buffer is idle when this sends the event.
  */
@@ -760,6 +810,9 @@ AppleDRIServerPresentSharedSurface(ClientPtr client, ScreenPtr pScreen, Drawable
     switch (DRIPresentSharedSurface((WindowPtr)pDrawable, index, damage_all, x, y, width, height, &uid)) {
     case DRIPresentDone:
         AppleDRISendBufferIdle(client, uid, index);
+        return Success;
+
+    case DRIPresentIgnored:
         return Success;
 
     case DRIPresentBadIndex:
@@ -881,6 +934,58 @@ ProcAppleDRICreateSharedSurface(ClientPtr client)
 }
 
 static int
+ProcAppleDRICreateHostedSurface(ClientPtr client)
+{
+    xAppleDRICreateHostedSurfaceReply rep;
+    DrawablePtr pDrawable;
+    xp_surface_id uid = 0;
+    int rc;
+
+    REQUEST(xAppleDRICreateHostedSurfaceReq);
+    REQUEST_SIZE_MATCH(xAppleDRICreateHostedSurfaceReq);
+
+    rc = lookup_shared_window(client, stuff->screen, stuff->drawable, &pDrawable);
+    if (rc != Success)
+        return rc;
+
+    if (stuff->width == 0 || stuff->height == 0) {
+        client->errorValue = stuff->width ? stuff->height : stuff->width;
+        return BadValue;
+    }
+
+    /* A hosted layer has no buffers and no format. */
+    if (stuff->nbuffers != 0 || stuff->format != 0) {
+        client->errorValue = stuff->nbuffers ? stuff->nbuffers : stuff->format;
+        return BadValue;
+    }
+
+    rc = AppleDRIServerCreateHostedSurface(client, screenInfo.screens[stuff->screen], pDrawable, stuff->cookie,
+                                           stuff->width, stuff->height, &uid);
+    if (rc != Success)
+        return rc;
+
+    memset(&rep, 0, sizeof(rep));
+    rep.type = X_Reply;
+    rep.sequenceNumber = client->sequence;
+    rep.uid = uid;
+
+    if (client->swapped) {
+        swaps(&rep.sequenceNumber);
+        swapl(&rep.length);
+        swapl(&rep.uid);
+    }
+
+    WriteToClient(client, sizeof(xAppleDRICreateHostedSurfaceReply), &rep);
+
+    if (uid != 0) {
+        send_initial_surface_shape(client, pDrawable, uid);
+        send_initial_surface_size(client, pDrawable, uid);
+    }
+
+    return Success;
+}
+
+static int
 ProcAppleDRIPresentSharedSurface(ClientPtr client)
 {
     DrawablePtr pDrawable;
@@ -957,6 +1062,9 @@ ProcAppleDRIDispatch(register ClientPtr client)
 
     case X_AppleDRIPresentSharedSurface:
         return ProcAppleDRIPresentSharedSurface(client);
+
+    case X_AppleDRICreateHostedSurface:
+        return ProcAppleDRICreateHostedSurface(client);
 
     default:
         return BadRequest;
@@ -1097,6 +1205,20 @@ SProcAppleDRICreateSharedSurface(register ClientPtr client)
 }
 
 static int
+SProcAppleDRICreateHostedSurface(register ClientPtr client)
+{
+    REQUEST(xAppleDRICreateHostedSurfaceReq);
+    REQUEST_SIZE_MATCH(xAppleDRICreateHostedSurfaceReq);
+    swapl(&stuff->screen);
+    swapl(&stuff->drawable);
+    swapl(&stuff->client_id);
+    /* The cookie is raw bytes, so it stays as it is. */
+    swaps(&stuff->width);
+    swaps(&stuff->height);
+    return ProcAppleDRICreateHostedSurface(client);
+}
+
+static int
 SProcAppleDRIPresentSharedSurface(register ClientPtr client)
 {
     REQUEST(xAppleDRIPresentSharedSurfaceReq);
@@ -1151,6 +1273,9 @@ SProcAppleDRIDispatch(register ClientPtr client)
     case X_AppleDRIPresentSharedSurface:
         return SProcAppleDRIPresentSharedSurface(client);
 
+    case X_AppleDRICreateHostedSurface:
+        return SProcAppleDRICreateHostedSurface(client);
+
     default:
         return BadRequest;
     }
@@ -1197,6 +1322,8 @@ void
 AppleDRIExtensionInit(void)
 {
     ExtensionEntry* extEntry;
+
+    AppleDRIHostInit();
 
     AppleDRIClientPrivReady = dixRegisterPrivateKey(&AppleDRIClientPrivKeyRec, PRIVATE_CLIENT,
                                                     sizeof(AppleDRIClientRec));

@@ -43,6 +43,7 @@
 #include "appledri.h"
 #include <Xplugin.h>
 #include "appledriiosurface.h"
+#include "appledrihost.h"
 
 typedef void (*ClipNotifyPtr)(WindowPtr, int, int);
 
@@ -123,8 +124,24 @@ DRICreateSharedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, AppleDRII
                        void (*notify)(void *arg, void *data), void *notify_data,
                        xp_surface_id *surface_id, xp_surface_id *old_id);
 
+/* Return TRUE if pWin can take a hosted layer: it has no surface of libXplugin. */
+extern Bool
+DRIWindowCanHaveHostedSurface(WindowPtr pWin);
+
+/*
+ * Host the layer that token names in the frame of pWin, over the window, and make it the shared surface of pWin with
+ * the same notifier as DRICreateSurface. On success the surface takes the token, *surface_id is the new id, and *old_id
+ * is the id of the surface that this replaced, or 0. The window must not have a surface of libXplugin.
+ */
+extern Bool
+DRICreateHostedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, void *token,
+                       unsigned int width, unsigned int height,
+                       void (*notify)(void *arg, void *data), void *notify_data,
+                       xp_surface_id *surface_id, xp_surface_id *old_id);
+
 typedef enum {
     DRIPresentDone,
+    DRIPresentIgnored,      /* the surface is a hosted layer, which needs no present */
     DRIPresentNoSurface,    /* the window has no shared surface */
     DRIPresentBadIndex      /* the shared surface has fewer buffers */
 } DRIPresentResult;

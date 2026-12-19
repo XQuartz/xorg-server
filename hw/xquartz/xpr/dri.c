@@ -214,6 +214,9 @@ DRIAuthConnection(ScreenPtr pScreen, unsigned int magic)
 }
 
 static void
+DRIHostedFollow(WindowPtr pWin, DRIHostedLayer *hosted);
+
+static void
 DRIUpdateSurface(DRIDrawablePrivPtr pDRIDrawablePriv, DrawablePtr pDraw)
 {
     xp_window_changes wc;
@@ -224,6 +227,8 @@ DRIUpdateSurface(DRIDrawablePrivPtr pDRIDrawablePriv, DrawablePtr pDraw)
 
     /* No surface of libXplugin follows the window, so the server tells the client about a change itself. */
     if (pDRIDrawablePriv->shared != NULL) {
+        if (pDRIDrawablePriv->shared->hosted != NULL && pDraw->type == DRAWABLE_WINDOW)
+            DRIHostedFollow((WindowPtr)pDraw, pDRIDrawablePriv->shared->hosted);
         DRISurfaceNotify(pDRIDrawablePriv->sid, AppleDRISurfaceNotifyChanged);
         return;
     }
@@ -632,6 +637,15 @@ DRIFreeSharedSurface(DRISharedSurface *shared)
         return;
 
     AppleDRIIOSurfaceSetFree(shared->set);
+
+    if (shared->hosted != NULL) {
+        /* The frame can be gone already, and the layer went with it. */
+        if (shared->hosted->layer != 0)
+            AppleDRIHostDetach(shared->hosted->wid, shared->hosted->layer);
+        AppleDRIIOSurfaceTokenFree(shared->hosted->token);
+        free(shared->hosted);
+    }
+
     free(shared);
 }
 
@@ -647,48 +661,34 @@ DRIWindowCanHaveSharedSurface(WindowPtr pWin)
     return pDRIDrawablePriv == NULL || pDRIDrawablePriv->shared != NULL;
 }
 
-Bool
-DRICreateSharedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, AppleDRIIOSurfaceSet *set,
-                       unsigned int width, unsigned int height, unsigned int nbuffers,
-                       void (*notify)(void *arg, void *data), void *notify_data,
-                       xp_surface_id *surface_id, xp_surface_id *old_id)
+/*
+ * Make shared the shared surface of pWin.  On success the window takes shared and *old_id is the id of the surface that
+ * it replaced, or 0.  On failure the caller still owns shared.
+ */
+static Bool
+DRIInstallSharedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, DRISharedSurface *shared,
+                        void (*notify)(void *arg, void *data), void *notify_data,
+                        xp_surface_id *surface_id, xp_surface_id *old_id)
 {
     DRIScreenPrivPtr pDRIPriv = DRI_SCREEN_PRIV(pScreen);
     DRIDrawablePrivPtr pDRIDrawablePriv = DRI_DRAWABLE_PRIV_FROM_WINDOW(pWin);
-    DRISharedSurface *shared;
     xp_surface_id sid;
 
     *old_id = 0;
-
-    if (!DRIWindowCanHaveSharedSurface(pWin))
-        return FALSE;
 
     sid = DRIAllocSharedSurfaceId();
     if (sid == 0)
         return FALSE;
 
-    shared = calloc(1, sizeof(*shared));
-    if (shared == NULL)
-        return FALSE;
-
-    shared->set = set;
-    shared->width = width;
-    shared->height = height;
-    shared->nbuffers = nbuffers;
-
     if (surface_hash == NULL)
         surface_hash = x_hash_table_new(NULL, NULL, NULL, NULL);
-    if (surface_hash == NULL) {
-        free(shared);
+    if (surface_hash == NULL)
         return FALSE;
-    }
 
     if (pDRIDrawablePriv == NULL) {
         pDRIDrawablePriv = calloc(1, sizeof(*pDRIDrawablePriv));
-        if (pDRIDrawablePriv == NULL) {
-            free(shared);
+        if (pDRIDrawablePriv == NULL)
             return FALSE;
-        }
 
         pDRIDrawablePriv->pDraw = (DrawablePtr)pWin;
         pDRIDrawablePriv->pScreen = pScreen;
@@ -699,7 +699,6 @@ DRICreateSharedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, AppleDRII
         if (!AddResource(id, DRIDrawablePrivResType, (void *)pWin)) {
             RegionUninit(&pDRIDrawablePriv->shape);
             free(pDRIDrawablePriv);
-            free(shared);
             return FALSE;
         }
 
@@ -708,7 +707,7 @@ DRICreateSharedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, AppleDRII
         ++pDRIPriv->nrWindows;
     }
     else {
-        /* The client replaces its surface, for example after a resize. The old buffers go. */
+        /* The client replaces its surface, for example after a resize. The old buffers or layer go. */
         *old_id = pDRIDrawablePriv->sid;
         x_hash_table_remove(surface_hash, x_cvt_uint_to_vptr(pDRIDrawablePriv->sid));
         DRIFreeSharedSurface(pDRIDrawablePriv->shared);
@@ -727,6 +726,185 @@ DRICreateSharedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, AppleDRII
     }
 
     *surface_id = sid;
+    return TRUE;
+}
+
+Bool
+DRICreateSharedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, AppleDRIIOSurfaceSet *set,
+                       unsigned int width, unsigned int height, unsigned int nbuffers,
+                       void (*notify)(void *arg, void *data), void *notify_data,
+                       xp_surface_id *surface_id, xp_surface_id *old_id)
+{
+    DRISharedSurface *shared;
+
+    *old_id = 0;
+
+    if (!DRIWindowCanHaveSharedSurface(pWin))
+        return FALSE;
+
+    shared = calloc(1, sizeof(*shared));
+    if (shared == NULL)
+        return FALSE;
+
+    shared->set = set;
+    shared->width = width;
+    shared->height = height;
+    shared->nbuffers = nbuffers;
+
+    if (!DRIInstallSharedSurface(pScreen, id, pWin, shared, notify, notify_data, surface_id, old_id)) {
+        free(shared);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+/*
+ * Hosted layers (AppleDRI 1.3).
+ *
+ * The client renders into its own CAContext, and the window server composites the context inside the frame of
+ * libXplugin that shows the top level window. The server does no per-frame work. It only keeps the box of the layer on
+ * the drawable of the window: the position and size inside the frame, in X pixels. libXplugin keeps the layer above
+ * every X drawing of the frame, so children and sibling windows do not cover it, and nothing clips it to the visible
+ * region.
+ */
+
+/* Return the frame of libXplugin that shows pWin, or 0.  This does not create a frame. */
+static xp_window_id
+DRIFrameOfWindow(WindowPtr pWin)
+{
+    WindowPtr pTop = TopLevelParent(pWin);
+    RootlessWindowRec *winRec = pTop != NULL ? WINREC(pTop) : NULL;
+
+    return winRec != NULL ? (xp_window_id)x_cvt_vptr_to_uint(winRec->wid) : 0;
+}
+
+static int16_t
+DRIClampBoxCoordinate(int value)
+{
+    return value < INT16_MIN ? INT16_MIN : value > INT16_MAX ? INT16_MAX : value;
+}
+
+/*
+ * Return the box of pWin in its frame.  A window that is not viewable has an empty box.  This hides the layer and keeps
+ * it attached, so the layer comes back with the next box.
+ */
+static void
+DRIHostedBox(WindowPtr pWin, AppleDRIHostBox *box)
+{
+    WindowPtr pTop = TopLevelParent(pWin);
+    int x, y;
+
+    memset(box, 0, sizeof(*box));
+    if (!pWin->viewable || pTop == NULL)
+        return;
+
+    /* The frame includes the border of the top level window. */
+    x = pWin->drawable.x - (pTop->drawable.x - pTop->borderWidth);
+    y = pWin->drawable.y - (pTop->drawable.y - pTop->borderWidth);
+
+    box->x1 = DRIClampBoxCoordinate(x);
+    box->y1 = DRIClampBoxCoordinate(y);
+    box->x2 = DRIClampBoxCoordinate(x + pWin->drawable.width);
+    box->y2 = DRIClampBoxCoordinate(y + pWin->drawable.height);
+}
+
+/* Move the layer to the box of the window, and host it again when the window got another frame. */
+static void
+DRIHostedFollow(WindowPtr pWin, DRIHostedLayer *hosted)
+{
+    xp_window_id wid = DRIFrameOfWindow(pWin);
+    AppleDRIHostBox box;
+    int err;
+
+    DRIHostedBox(pWin, &box);
+
+    if (wid != hosted->wid) {
+        /* A reparent gave the window to another frame.  The layer of the old frame goes with that frame. */
+        if (hosted->layer != 0)
+            AppleDRIHostDetach(hosted->wid, hosted->layer);
+        hosted->layer = 0;
+        hosted->wid = wid;
+        hosted->box = box;
+
+        if (wid != 0 && (err = AppleDRIHostAttach(wid, hosted->token, &box, &hosted->layer)) != 0) {
+            ErrorF("AppleDRI: could not host the layer of window 0x%x in frame %u again: %d\n",
+                   (unsigned int)pWin->drawable.id, (unsigned int)wid, err);
+            hosted->layer = 0;
+        }
+        return;
+    }
+
+    if (hosted->layer == 0 || memcmp(&box, &hosted->box, sizeof(box)) == 0)
+        return;
+
+    hosted->box = box;
+    if ((err = AppleDRIHostSetBox(wid, hosted->layer, &box)) != 0)
+        ErrorF("AppleDRI: could not move the layer of window 0x%x: %d\n", (unsigned int)pWin->drawable.id, err);
+}
+
+Bool
+DRIWindowCanHaveHostedSurface(WindowPtr pWin)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv = DRI_DRAWABLE_PRIV_FROM_WINDOW(pWin);
+
+    return pWin->drawable.class == InputOutput && (pDRIDrawablePriv == NULL || pDRIDrawablePriv->shared != NULL);
+}
+
+Bool
+DRICreateHostedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, void *token,
+                       unsigned int width, unsigned int height,
+                       void (*notify)(void *arg, void *data), void *notify_data,
+                       xp_surface_id *surface_id, xp_surface_id *old_id)
+{
+    DRISharedSurface *shared;
+    DRIHostedLayer *hosted;
+    xp_window_id wid;
+    int err;
+
+    *old_id = 0;
+
+    if (!DRIWindowCanHaveHostedSurface(pWin))
+        return FALSE;
+
+    /* The frame of the top level window shows the layer. */
+    wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWin, TRUE));
+    if (wid == 0)
+        return FALSE;
+
+    shared = calloc(1, sizeof(*shared));
+    hosted = calloc(1, sizeof(*hosted));
+    if (shared == NULL || hosted == NULL) {
+        free(shared);
+        free(hosted);
+        return FALSE;
+    }
+
+    DRIHostedBox(pWin, &hosted->box);
+
+    /* An earlier layer of the window stays until the new one is in place. */
+    err = AppleDRIHostAttach(wid, token, &hosted->box, &hosted->layer);
+    if (err != 0) {
+        ErrorF("AppleDRI: could not host a layer in window 0x%x: %d\n", (unsigned int)pWin->drawable.id, err);
+        free(shared);
+        free(hosted);
+        return FALSE;
+    }
+
+    hosted->token = token;
+    hosted->wid = wid;
+    shared->hosted = hosted;
+    shared->width = width;
+    shared->height = height;
+
+    if (!DRIInstallSharedSurface(pScreen, id, pWin, shared, notify, notify_data, surface_id, old_id)) {
+        /* The caller keeps the token. */
+        AppleDRIHostDetach(wid, hosted->layer);
+        free(shared);
+        free(hosted);
+        return FALSE;
+    }
+
     return TRUE;
 }
 
@@ -800,10 +978,14 @@ DRIPresentSharedSurface(WindowPtr pWin, unsigned int index, Bool damage_all, uns
         return DRIPresentNoSurface;
 
     shared = pDRIDrawablePriv->shared;
+    *uid = pDRIDrawablePriv->sid;
+
+    /* The window server composites a hosted layer without the server. */
+    if (shared->hosted != NULL)
+        return DRIPresentIgnored;
+
     if (index >= shared->nbuffers)
         return DRIPresentBadIndex;
-
-    *uid = pDRIDrawablePriv->sid;
 
     /* The window can have another size than the buffers, for example while the client resizes them. */
     limit_x = shared->width < (unsigned int)pWin->drawable.width ? shared->width : pWin->drawable.width;

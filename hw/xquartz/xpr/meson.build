@@ -9,6 +9,7 @@ libXquartzQuartzDRI = static_library('XquartzQuartzDRI',
 libXquartzXpr = static_library('XquartzXpr',
     [
      'appledri.c',
+     'appledrihost.c',
      'dri.c',
      'driWrap.c',
      'xprAccessibility.m',

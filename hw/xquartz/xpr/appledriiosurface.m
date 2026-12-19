@@ -31,6 +31,7 @@
 #import <Foundation/Foundation.h>
 #import <IOSurface/IOSurface.h>
 #import <QuartzDRI/QDRIIOSurface.h>
+#import <QuartzDRI/QDRILayer.h>
 #import <QuartzDRI/QDRIRegistry.h>
 #import <QuartzDRI/QDRIRegistryErrors.h>
 
@@ -191,6 +192,34 @@ AppleDRIIOSurfaceSetFetch(const uint8_t cookie[AppleDRIIOSurfaceCookieSize], uns
 
     *ret = set;
     return AppleDRIIOSurfaceOK;
+}
+
+AppleDRIIOSurfaceResult
+AppleDRIIOSurfaceTokenFetch(const uint8_t cookie[AppleDRIIOSurfaceCookieSize], void **ret)
+{
+    *ret = NULL;
+
+    @autoreleasepool {
+        NSError *error = nil;
+        xpc_object_t token = [QDRIRegistry.shared fetchHostingTokenForCookie:QDRICookieMake(cookie)
+                                                                     timeout:REGISTRY_FETCH_TIMEOUT_SECONDS
+                                                                       error:&error];
+
+        if (token == nil)
+            return result_for_error(error);
+
+        /* The caller owns the reference until AppleDRIIOSurfaceTokenFree. */
+        *ret = (__bridge_retained void *)token;
+    }
+
+    return AppleDRIIOSurfaceOK;
+}
+
+void
+AppleDRIIOSurfaceTokenFree(void *token)
+{
+    if (token != NULL)
+        (void)(__bridge_transfer id)token;
 }
 
 bool

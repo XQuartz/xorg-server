@@ -68,6 +68,16 @@ void
 AppleDRIIOSurfaceSetFree(AppleDRIIOSurfaceSet *set);
 
 /*
+ * Redeem cookie at the registry and return the hosting token of the entry as an opaque xpc object that the caller
+ * owns.  Wait for the registry for a bounded time.
+ */
+AppleDRIIOSurfaceResult
+AppleDRIIOSurfaceTokenFetch(const uint8_t cookie[AppleDRIIOSurfaceCookieSize], void **token);
+
+void
+AppleDRIIOSurfaceTokenFree(void *token);
+
+/*
  * Lock buffer index for reading by the CPU.  On success return true, the address of the first pixel, and the distance
  * in bytes between two rows.  Every row below the surface height is readable.  Call AppleDRIIOSurfaceSetUnlock when
  * done.

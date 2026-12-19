@@ -182,6 +182,9 @@ DRISurfaceNotify(xp_surface_id id, int kind);
 extern void
 DRISurfaceShape(DrawablePtr pDraw, DRISurfaceNotifyArg *arg);
 
+/* The number of X pixels for each point of the window server: 1 in the default mode. */
+extern unsigned int
+DRIPixelScale(void);
 
 extern void
 DRIInvalidateSurfaceShape(xp_surface_id id);

@@ -38,6 +38,7 @@
 #include <dix-config.h>
 #endif
 
+#include <stdlib.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -215,20 +216,44 @@ DRIAuthConnection(ScreenPtr pScreen, unsigned int magic)
     return TRUE;
 }
 
+/*
+ * The number of X pixels for each point of the window server.  The server maps one X pixel to one point, so this is 1.
+ * A server that runs in a native pixel mode on a Retina display has the scale of that display here.  The test hook
+ * XQUARTZ_APPLEDRI_PIXEL_SCALE sets the value without the mode, so that a client can show a native resolution layer.
+ */
+unsigned int
+DRIPixelScale(void)
+{
+    static unsigned int scale;
+
+    if (scale == 0) {
+        const char *env = getenv("XQUARTZ_APPLEDRI_PIXEL_SCALE");
+        int value = env != NULL ? atoi(env) : 1;
+
+        scale = (value >= 1 && value <= 4) ? (unsigned int)value : 1;
+    }
+
+    return scale;
+}
+
 /* The display that holds the largest part of the frame of the top level window of pWin, or 0. */
 static unsigned int
 DRIDisplayOfWindow(WindowPtr pWin)
 {
     WindowPtr pTop = TopLevelParent(pWin);
-    int bw;
+    int bw, scale;
 
     if (pTop == NULL)
         return 0;
 
     bw = pTop->borderWidth;
-    return AppleDRIDisplayForRect(pTop->drawable.x - bw + pTop->drawable.pScreen->x + darwinMainScreenX,
-                                  pTop->drawable.y - bw + pTop->drawable.pScreen->y + darwinMainScreenY,
-                                  pTop->drawable.width + 2 * bw, pTop->drawable.height + 2 * bw);
+    scale = (int)DRIPixelScale();
+
+    /* The display lookup takes points of the window server, like the box of a hosted layer. */
+    return AppleDRIDisplayForRect((pTop->drawable.x - bw + pTop->drawable.pScreen->x + darwinMainScreenX) / scale,
+                                  (pTop->drawable.y - bw + pTop->drawable.pScreen->y + darwinMainScreenY) / scale,
+                                  (pTop->drawable.width + 2 * bw + scale - 1) / scale,
+                                  (pTop->drawable.height + 2 * bw + scale - 1) / scale);
 }
 
 static void
@@ -301,7 +326,7 @@ DRISurfaceShape(DrawablePtr pDraw, DRISurfaceNotifyArg *arg)
         arg->win_width = pWin->drawable.width;
         arg->win_height = pWin->drawable.height;
         arg->display = DRIDisplayOfWindow(pWin);
-        arg->scale = 1;
+        arg->scale = DRIPixelScale();
         arg->shape_changed = TRUE;
     }
     else {
@@ -815,6 +840,7 @@ static void
 DRIHostedBox(WindowPtr pWin, AppleDRIHostBox *box)
 {
     WindowPtr pTop = TopLevelParent(pWin);
+    unsigned int scale = DRIPixelScale();
     int x, y;
 
     memset(box, 0, sizeof(*box));
@@ -825,10 +851,11 @@ DRIHostedBox(WindowPtr pWin, AppleDRIHostBox *box)
     x = pWin->drawable.x - (pTop->drawable.x - pTop->borderWidth);
     y = pWin->drawable.y - (pTop->drawable.y - pTop->borderWidth);
 
-    box->x1 = DRIClampBoxCoordinate(x);
-    box->y1 = DRIClampBoxCoordinate(y);
-    box->x2 = DRIClampBoxCoordinate(x + pWin->drawable.width);
-    box->y2 = DRIClampBoxCoordinate(y + pWin->drawable.height);
+    /* The box is in points of the window server, and the layer of the client draws one pixel for each X pixel. */
+    box->x1 = DRIClampBoxCoordinate(x / (int)scale);
+    box->y1 = DRIClampBoxCoordinate(y / (int)scale);
+    box->x2 = DRIClampBoxCoordinate((x + pWin->drawable.width + (int)scale - 1) / (int)scale);
+    box->y2 = DRIClampBoxCoordinate((y + pWin->drawable.height + (int)scale - 1) / (int)scale);
 }
 
 /* Move the layer to the box of the window, and host it again when the window got another frame. */

@@ -319,7 +319,7 @@ create_hosted(xcb_window_t win, const uint8_t cookie[16], unsigned int w, unsign
 
     iov[2].iov_base = req;
     iov[2].iov_len = sizeof(req);
-    seq = xcb_send_request(conn, 0, &iov[2], &request);
+    seq = xcb_send_request(conn, XCB_REQUEST_CHECKED, &iov[2], &request);
     reply = xcb_wait_for_reply(conn, seq, &error);
     if (reply == NULL) {
         last_error = error != NULL ? error->error_code : 0;

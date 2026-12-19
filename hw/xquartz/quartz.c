@@ -498,25 +498,6 @@ QuartzHide(void)
 }
 
 /*
- * QuartzSetRootClip
- *  Enable or disable rendering to the X screen.
- */
-void
-QuartzSetRootClip(int mode)
-{
-    int i;
-
-    if (!XQuartzServerVisible)
-        return;
-
-    for (i = 0; i < screenInfo.numScreens; i++) {
-        if (screenInfo.screens[i]) {
-            SetRootClip(screenInfo.screens[i], mode);
-        }
-    }
-}
-
-/*
  * QuartzSpaceChanged
  *  Unmap offscreen windows, map onscreen windows
  */

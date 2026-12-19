@@ -37,7 +37,6 @@
 #include "quartz.h"
 #include "quartzRandR.h"
 #include "xpr.h"
-#include "xprEvent.h"
 #include "pseudoramiX.h"
 #include "darwinEvents.h"
 #include "rootless.h"

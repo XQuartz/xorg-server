@@ -98,9 +98,9 @@ static char *server_bootstrap_name = NULL;
 
 #define DEBUG 1
 
-/* This is in quartzStartup.c */
+/* This is in X11Application.m */
 int
-server_main(int argc, char **argv, char **envp);
+X11ApplicationMain(int argc, char **argv, char **envp);
 
 static int
 execute(const char *command);
@@ -396,7 +396,7 @@ do_start_x11_server(mach_port_t port, string_array_t argv,
     }
     _envp[envpCnt] = NULL;
 
-    if (server_main(argvCnt, _argv, _envp) == 0)
+    if (X11ApplicationMain(argvCnt, _argv, _envp) == 0)
         return KERN_SUCCESS;
     else
         return KERN_FAILURE;

@@ -77,10 +77,6 @@
 #include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"
 
-/* FIXME: Abstract this better */
-extern Bool
-QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
-
 int darwin_all_modifier_flags = 0;  // last known modifier state
 int darwin_all_modifier_mask = 0;
 int darwin_x11_modifier_mask = 0;
@@ -224,26 +220,6 @@ DarwinDisplayChanged(CARD32 now)
     displayChangeTimer = TimerSet(displayChangeTimer, 0, delay, DarwinDisplayChangeTimer, NULL);
 }
 
-/* Generic handler for Xquartz-specific events.  When possible, these should
-   be moved into their own individual functions and set as handlers using
-   mieqSetHandler. */
-
-static void
-DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
-{
-    XQuartzEvent *e = &(ie->xquartz_event);
-
-    switch (e->subtype) {
-    case kXquartzSetRootClip:
-        QuartzSetRootClip(e->data[0]);
-        break;
-
-    default:
-        if (!QuartzModeEventHandler(screenNum, e, dev))
-            ErrorF("Unknown application defined event type %d.\n", e->subtype);
-    }
-}
-
 void
 DarwinSendDisplayChanged(void)
 {
@@ -322,7 +298,6 @@ DarwinEQInit(void)
     XQuartzInitRunLoop();
 
     mieqInit();
-    mieqSetHandler(ET_XQuartz, DarwinEventHandler);
 
     static dispatch_once_t fd_add_resume_once;
     dispatch_once(&fd_add_resume_once, ^{
@@ -593,36 +568,3 @@ DarwinUpdateModKeys(int flags)
     darwin_all_modifier_flags = flags;
 }
 
-/*
- * DarwinSendDDXEvent
- *  Send the X server thread a message by placing it on the event queue.
- */
-void
-DarwinSendDDXEvent(int type, int argc, ...)
-{
-    XQuartzEvent e;
-    int i;
-    va_list args;
-
-    memset(&e, 0, sizeof(e));
-    e.header = ET_Internal;
-    e.type = ET_XQuartz;
-    e.length = sizeof(e);
-    e.time = GetTimeInMillis();
-    e.subtype = type;
-
-    if (argc > 0 && argc < XQUARTZ_EVENT_MAXARGS) {
-        va_start(args, argc);
-        for (i = 0; i < argc; i++)
-            e.data[i] = (uint32_t)va_arg(args, uint32_t);
-        va_end(args);
-    }
-
-    wait_for_mieq_init();
-
-    input_lock();
-    {
-        mieqEnqueue(NULL, (InternalEvent *)&e);
-        DarwinPokeEQ();
-    } input_unlock();
-}

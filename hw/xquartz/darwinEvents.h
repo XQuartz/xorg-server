@@ -69,20 +69,11 @@ DarwinUpdateModKeys(int flags);
 void
 DarwinListenOnOpenFD(int fd);
 void
+DarwinInitFDAddQueue(void);
+void
 DarwinSendControllerNotify(uint32_t type, uint32_t arg);
 void
 DarwinSendDisplayChanged(void);
-
-/*
- * Subtypes for the ET_XQuartz event type
- */
-enum {
-    kXquartzSetRootClip,      // enable or disable drawing to the X screen
-};
-
-/* Send one of the above events to the server thread. */
-void
-DarwinSendDDXEvent(int type, int argc, ...);
 
 /* A mask of the modifiers that are in our X11 keyboard layout:
  * (Fn for example is just useful for 3button mouse emulation) */

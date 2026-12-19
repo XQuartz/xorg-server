@@ -393,7 +393,7 @@ CopyGetMasterEvent(DeviceIntPtr sdev,
 
     verify_internal_event(original);
 
-    /* ET_XQuartz has sdev == NULL */
+    /* Synthetic events may have sdev == NULL */
     if (!sdev || IsMaster(sdev) || IsFloating(sdev))
         return NULL;
 

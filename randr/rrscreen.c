@@ -1113,8 +1113,8 @@ ProcRRSetScreenConfig(ClientPtr client)
         .sequenceNumber = client->sequence,
         .length = 0,
 
-        .newTimestamp = pScrPriv->lastSetTime.milliseconds,
-        .newConfigTimestamp = pScrPriv->lastConfigTime.milliseconds,
+        .newTimestamp = pScrPriv ? pScrPriv->lastSetTime.milliseconds : currentTime.milliseconds,
+        .newConfigTimestamp = pScrPriv ? pScrPriv->lastConfigTime.milliseconds : currentTime.milliseconds,
         .root = pDraw->pScreen->root->drawable.id,
         /* .subpixelOrder = ?? */
     };

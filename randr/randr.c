@@ -39,7 +39,6 @@
 #endif
 
 #define RR_VALIDATE
-static int RRNScreens;
 
 #define wrap(priv,real,mem,func) {\
     priv->mem = real->mem; \
@@ -108,7 +107,6 @@ RRCloseScreen(ScreenPtr pScreen)
     free(pScrPriv->crtcs);
     free(pScrPriv->outputs);
     free(pScrPriv);
-    RRNScreens -= 1;            /* ok, one fewer screen with RandR running */
     return (*pScreen->CloseScreen) (pScreen);
 }
 
@@ -364,7 +362,6 @@ RRScreenInit(ScreenPtr pScreen)
 
     RRMonitorInit(pScreen);
 
-    RRNScreens += 1;            /* keep count of screens that implement randr */
     return TRUE;
 }
 
@@ -414,12 +411,16 @@ RRExtensionInit(void)
 {
     ExtensionEntry *extEntry;
 
-    if (RRNScreens == 0)
+    /*
+     * RRClientCallback would look up the screen private key, which only RRInit registers.
+     * With no screens at all (headless), there is no screen private to look up.
+     */
+    if (!RRInit())
         return;
 
     if (!dixRegisterPrivateKey(&RRClientPrivateKeyRec, PRIVATE_CLIENT,
                                sizeof(RRClientRec) +
-                               screenInfo.numScreens * sizeof(RRTimesRec)))
+                               MAXSCREENS * sizeof(RRTimesRec)))
         return;
     if (!AddCallback(&ClientStateCallback, RRClientCallback, 0))
         return;

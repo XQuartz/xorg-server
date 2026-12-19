@@ -174,6 +174,9 @@ glxCloseScreen(ScreenPtr pScreen)
 __GLXscreen *
 glxGetScreen(ScreenPtr pScreen)
 {
+    if (!dixPrivateKeyRegistered(glxScreenPrivateKey))
+        return NULL;
+
     return dixLookupPrivate(&pScreen->devPrivates, glxScreenPrivateKey);
 }
 

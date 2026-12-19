@@ -73,12 +73,6 @@ ErrorF(const char *f, ...) _X_ATTRIBUTE_PRINTF(1, 2);
 extern void
 FatalError(const char *f, ...) _X_ATTRIBUTE_PRINTF(1, 2) _X_NORETURN;
 
-extern int noPanoramiXExtension;
-
-#ifdef COMPOSITE
-extern Bool noCompositeExtension;
-#endif
-
 #define DEFAULT_CLIENT X11BINDIR "/xterm"
 #define DEFAULT_STARTX X11BINDIR "/startx -- " X11BINDIR "/Xquartz"
 #define DEFAULT_SHELL  "/bin/sh"
@@ -530,7 +524,7 @@ setup_console_redirect(const char *bundle_id)
     asl_log_descriptor(aslc, NULL, ASL_LEVEL_NOTICE, STDERR_FILENO, ASL_LOG_DESCRIPTOR_WRITE);
 }
 
-static void
+static int
 setup_env(void)
 {
     char *temp;
@@ -637,15 +631,8 @@ main(int argc, char **argv, char **envp)
     signal(SIGPIPE, SIG_IGN);
 
     /* Setup our environment for our children */
-    setup_env();
-
-    /* The server must not run the PanoramiX operations. */
-    noPanoramiXExtension = TRUE;
-
-#ifdef COMPOSITE
-    /* https://gitlab.freedesktop.org/xorg/xserver/-/issues/1409 */
-    noCompositeExtension = TRUE;
-#endif
+	if (setup_env() != EXIT_SUCCESS)
+		return EXIT_FAILURE;
 
     /* Setup the initial crasherporter info */
     strlcpy(__crashreporter_info_buff__, __crashreporter_info__base,

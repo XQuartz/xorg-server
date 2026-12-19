@@ -66,6 +66,8 @@ typedef struct {
     int width, height;         /* surface size */
     int win_width, win_height; /* size of the window, 0 when there is no window */
     Bool shape_changed;        /* the region or the size differs from the last notification */
+    unsigned int display;      /* CGDirectDisplayID that shows the window, 0 when unknown */
+    unsigned int scale;        /* X pixels for each point of the window server, 1 or more */
 } DRISurfaceNotifyArg;
 
 extern Bool
@@ -179,6 +181,7 @@ DRISurfaceNotify(xp_surface_id id, int kind);
 
 extern void
 DRISurfaceShape(DrawablePtr pDraw, DRISurfaceNotifyArg *arg);
+
 
 extern void
 DRIInvalidateSurfaceShape(xp_surface_id id);

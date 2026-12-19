@@ -285,6 +285,8 @@ fill_notify_event(xAppleDRINotifyEvent *se, const DRISurfaceNotifyArg *arg)
         arg->win_height > 0 && arg->win_height <= 0xffff) {
         se->width = arg->win_width;
         se->height = arg->win_height;
+        se->display = arg->display;
+        se->scale = arg->scale;
     }
     se->time = currentTime.milliseconds;
 }
@@ -1114,6 +1116,8 @@ SNotifyEvent(xAppleDRINotifyEvent *from,
     cpswapl(from->arg, to->arg);
     cpswaps(from->width, to->width);
     cpswaps(from->height, to->height);
+    cpswapl(from->display, to->display);
+    cpswaps(from->scale, to->scale);
 }
 
 static int

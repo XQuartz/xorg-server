@@ -159,11 +159,18 @@ typedef struct _AppleDRINotify {
     CARD32 arg;
     CARD16 width;                /* Changed events: the window size, so the client needs no GetGeometry; 0 if unknown */
     CARD16 height;
-    CARD32 pad4;
-    CARD32 pad5;
+    CARD32 display;              /* Changed events, protocol 1.3: see below */
+    CARD16 scale;                /* Changed events, protocol 1.3: see below */
+    CARD16 pad5;
     CARD32 pad6;
 } xAppleDRINotifyEvent;
 #define sz_xAppleDRINotifyEvent 32
+
+/* Protocol 1.3: a Changed event also says where the window is shown.  display is the CGDirectDisplayID of the display
+ * that holds the largest part of the top level window, or 0 if the server does not know it.  scale is the number of X
+ * pixels for each point of the window server: 1 in the default mode, and 2 when the server runs in a native pixel mode
+ * on a Retina display.  A server before 1.3 leaves both at 0, and a client then takes scale as 1.
+ */
 
 typedef struct _AppleDRISelectSurfaceShape {
     CARD8 reqType;               /* always DRIReqCode */

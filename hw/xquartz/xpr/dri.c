@@ -68,6 +68,8 @@
 #include "x-hash.h"
 #include "x-hook.h"
 #include "driWrap.h"
+#include "appledridisplay.h"
+#include "darwin.h"
 
 static DevPrivateKeyRec DRIScreenPrivKeyRec;
 #define DRIScreenPrivKey       (&DRIScreenPrivKeyRec)
@@ -213,6 +215,22 @@ DRIAuthConnection(ScreenPtr pScreen, unsigned int magic)
     return TRUE;
 }
 
+/* The display that holds the largest part of the frame of the top level window of pWin, or 0. */
+static unsigned int
+DRIDisplayOfWindow(WindowPtr pWin)
+{
+    WindowPtr pTop = TopLevelParent(pWin);
+    int bw;
+
+    if (pTop == NULL)
+        return 0;
+
+    bw = pTop->borderWidth;
+    return AppleDRIDisplayForRect(pTop->drawable.x - bw + pTop->drawable.pScreen->x + darwinMainScreenX,
+                                  pTop->drawable.y - bw + pTop->drawable.pScreen->y + darwinMainScreenY,
+                                  pTop->drawable.width + 2 * bw, pTop->drawable.height + 2 * bw);
+}
+
 static void
 DRIHostedFollow(WindowPtr pWin, DRIHostedLayer *hosted);
 
@@ -282,6 +300,8 @@ DRISurfaceShape(DrawablePtr pDraw, DRISurfaceNotifyArg *arg)
         arg->height = pWin->drawable.height + 2 * pWin->borderWidth;
         arg->win_width = pWin->drawable.width;
         arg->win_height = pWin->drawable.height;
+        arg->display = DRIDisplayOfWindow(pWin);
+        arg->scale = 1;
         arg->shape_changed = TRUE;
     }
     else {
@@ -289,6 +309,8 @@ DRISurfaceShape(DrawablePtr pDraw, DRISurfaceNotifyArg *arg)
         arg->origin_x = arg->origin_y = 0;
         arg->width = arg->height = 0;
         arg->win_width = arg->win_height = 0;
+        arg->display = 0;
+        arg->scale = 1;
         arg->shape_changed = FALSE;
     }
 }
@@ -1301,6 +1323,8 @@ DRISurfaceNotify(xp_surface_id id, int kind)
     arg.origin_x = arg.origin_y = 0;
     arg.width = arg.height = 0;
     arg.win_width = arg.win_height = 0;
+    arg.display = 0;
+    arg.scale = 1;
     arg.shape_changed = FALSE;
 
     if (surface_hash != NULL) {

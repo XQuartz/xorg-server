@@ -4,7 +4,7 @@
 .SH NAME
 Xkdrive \- tiny X server
 .SH SYNOPSIS
-.B Xfbdev
+.B Xkdrive
 .RI [ :display ]
 .RI [ option ...]
 .SH DESCRIPTION

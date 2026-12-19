@@ -2,14 +2,17 @@ srcs = [
     'xwayland.c',
     'xwayland-input.c',
     'xwayland-input.h',
+    'xwayland-linux-input-event-codes.h',
+    'xwayland-selection.c',
+    'xwayland-selection.h',
     'xwayland-cursor.c',
     'xwayland-cursor.h',
-    'xwayland-drm-lease.h',
-    'xwayland-drm-lease.c',
     'xwayland-glamor.h',
-    'xwayland-glx.h',
     'xwayland-pixmap.c',
     'xwayland-pixmap.h',
+    'xwayland-picture.c',
+    'xwayland-picture.h',
+    'xwayland-present.c',
     'xwayland-present.h',
     'xwayland-screen.c',
     'xwayland-screen.h',
@@ -31,23 +34,48 @@ srcs = [
 ]
 
 scanner_dep = dependency('wayland-scanner', native: true)
-scanner = find_program(scanner_dep.get_pkgconfig_variable('wayland_scanner'))
+scanner = find_program(scanner_dep.get_variable(pkgconfig : 'wayland_scanner'))
 
 protocols_dep = dependency('wayland-protocols', version: wayland_protocols_req)
-protodir = protocols_dep.get_pkgconfig_variable('pkgdatadir')
+protodir = protocols_dep.get_variable(pkgconfig : 'pkgdatadir')
 
-pointer_xml = join_paths(protodir, 'unstable', 'pointer-constraints', 'pointer-constraints-unstable-v1.xml')
-relative_xml = join_paths(protodir, 'unstable', 'relative-pointer', 'relative-pointer-unstable-v1.xml')
-gestures_xml = join_paths(protodir, 'unstable', 'pointer-gestures', 'pointer-gestures-unstable-v1.xml')
-tablet_xml = join_paths(protodir, 'unstable', 'tablet', 'tablet-unstable-v2.xml')
-kbgrab_xml = join_paths(protodir, 'unstable', 'xwayland-keyboard-grab', 'xwayland-keyboard-grab-unstable-v1.xml')
-xdg_output_xml = join_paths(protodir, 'unstable', 'xdg-output', 'xdg-output-unstable-v1.xml')
-dmabuf_xml = join_paths(protodir, 'unstable', 'linux-dmabuf', 'linux-dmabuf-unstable-v1.xml')
-viewporter_xml = join_paths(protodir, 'stable', 'viewporter', 'viewporter.xml')
-xdg_shell_xml = join_paths(protodir, 'stable', 'xdg-shell', 'xdg-shell.xml')
-drm_lease_xml = join_paths(protodir, 'staging', 'drm-lease', 'drm-lease-v1.xml')
-shortcuts_inhibit_xml = join_paths(protodir, 'unstable', 'keyboard-shortcuts-inhibit', 'keyboard-shortcuts-inhibit-unstable-v1.xml')
-xwayland_shell_xml = join_paths(protodir, 'staging', 'xwayland-shell', 'xwayland-shell-v1.xml')
+pointer_xml = protodir / 'unstable' / 'pointer-constraints' / 'pointer-constraints-unstable-v1.xml'
+relative_xml = protodir / 'unstable' / 'relative-pointer' / 'relative-pointer-unstable-v1.xml'
+gestures_xml = protodir / 'unstable' / 'pointer-gestures' / 'pointer-gestures-unstable-v1.xml'
+tablet_xml = protodir / 'unstable' / 'tablet' / 'tablet-unstable-v2.xml'
+kbgrab_xml = protodir / 'unstable' / 'xwayland-keyboard-grab' / 'xwayland-keyboard-grab-unstable-v1.xml'
+xdg_output_xml = protodir / 'unstable' / 'xdg-output' / 'xdg-output-unstable-v1.xml'
+dmabuf_xml = protodir / 'unstable' / 'linux-dmabuf' / 'linux-dmabuf-unstable-v1.xml'
+viewporter_xml = protodir / 'stable' / 'viewporter' / 'viewporter.xml'
+xdg_shell_xml = protodir / 'stable' / 'xdg-shell' / 'xdg-shell.xml'
+drm_lease_xml = protodir / 'staging' / 'drm-lease' / 'drm-lease-v1.xml'
+shortcuts_inhibit_xml = protodir / 'unstable' / 'keyboard-shortcuts-inhibit' / 'keyboard-shortcuts-inhibit-unstable-v1.xml'
+xwayland_shell_xml = protodir / 'staging' / 'xwayland-shell' / 'xwayland-shell-v1.xml'
+tearing_xml = protodir / 'staging' / 'tearing-control' / 'tearing-control-v1.xml'
+fractional_scale_xml = protodir / 'staging' / 'fractional-scale' / 'fractional-scale-v1.xml'
+syncobj_xml = protodir / 'staging' / 'linux-drm-syncobj' / 'linux-drm-syncobj-v1.xml'
+system_bell_xml = protodir / 'staging' / 'xdg-system-bell' / 'xdg-system-bell-v1.xml'
+primary_selection_xml = protodir / 'unstable' / 'primary-selection' / 'primary-selection-unstable-v1.xml'
+
+proto_xml = [
+    relative_xml,
+    pointer_xml,
+    gestures_xml,
+    tablet_xml,
+    kbgrab_xml,
+    xdg_output_xml,
+    dmabuf_xml,
+    viewporter_xml,
+    xdg_shell_xml,
+    drm_lease_xml,
+    shortcuts_inhibit_xml,
+    xwayland_shell_xml,
+    tearing_xml,
+    fractional_scale_xml,
+    syncobj_xml,
+    system_bell_xml,
+    primary_selection_xml,
+]
 
 client_header = generator(scanner,
     output : '@BASENAME@-client-protocol.h',
@@ -64,54 +92,31 @@ code = generator(scanner,
     output : '@BASENAME@-protocol.c',
     arguments : [scanner_argument, '@INPUT@', '@OUTPUT@']
 )
-srcs += client_header.process(relative_xml)
-srcs += client_header.process(pointer_xml)
-srcs += client_header.process(gestures_xml)
-srcs += client_header.process(tablet_xml)
-srcs += client_header.process(kbgrab_xml)
-srcs += client_header.process(xdg_output_xml)
-srcs += client_header.process(dmabuf_xml)
-srcs += client_header.process(viewporter_xml)
-srcs += client_header.process(xdg_shell_xml)
-srcs += client_header.process(drm_lease_xml)
-srcs += client_header.process(shortcuts_inhibit_xml)
-srcs += client_header.process(xwayland_shell_xml)
-srcs += code.process(relative_xml)
-srcs += code.process(pointer_xml)
-srcs += code.process(gestures_xml)
-srcs += code.process(tablet_xml)
-srcs += code.process(kbgrab_xml)
-srcs += code.process(xdg_output_xml)
-srcs += code.process(dmabuf_xml)
-srcs += code.process(viewporter_xml)
-srcs += code.process(xdg_shell_xml)
-srcs += code.process(drm_lease_xml)
-srcs += code.process(shortcuts_inhibit_xml)
-srcs += code.process(xwayland_shell_xml)
+
+foreach xml : proto_xml
+    srcs += client_header.process(xml)
+    srcs += code.process(xml)
+endforeach
+
+if build_ei
+    xwayland_dep += libei_dep
+    srcs += [ 'xwayland-xtest.c', 'xwayland-xtest.h' ]
+
+    if build_ei_portal
+        xwayland_dep += liboeffis_dep
+    endif
+endif
 
 xwayland_glamor = []
-eglstream_srcs = []
-if build_glamor
-    srcs += 'xwayland-glamor.c'
-    if build_glx
-        srcs += 'xwayland-glx.c'
-    endif
-    if gbm_dep.found()
-        srcs += 'xwayland-glamor-gbm.c'
-    endif
-    if build_eglstream
-        eglstream_protodir = eglstream_dep.get_pkgconfig_variable('pkgdatadir')
-        eglstream_xml = join_paths(eglstream_protodir, 'wayland-eglstream.xml')
-        eglstream_controller_xml = join_paths(eglstream_protodir, 'wayland-eglstream-controller.xml')
+if build_xwayland_glamor
+    srcs += [
+              'xwayland-glamor.c',
+              'xwayland-dmabuf.h',
+              'xwayland-dmabuf.c',
+              'xwayland-glamor-gbm.c',
+              'xwayland-glamor-gbm.h'
+            ]
 
-        srcs += client_header.process(eglstream_xml)
-        srcs += client_header.process(eglstream_controller_xml)
-        srcs += code.process(eglstream_xml)
-        srcs += code.process(eglstream_controller_xml)
-
-        srcs += 'xwayland-glamor-eglstream.c'
-    endif
-    srcs += 'xwayland-present.c'
     if build_xv
         srcs += 'xwayland-glamor-xv.c'
     endif
@@ -131,6 +136,12 @@ if libdrm_dep.found()
     xwayland_dep += libdrm_dep
 endif
 
+if build_xwayland_drm_lease
+    srcs += [ 'xwayland-drm-lease.h',
+              'xwayland-drm-lease.c'
+            ]
+endif
+
 if have_libdecor
     xwayland_dep += libdecor_dep
 endif
@@ -141,6 +152,7 @@ xwayland_server = executable(
     include_directories: wayland_inc,
     dependencies: [
         common_dep,
+        epoll_dep,
         xwayland_dep,
         xwaylandproto_dep,
     ],
@@ -159,21 +171,38 @@ xwayland_server = executable(
     install_dir: xwayland_path
 )
 
-xwayland_data = configuration_data()
-xwayland_data.set('prefix', get_option('prefix'))
-xwayland_data.set('exec_prefix', '${prefix}')
-xwayland_data.set('PACKAGE_VERSION', meson.project_version())
-xwayland_data.set('xwayland_path', xwayland_path)
-xwayland_data.set('have_glamor', build_glamor ? 'true' : 'false')
-xwayland_data.set('have_eglstream', build_eglstream ? 'true' : 'false')
-xwayland_data.set('have_libdecor', have_libdecor ? 'true' : 'false')
-configure_file(
-    input: 'xwayland.pc.in',
-    output: 'xwayland.pc',
-    configuration: xwayland_data,
-    install_dir: join_paths(get_option('prefix'),
-                            get_option('libdir'),
-                            'pkgconfig'),
+xwayland_vars = [
+    'have_glamor=' + build_glamor.to_string(),
+    'have_glamor_api=' + build_glamor.to_string(),
+    'have_eglstream=false',
+    'have_initfd=true',
+    'have_listenfd=true',
+    'have_verbose=true',
+    'have_terminate_delay=true',
+    'have_no_touch_pointer_emulation=true',
+    'have_force_xrandr_emulation=true',
+    'have_geometry=true',
+    'have_fullscreen=true',
+    'have_host_grab=true',
+    'have_decorate=' + have_libdecor.to_string(),
+    'have_enable_ei_portal=' + build_ei_portal.to_string(),
+    'have_byteswappedclients=true',
+    'have_hidpi=true',
+    'have_clipboard=true',
+]
+
+pkgconfig = import('pkgconfig')
+
+pkgconfig.generate(
+    filebase: 'xwayland',
+    name: 'Xwayland',
+    description: 'X Server for Wayland',
+    dataonly: true,
+    variables: [
+        'exec_prefix=${prefix}',
+        'xwayland=' + xwayland_path / xwayland_server.name(),
+    ] + xwayland_vars,
+    url: 'https://gitlab.freedesktop.org/xorg/xserver/',
 )
 
 xwayland_manpage = configure_file(
@@ -183,6 +212,21 @@ xwayland_manpage = configure_file(
 )
 install_man(xwayland_manpage)
 
-datadir = join_paths(get_option('prefix'), get_option('datadir'))
-desktopdir = join_paths(datadir, 'applications')
-install_data('desktop/org.freedesktop.Xwayland.desktop', install_dir : desktopdir)
+desktop_data = configuration_data()
+desktop_data.set('XWAYLAND', xwayland_path / xwayland_server.name())
+desktop_data.set('DECORATE', have_libdecor ? '-decorate' : '')
+desktop_file = configure_file(
+    input: 'desktop/org.freedesktop.Xwayland.desktop.in',
+    output: 'org.freedesktop.Xwayland.desktop',
+    configuration: desktop_data,
+)
+datadir = get_option('prefix') / get_option('datadir')
+desktopdir = datadir / 'applications'
+install_data(desktop_file, install_dir : desktopdir, install_tag : 'runtime')
+
+meson.override_find_program('Xwayland', xwayland_server)
+meson.override_dependency('xwayland', declare_dependency(
+    variables: [
+        'xwayland=' + xwayland_server.full_path(),
+    ] + xwayland_vars,
+))

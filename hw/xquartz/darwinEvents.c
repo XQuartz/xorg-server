@@ -70,9 +70,9 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <errno.h>
-#include <time.h>
 
 #include <IOKit/hidsystem/IOLLEvent.h>
+#include <CoreFoundation/CoreFoundation.h>
 
 #include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"
@@ -84,13 +84,6 @@ QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
 int darwin_all_modifier_flags = 0;  // last known modifier state
 int darwin_all_modifier_mask = 0;
 int darwin_x11_modifier_mask = 0;
-
-#define FD_ADD_MAX 128
-static int fd_add[FD_ADD_MAX];
-int fd_add_count = 0;
-static pthread_mutex_t fd_add_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t fd_add_ready_cond = PTHREAD_COND_INITIALIZER;
-static pthread_t fd_add_tid = NULL;
 
 static BOOL mieqInitialized;
 static pthread_mutex_t mieqInitializedMutex = PTHREAD_MUTEX_INITIALIZER;
@@ -117,22 +110,6 @@ signal_mieq_init(void)
     mieqInitialized = TRUE;
     pthread_cond_broadcast(&mieqInitializedCond);
     pthread_mutex_unlock(&mieqInitializedMutex);
-}
-
-/*** Pthread Magics ***/
-static pthread_t
-create_thread(void *(*func)(void *), void *arg)
-{
-    pthread_attr_t attr;
-    pthread_t tid;
-
-    pthread_attr_init(&attr);
-    pthread_attr_setscope(&attr, PTHREAD_SCOPE_SYSTEM);
-    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    pthread_create(&tid, &attr, func, arg);
-    pthread_attr_destroy(&attr);
-
-    return tid;
 }
 
 /*
@@ -199,7 +176,55 @@ DarwinUpdateModifiers(int pressed,                    // KeyPress or KeyRelease
         }
 }
 
-/* Generic handler for Xquartz-specifc events.  When possible, these should
+/* A display that wakes or re-attaches reports a series of changes, and the first ones can describe a layout with a
+ * display missing. Act once, after a quiet period, so that clients see only the final layout. The delay has a limit,
+ * so that a display that keeps changing still gets handled.
+ */
+#define DISPLAY_CHANGE_QUIET_MS 100
+#define DISPLAY_CHANGE_MAX_MS   5000
+
+static OsTimerPtr displayChangeTimer;
+static CARD32 displayChangeFirst;
+static Bool displayChangePending;
+
+static CARD32
+DarwinDisplayChangeTimer(OsTimerPtr timer, CARD32 now, void *arg)
+{
+    displayChangePending = FALSE;
+
+    QuartzUpdateScreens();
+
+    /* Update our RandR info */
+    QuartzRandRUpdateFakeModes(TRUE);
+
+    return 0;
+}
+
+static void
+DarwinDisplayChanged(CARD32 now)
+{
+    CARD32 elapsed, delay = DISPLAY_CHANGE_QUIET_MS;
+
+    if (!displayChangePending) {
+        displayChangePending = TRUE;
+        displayChangeFirst = now;
+    }
+
+    elapsed = now - displayChangeFirst;
+    if (elapsed >= DISPLAY_CHANGE_MAX_MS)
+        delay = 0;
+    else if (delay > DISPLAY_CHANGE_MAX_MS - elapsed)
+        delay = DISPLAY_CHANGE_MAX_MS - elapsed;
+
+    /* A delay of zero would cancel the timer. */
+    if (delay == 0)
+        delay = 1;
+
+    /* Setting the timer again replaces the previous deadline. */
+    displayChangeTimer = TimerSet(displayChangeTimer, 0, delay, DarwinDisplayChangeTimer, NULL);
+}
+
+/* Generic handler for Xquartz-specific events.  When possible, these should
    be moved into their own individual functions and set as handlers using
    mieqSetHandler. */
 
@@ -209,92 +234,8 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
     XQuartzEvent *e = &(ie->xquartz_event);
 
     switch (e->subtype) {
-    case kXquartzControllerNotify:
-        DEBUG_LOG("kXquartzControllerNotify\n");
-        AppleWMSendEvent(AppleWMControllerNotify,
-                         AppleWMControllerNotifyMask,
-                         e->data[0],
-                         e->data[1]);
-        break;
-
-    case kXquartzPasteboardNotify:
-        DEBUG_LOG("kXquartzPasteboardNotify\n");
-        AppleWMSendEvent(AppleWMPasteboardNotify,
-                         AppleWMPasteboardNotifyMask,
-                         e->data[0],
-                         e->data[1]);
-        break;
-
-    case kXquartzActivate:
-        DEBUG_LOG("kXquartzActivate\n");
-        QuartzShow();
-        AppleWMSendEvent(AppleWMActivationNotify,
-                         AppleWMActivationNotifyMask,
-                         AppleWMIsActive, 0);
-        break;
-
-    case kXquartzDeactivate:
-        DEBUG_LOG("kXquartzDeactivate\n");
-        AppleWMSendEvent(AppleWMActivationNotify,
-                         AppleWMActivationNotifyMask,
-                         AppleWMIsInactive, 0);
-        QuartzHide();
-        break;
-
-    case kXquartzReloadPreferences:
-        DEBUG_LOG("kXquartzReloadPreferences\n");
-        AppleWMSendEvent(AppleWMActivationNotify,
-                         AppleWMActivationNotifyMask,
-                         AppleWMReloadPreferences, 0);
-        break;
-
-    case kXquartzToggleFullscreen:
-        DEBUG_LOG("kXquartzToggleFullscreen\n");
-        if (XQuartzIsRootless)
-            ErrorF(
-                "Ignoring kXquartzToggleFullscreen because of rootless mode.");
-        else
-            QuartzRandRToggleFullscreen();
-        break;
-
-    case kXquartzSetRootless:
-        DEBUG_LOG("kXquartzSetRootless\n");
-        if (e->data[0]) {
-            QuartzRandRSetFakeRootless();
-        }
-        else {
-            QuartzRandRSetFakeFullscreen(FALSE);
-        }
-        break;
-
     case kXquartzSetRootClip:
         QuartzSetRootClip(e->data[0]);
-        break;
-
-    case kXquartzQuit:
-        GiveUp(0);
-        break;
-
-    case kXquartzSpaceChanged:
-        DEBUG_LOG("kXquartzSpaceChanged\n");
-        QuartzSpaceChanged(e->data[0]);
-        break;
-
-    case kXquartzListenOnOpenFD:
-        ErrorF("Calling ListenOnOpenFD() for new fd: %d\n", (int)e->data[0]);
-        ListenOnOpenFD((int)e->data[0], 1);
-        break;
-
-    case kXquartzReloadKeymap:
-        DarwinKeyboardReloadHandler();
-        break;
-
-    case kXquartzDisplayChanged:
-        DEBUG_LOG("kXquartzDisplayChanged\n");
-        QuartzUpdateScreens();
-
-        /* Update our RandR info */
-        QuartzRandRUpdateFakeModes(TRUE);
         break;
 
     default:
@@ -304,55 +245,60 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
 }
 
 void
+DarwinSendDisplayChanged(void)
+{
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzDisplayChanged\n");
+        DarwinDisplayChanged(GetTimeInMillis());
+    });
+}
+
+void
+DarwinSendControllerNotify(uint32_t type, uint32_t arg)
+{
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzControllerNotify\n");
+        AppleWMSendEvent(AppleWMControllerNotify,
+                         AppleWMControllerNotifyMask,
+                         type, arg);
+    });
+}
+
+static dispatch_queue_t
+DarwinFDAddQueue(void)
+{
+    static dispatch_queue_t q = NULL;
+    static dispatch_once_t once;
+
+    dispatch_once(&once, ^{
+        q = dispatch_queue_create("org.xquartz.X11.fd_add", DISPATCH_QUEUE_SERIAL);
+        dispatch_suspend(q);
+    });
+    return q;
+}
+
+void
 DarwinListenOnOpenFD(int fd)
 {
     ErrorF("DarwinListenOnOpenFD: %d\n", fd);
 
-    pthread_mutex_lock(&fd_add_lock);
-    if (fd_add_count < FD_ADD_MAX)
-        fd_add[fd_add_count++] = fd;
-    else
-        ErrorF("FD Addition buffer at max.  Dropping fd addition request.\n");
-
-    pthread_cond_broadcast(&fd_add_ready_cond);
-    pthread_mutex_unlock(&fd_add_lock);
+    /* Buffered on a suspended serial queue until DarwinEQInit() initializes gX11RunLoop. */
+    dispatch_async(DarwinFDAddQueue(), ^{
+        XQuartzPerformOnX11Thread(^{
+            ErrorF("Calling ListenOnOpenFD() for new fd: %d\n", fd);
+            ListenOnOpenFD(fd, 1);
+        });
+    });
 }
 
-static void *
-DarwinProcessFDAdditionQueue_thread(void *args)
+static CFRunLoopRef gX11RunLoop = NULL;
+
+void
+XQuartzInitRunLoop(void)
 {
-    /* TODO: Possibly adjust this to no longer be a race... maybe trigger this
-     *       once a client connects and claims to be the WM.
-     *
-     * From ajax:
-     * There's already an internal callback chain for setting selection [in 1.5]
-     * ownership.  See the CallSelectionCallback at the bottom of
-     * ProcSetSelectionOwner, and xfixes/select.c for an example of how to hook
-     * into it.
-     */
-
-    struct timespec sleep_for;
-    struct timespec sleep_remaining;
-
-    sleep_for.tv_sec = 3;
-    sleep_for.tv_nsec = 0;
-
-    ErrorF(
-        "X11.app: DarwinProcessFDAdditionQueue_thread: Sleeping to allow xinitrc to catchup.\n");
-    while (nanosleep(&sleep_for, &sleep_remaining) != 0) {
-        sleep_for = sleep_remaining;
+    if (!gX11RunLoop) {
+        gX11RunLoop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
     }
-
-    pthread_mutex_lock(&fd_add_lock);
-    while (true) {
-        while (fd_add_count) {
-            DarwinSendDDXEvent(kXquartzListenOnOpenFD, 1,
-                               fd_add[--fd_add_count]);
-        }
-        pthread_cond_wait(&fd_add_ready_cond, &fd_add_lock);
-    }
-
-    return NULL;
 }
 
 Bool
@@ -369,11 +315,19 @@ DarwinEQInit(void)
         darwin_all_modifier_mask |= *p;
     }
 
+    /* The server frees its timers at reset. */
+    displayChangeTimer = NULL;
+    displayChangePending = FALSE;
+
+    XQuartzInitRunLoop();
+
     mieqInit();
     mieqSetHandler(ET_XQuartz, DarwinEventHandler);
 
-    if (!fd_add_tid)
-        fd_add_tid = create_thread(DarwinProcessFDAdditionQueue_thread, NULL);
+    static dispatch_once_t fd_add_resume_once;
+    dispatch_once(&fd_add_resume_once, ^{
+        dispatch_resume(DarwinFDAddQueue());
+    });
 
     signal_mieq_init();
 
@@ -412,6 +366,33 @@ DarwinPokeEQ(void)
     char nullbyte = 0;
     //  <daniels> oh, i ... er ... christ.
     write(darwinEventWriteFD, &nullbyte, sizeof(nullbyte));
+}
+
+void
+XQuartzPerformOnX11Thread(dispatch_block_t block)
+{
+    if (!block || !gX11RunLoop)
+        return;
+
+    if (CFRunLoopGetCurrent() == gX11RunLoop) {
+        block();
+        return;
+    }
+
+    CFRunLoopPerformBlock(gX11RunLoop, kCFRunLoopDefaultMode, block);
+    CFRunLoopWakeUp(gX11RunLoop);
+    DarwinPokeEQ();
+}
+
+void
+XQuartzPumpRunLoop(void)
+{
+    if (!gX11RunLoop || CFRunLoopGetCurrent() != gX11RunLoop)
+        return;
+
+    while (CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true) == kCFRunLoopRunHandledSource) {
+        /* Drain all pending blocks */
+    }
 }
 
 void

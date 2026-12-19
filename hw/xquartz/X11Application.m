@@ -35,6 +35,7 @@
 #endif
 
 #import "X11Application.h"
+#import "X11AccessibilityWindow.h"
 #import "NSUserDefaults+XQuartzDefaults.h"
 
 #include "darwin.h"
@@ -42,6 +43,7 @@
 #include "darwinEvents.h"
 #include "quartzKeyboard.h"
 #include <X11/extensions/applewmconst.h>
+#include "applewmExt.h"
 #include "micmap.h"
 #include "exglobals.h"
 
@@ -49,6 +51,7 @@
 #include <unistd.h>
 
 #include <pthread.h>
+#include <stdatomic.h>
 
 #include <Xplugin.h>
 
@@ -63,6 +66,31 @@ xpbproxy_run(void);
 #include <dispatch/dispatch.h>
 
 static dispatch_queue_t eventTranslationQueue;
+
+/*
+ * Set aquaMenuBarHeight to the height of the menu bar on the primary screen.  The height is 0 when the menu bar
+ * auto-hides.  NSMenu.menuBarHeight reports the height of a visible bar even when the bar is hidden, so measure the
+ * top inset of the visibleFrame instead.  The measurement is valid only while we do not hide the bar ourselves.
+ * Call this on the main thread.  If notify is true and the height changed, tell the server thread.
+ */
+static void
+RefreshMenuBarHeight(BOOL notify)
+{
+    NSScreen * const primaryScreen = NSScreen.screens.firstObject;
+    SystemUIMode mode;
+
+    GetSystemUIMode(&mode, NULL);
+    if (!primaryScreen || mode != kUIModeNormal)
+        return;
+
+    const int height = MAX(0, lround(NSHeight(primaryScreen.frame) - NSMaxY(primaryScreen.visibleFrame)));
+    if (height == aquaMenuBarHeight)
+        return;
+
+    aquaMenuBarHeight = height;
+    if (notify)
+        DarwinSendDisplayChanged();
+}
 
 #ifndef __has_feature
 #define __has_feature(x) 0
@@ -158,6 +186,33 @@ X11Application *X11App;
 
 @interface X11Application ()
 @property (nonatomic, readwrite, assign) OSX_BOOL x_active;
+@property (nonatomic, readwrite, retain) NSMutableArray<X11AccessibilityWindow *> *ax_windows;
+@property (nonatomic, readwrite, retain) NSMutableDictionary<NSNumber *, X11AccessibilityWindow *> *ax_windows_by_id;
+@property (nonatomic, readwrite, retain) id ax_main_element;
+@property (nonatomic, readwrite, retain) id ax_focused_element;
+
+/* The open Dock request. A request id is valid only until activation ends the request, and id 0 is valid, so a
+ * separate flag tells whether a request is open.
+ */
+@property (nonatomic, readwrite, assign) NSInteger attention_request;
+@property (nonatomic, readwrite, assign) OSX_BOOL attention_request_open;
+
+- (void) set_user_attention:(int)level;
+
+/* The open force quit alert, or nil. The alert is a window of its own, not a modal session, so X11 windows keep their
+ * input and a cancel needs no modal loop. A new offer starts a new generation, so the timeout of an earlier alert
+ * cannot close a later one. The owner is the index of the client that sent the offer.
+ */
+@property (nonatomic, readwrite, retain) NSAlert *force_quit_alert;
+@property (nonatomic, readwrite, assign) unsigned long force_quit_window;
+@property (nonatomic, readwrite, assign) int force_quit_owner;
+@property (nonatomic, readwrite, assign) OSX_BOOL force_quit_x_was_active;
+@property (nonatomic, readwrite, assign) NSUInteger force_quit_generation;
+
+- (void) offer_force_quit:(unsigned long)xid flags:(unsigned int)flags title:(NSString *)title owner:(int)owner;
+- (void) cancel_force_quit:(unsigned long)xid owner:(int)owner;
+- (void) end_force_quit:(int)kind;
+- (void) force_quit_button:(NSButton *)sender;
 @end
 
 @implementation X11Application
@@ -169,14 +224,36 @@ struct message_struct {
     NSObject *arg;
 };
 
+/* By directly referencing X11Controller from X11Application, we ensure the compiler doesn't think X11Controller is dead code. */
+@dynamic delegate;
+/* Redeclare the IBOutlets that NSApplication.h doesn't, that Interface Builder special-cases. */
+@dynamic mainMenu;
+@dynamic dockMenu;
+@dynamic helpMenu;
+@dynamic windowsMenu;
+@dynamic servicesMenu;
+
 /* Quartz mode initialization routine. This is often dynamically loaded
    but is statically linked into this X server. */
 Bool
 QuartzModeBundleInit(void);
 
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _controller = [X11Controller new];
+        self.delegate = _controller;
+    }
+    return self;
+}
+
 - (void) dealloc
 {
-    self.controller = nil;
+    _controller = nil;
+    self.ax_windows = nil;
+    self.ax_windows_by_id = nil;
+    self.ax_main_element = nil;
+    self.ax_focused_element = nil;
     [super dealloc];
 }
 
@@ -219,7 +296,13 @@ QuartzModeBundleInit(void);
                                     0.0, 0.0);
             bgMouseLocationUpdated = FALSE;
         }
-        DarwinSendDDXEvent(kXquartzActivate, 0);
+        XQuartzPerformOnX11Thread(^{
+            DEBUG_LOG("kXquartzActivate\n");
+            QuartzShow();
+            AppleWMSendEvent(AppleWMActivationNotify,
+                             AppleWMActivationNotifyMask,
+                             AppleWMIsActive, 0);
+        });
     }
     else {
 
@@ -232,15 +315,39 @@ QuartzModeBundleInit(void);
         DarwinInputReleaseButtonsAndKeys(darwinTabletStylus);
         DarwinInputReleaseButtonsAndKeys(darwinTabletEraser);
 
-        DarwinSendDDXEvent(kXquartzDeactivate, 0);
+        XQuartzPerformOnX11Thread(^{
+            DEBUG_LOG("kXquartzDeactivate\n");
+            AppleWMSendEvent(AppleWMActivationNotify,
+                             AppleWMActivationNotifyMask,
+                             AppleWMIsInactive, 0);
+            QuartzHide();
+        });
     }
 
     self.x_active = state;
+    [self update_accessibility_focus];
 }
 
 - (void) became_key:(NSWindow *)win
 {
     [self activateX:NO];
+}
+
+- (void) screen_params_changed:(NSNotification *)notification
+{
+    /* Xplugin's XP_EVENT_DISPLAY_CHANGED covers changes to the display
+     * configuration itself. Showing, hiding, moving or resizing the dock
+     * never reaches the server, and therefore never reaches the window
+     * manager -- which needs it to keep _NET_WORKAREA and window zooming
+     * honest.  AppKit does tell us, so forward it down the same path a
+     * display change takes.
+     *
+     * This has to happen here rather than in quartz-wm: xp_init() with
+     * XP_DOCK_SUPPORT, which quartz-wm needs for minimize and restore,
+     * leaves that process with no screen parameter notifications at all and
+     * a permanently stale [NSScreen visibleFrame].
+     */
+    DarwinSendDisplayChanged();
 }
 
 - (void) sendEvent:(NSEvent *)e
@@ -272,7 +379,12 @@ QuartzModeBundleInit(void);
         if ([e window] != nil) {
             /* Pointer event has an (AppKit) window. Probably something for the kit. */
             for_x = NO;
-            if (x_active) [self activateX:NO];
+            if (x_active) {
+                /* Only a click on the alert may lead to the restore in end_force_quit. */
+                self.force_quit_x_was_active = self.force_quit_alert != nil &&
+                                               [e window] == self.force_quit_alert.window;
+                [self activateX:NO];
+            }
         }
         else if ([self modalWindow] == nil) {
             /* Must be an X window. Tell appkit windows to resign main/key */
@@ -376,7 +488,7 @@ QuartzModeBundleInit(void);
                     do_swallow = YES;
                     for_x = NO;
                     for_appkit = NO;
-                    DarwinSendDDXEvent(kXquartzToggleFullscreen, 0);
+                    [self.controller toggle_fullscreen:nil];
                 }
                 else {
                     /* No kit window is focused, so send it to X. */
@@ -437,15 +549,20 @@ QuartzModeBundleInit(void);
                     order_all_windows = [NSUserDefaults.globalDefaults boolForKey:@"AppleSpacesSwitchOnActivate"];
                 }
 
-                /* TODO: In the workspaces && !AppleSpacesSwitchOnActivate case, the windows are ordered
+                /* A click on the Dock icon also sends a reopen event. applicationShouldHandleReopen:hasVisibleWindows:
+                 * forwards it to the window manager, which restores a minimized window if none is visible.
+                 *
+                 * TODO: In the workspaces && !AppleSpacesSwitchOnActivate case, the windows are ordered
                  *       correctly, but we need to activate the top window on this space if there is
                  *       none active.
-                 *
-                 *       If there are no active windows, and there are minimized windows, we should
-                 *       be restoring one of them.
                  */
                 if ([e data2] & 0x10) {         // 0x10 (bfCPSOrderAllWindowsForward) is set when we use cmd-tab or the dock icon
-                    DarwinSendDDXEvent(kXquartzBringAllToFront, 1, order_all_windows);
+                    XQuartzPerformOnX11Thread(^{
+                        DEBUG_LOG("kXquartzBringAllToFront\n");
+                        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                            xp_window_bring_all_to_front();
+                        });
+                    });
                 }
             }
             break;
@@ -484,9 +601,64 @@ QuartzModeBundleInit(void);
     [self.controller set_apps_menu:list];
 }
 
+#if XPLUGIN_VERSION >= 7
+/* Return the native (CoreGraphics) window id of this process's frontmost
+ * on-screen X11 window, or XP_NULL_NATIVE_WINDOW_ID if there is none. The window
+ * list is ordered front-to-back, so the first of our X11 windows is the
+ * frontmost one.
+ */
+static xp_native_window_id
+x11_front_window_id(void)
+{
+    xp_native_window_id ret = XP_NULL_NATIVE_WINDOW_ID;
+    CFArrayRef windows = CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+        kCGNullWindowID);
+
+    if (windows == NULL)
+        return ret;
+
+    for (CFIndex i = 0, count = CFArrayGetCount(windows); i < count; i++) {
+        CFDictionaryRef info = CFArrayGetValueAtIndex(windows, i);
+        CFNumberRef numRef = CFDictionaryGetValue(info, kCGWindowNumber);
+        int num = 0;
+
+        if (numRef != NULL && CFNumberGetValue(numRef, kCFNumberIntType, &num)
+            && quartzProcs->IsX11Window(num)) {
+            ret = (xp_native_window_id)num;
+            break;
+        }
+    }
+
+    CFRelease(windows);
+    return ret;
+}
+#endif
+
 - (void) set_front_process:unused
 {
-    [NSApp activateIgnoringOtherApps:YES];
+    OSX_BOOL activated = NO;
+
+#if XPLUGIN_VERSION >= 7
+    /* -[NSApplication activateIgnoringOtherApps:] is no longer honored under the
+     * macOS cooperative activation model (it defers and ultimately drops the
+     * request), so use the libXplugin API instead where available.
+     */
+#if XPLUGIN_VERSION_MIN_REQUIRED < 7
+    /* xp_window_activate() is weakly linked here; only call it if the loaded
+     * Xplugin actually provides it.
+     */
+    if (xp_api_version() >= 7)
+#endif
+    {
+        xp_native_window_id const wid = x11_front_window_id();
+        if (wid != XP_NULL_NATIVE_WINDOW_ID)
+            activated = (xp_window_activate(wid) == XP_Success);
+    }
+#endif
+
+    if (!activated)
+        [NSApp activateIgnoringOtherApps:YES];
 
     if ([self modalWindow] == nil)
         [self activateX:YES];
@@ -500,6 +672,8 @@ QuartzModeBundleInit(void);
     else
         SetSystemUIMode(kUIModeAllHidden,
                         XQuartzFullscreenMenu ? kUIOptionAutoShowMenuBar : 0);                   // kUIModeAllSuppressed or kUIOptionAutoShowMenuBar can be used to allow "mouse-activation"
+
+    RefreshMenuBarHeight(YES);
 }
 
 - (void) launch_client:(NSString *)cmd
@@ -545,6 +719,13 @@ QuartzModeBundleInit(void);
 
     darwinSyncKeymap = [defaults boolForKey:XQuartzPrefKeySyncKeymap];
 
+    /* OS X 10.8 removed 15-bit backing stores, so depth 15 cannot work.
+     * Use the registered default (From Display).
+     */
+    if ([defaults integerForKey:XQuartzPrefKeyDepth] == 15) {
+        [defaults removeObjectForKey:XQuartzPrefKeyDepth];
+    }
+
     darwinDesiredDepth = [defaults integerForKey:XQuartzPrefKeyDepth];
 
     noTestExtensions = ![defaults boolForKey:XQuartzPrefKeyTESTExtension];
@@ -553,11 +734,368 @@ QuartzModeBundleInit(void);
     XQuartzScrollInDeviceDirection = [defaults boolForKey:XQuartzPrefKeyScrollInDeviceDirection];
 }
 
+#pragma mark User attention
+
+- (void) cancel_user_attention
+{
+    if (!self.attention_request_open)
+        return;
+    [self cancelUserAttentionRequest:self.attention_request];
+    self.attention_request_open = NO;
+}
+
+- (void) set_user_attention:(int)level
+{
+    [self cancel_user_attention];
+
+    /* AppKit does not bounce an active application, so a request then would only hold a stale id. */
+    if (level == AppleWMAttentionNone || self.isActive)
+        return;
+
+    self.attention_request = [self requestUserAttention:level >= AppleWMAttentionCritical ? NSCriticalRequest
+                                                                                          : NSInformationalRequest];
+    self.attention_request_open = YES;
+}
+
+/* AppKit ends the request itself when the user activates X11. */
+- (void) user_attention_became_active:(NSNotification *)notification
+{
+    self.attention_request_open = NO;
+}
+
+#pragma mark Force quit offer
+
+/* The alert expires, so an alert that nobody answers cannot hold the one alert slot. */
+#define FORCE_QUIT_TIMEOUT 300.0
+
+/* The first limit counts composed characters. The second limit counts UTF-16 units, so combining marks cannot make the
+ * title long.
+ */
+#define FORCE_QUIT_TITLE_MAX 100
+#define FORCE_QUIT_TITLE_MAX_UNITS 300
+
+/* Return YES if C is a control or bidirectional formatting character. */
+static OSX_BOOL
+force_quit_filtered_char(unichar c)
+{
+    if (c <= 0x001f || (c >= 0x007f && c <= 0x009f))
+        return YES;
+    if (c == 0x061c || c == 0x200e || c == 0x200f)
+        return YES;
+    if ((c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069))
+        return YES;
+    return NO;
+}
+
+/* The client controls the title. Keep it short, on one line, and without characters that reorder the text. */
+static NSString *
+force_quit_title(NSString *title)
+{
+    NSMutableString *out = [NSMutableString string];
+    NSUInteger i = 0, len = [title length], n = 0;
+
+    while (i < len) {
+        NSRange r = [title rangeOfComposedCharacterSequenceAtIndex:i];
+        unichar c = [title characterAtIndex:r.location];
+        OSX_BOOL filtered = NO;
+        NSUInteger j;
+
+        i = NSMaxRange(r);
+
+        if (n == FORCE_QUIT_TITLE_MAX || [out length] + r.length > FORCE_QUIT_TITLE_MAX_UNITS) {
+            [out appendString:@"…"];
+            break;
+        }
+
+        if (r.length == 1 && (c == '\n' || c == '\r' || c == '\t' || c == 0x2028 || c == 0x2029)) {
+            [out appendString:@" "];
+            n++;
+            continue;
+        }
+
+        for (j = r.location; j < NSMaxRange(r); j++) {
+            unichar u = [title characterAtIndex:j];
+
+            if (u == '\n' || u == '\r' || u == '\t' || u == 0x2028 || u == 0x2029 || force_quit_filtered_char(u)) {
+                filtered = YES;
+                break;
+            }
+        }
+        if (filtered)
+            continue;
+
+        [out appendString:[title substringWithRange:r]];
+        n++;
+    }
+
+    return [out stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+}
+
+/* KIND is the event kind to send, or -1 for no event. */
+- (void) end_force_quit:(int)kind
+{
+    /* The property holds the only reference. The autorelease keeps the alert and its button alive until the click
+     * that called this method ends.
+     */
+    NSAlert *alert = [[self.force_quit_alert retain] autorelease];
+    unsigned long xid = self.force_quit_window;
+
+    if (alert == nil)
+        return;
+
+    [alert.window orderOut:nil];
+    self.force_quit_alert = nil;
+
+    /* A click on the alert took the keyboard from the X11 windows. Give it back if nothing else took it since. */
+    if (self.force_quit_x_was_active && !self.x_active && self.isActive && self.keyWindow == nil)
+        [self activateX:YES];
+
+    if (kind >= 0)
+        DarwinSendControllerNotify(kind, (uint32_t)xid);
+}
+
+- (void) force_quit_button:(NSButton *)sender
+{
+    NSAlert *alert = self.force_quit_alert;
+
+    /* A button of an alert that ended while the mouse was still down must not answer the next alert. */
+    if (alert == nil || ![alert.buttons containsObject:sender])
+        return;
+    [self end_force_quit:sender == [alert.buttons objectAtIndex:1] ? AppleWMForceQuitAccepted
+                                                                   : AppleWMForceQuitDeclined];
+}
+
+- (void) offer_force_quit:(unsigned long)xid flags:(unsigned int)flags title:(NSString *)raw_title owner:(int)owner
+{
+    NSString *title, *header, *message;
+    NSAlert *alert;
+    NSButton *button;
+    NSUInteger generation;
+
+    /* The window manager has no alert to wait for, so it learns at once that this offer ends. */
+    if (self.force_quit_alert != nil) {
+        DarwinSendControllerNotify(AppleWMForceQuitDeclined, (uint32_t)xid);
+        return;
+    }
+
+    title = force_quit_title(raw_title != nil ? raw_title : @"");
+    if ([title length] > 0)
+        header = [NSString
+            stringWithFormat:NSLocalizedString(@"“%@” is not responding.", @"Force quit alert title"), title];
+    else
+        header = NSLocalizedString(@"An X11 application is not responding.", @"Force quit alert title");
+
+    if (flags & AppleWMForceQuitLocal)
+        message = [NSString stringWithFormat:NSLocalizedString(
+                                @"If you force it to quit, X11 closes all of its windows at once. You lose any unsaved "
+                                @"changes. If it does not quit in %d seconds, X11 stops it.",
+                                @"Force quit alert message"),
+                            AppleWMForceQuitTermGrace];
+    else
+        message = NSLocalizedString(
+            @"If you force it to quit, X11 disconnects the application and closes all of its windows. You lose any "
+            @"unsaved changes.",
+            @"Force quit alert message");
+
+    alert = [[[NSAlert alloc] init] autorelease];
+    alert.alertStyle = NSAlertStyleWarning;
+    alert.messageText = header;
+    alert.informativeText = message;
+    [alert addButtonWithTitle:NSLocalizedString(@"Wait", @"Force quit alert button")];
+    [alert addButtonWithTitle:NSLocalizedString(@"Force Quit", @"Force quit alert button")];
+
+    /* Without runModal, the buttons need their own action. */
+    for (button in alert.buttons) {
+        button.target = self;
+        button.action = @selector(force_quit_button:);
+    }
+
+    self.force_quit_alert = alert;
+    self.force_quit_window = xid;
+    self.force_quit_owner = owner;
+    self.force_quit_x_was_active = NO;
+    generation = ++self.force_quit_generation;
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(FORCE_QUIT_TIMEOUT * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (self.force_quit_alert != nil && self.force_quit_generation == generation)
+            [self end_force_quit:AppleWMForceQuitDeclined];
+    });
+
+    /* The alert must show above every X11 window, in every Space, and must not take the keyboard from the window the
+     * user types in. Rooted X11 windows sit at levels up to 23 unless RandR captures the display.
+     */
+    [alert layout];
+    alert.window.level = XQuartzIsRootless ? NSModalPanelWindowLevel
+                                           : MAX(NSMainMenuWindowLevel + 1, XQuartzShieldingWindowLevel + 2);
+    alert.window.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace |
+                                      NSWindowCollectionBehaviorFullScreenAuxiliary;
+    if ([alert.window isKindOfClass:[NSPanel class]]) {
+        NSPanel *panel = (NSPanel *)alert.window;
+
+        panel.becomesKeyOnlyIfNeeded = YES;
+    }
+    [alert.window center];
+    [alert.window orderFrontRegardless];
+}
+
+- (void) cancel_force_quit:(unsigned long)xid owner:(int)owner
+{
+    /* Only the client of the offer can close the alert. */
+    if (self.force_quit_alert == nil || owner != self.force_quit_owner || (xid != 0 && xid != self.force_quit_window))
+        return;
+    [self end_force_quit:-1];
+}
+
+#pragma mark Accessibility
+
+- (OSX_BOOL) accessibility_x_focused
+{
+    return self.x_active && self.isActive && self.keyWindow == nil;
+}
+
+- (X11AccessibilityWindow *) accessibility_window_for_native_id:(uint32_t)native_id
+{
+    return self.ax_windows_by_id[@(native_id)];
+}
+
+/* The X11 window that the window manager last activated, whether or not an AppKit window is main. */
+- (X11AccessibilityWindow *) accessibility_main_x11_window
+{
+    for (X11AccessibilityWindow *window in self.ax_windows)
+        if (window.state.flags & XQuartzAXWindowMain)
+            return window;
+    return nil;
+}
+
+/* The main and focused windows can change without a new snapshot: XQuartz activates or deactivates, or an AppKit
+ * window becomes main or key. AppKit posts the notifications for changes between its own windows.
+ */
+- (void) update_accessibility_focus
+{
+    id const main = self.accessibilityMainWindow;
+    id const focused = self.accessibilityFocusedWindow;
+    Class const x11 = X11AccessibilityWindow.class;
+
+    if (main != self.ax_main_element) {
+        OSX_BOOL const involves_x11 = [main isKindOfClass:x11] || [self.ax_main_element isKindOfClass:x11];
+        self.ax_main_element = main;
+        if (involves_x11)
+            NSAccessibilityPostNotification(main ?: self, NSAccessibilityMainWindowChangedNotification);
+    }
+
+    if (focused != self.ax_focused_element) {
+        OSX_BOOL const involves_x11 = [focused isKindOfClass:x11] || [self.ax_focused_element isKindOfClass:x11];
+        self.ax_focused_element = focused;
+        if (involves_x11) {
+            NSAccessibilityPostNotification(focused ?: self, NSAccessibilityFocusedWindowChangedNotification);
+            NSAccessibilityPostNotification(focused ?: self, NSAccessibilityFocusedUIElementChangedNotification);
+        }
+    }
+}
+
+- (void) accessibility_focus_changed:(NSNotification *)notification
+{
+    [self update_accessibility_focus];
+}
+
+- (void) update_accessibility_windows:(NSArray<X11AccessibilityWindowState *> *)states
+{
+    NSMutableArray<X11AccessibilityWindow *> * const windows = [NSMutableArray arrayWithCapacity:states.count];
+    NSMutableDictionary<NSNumber *, X11AccessibilityWindow *> * const by_id =
+        [NSMutableDictionary dictionaryWithCapacity:states.count];
+    NSMutableArray<X11AccessibilityWindow *> * const created = [NSMutableArray array];
+
+    if (@available(macOS 10.10, *)) {
+        for (X11AccessibilityWindowState *state in states) {
+            NSNumber * const key = @(state.native_id);
+            X11AccessibilityWindow *window = self.ax_windows_by_id[key];
+
+            if (window) {
+                [window updateState:state];
+            } else {
+                window = [[[X11AccessibilityWindow alloc] initWithState:state] autorelease];
+                [created addObject:window];
+            }
+            [windows addObject:window];
+            by_id[key] = window;
+        }
+    }
+
+    for (NSNumber *key in self.ax_windows_by_id) {
+        X11AccessibilityWindow * const window = self.ax_windows_by_id[key];
+
+        if (!by_id[key]) {
+            NSAccessibilityPostNotification(window, NSAccessibilityUIElementDestroyedNotification);
+            [window invalidate];
+        }
+    }
+
+    self.ax_windows = windows;
+    self.ax_windows_by_id = by_id;
+
+    for (X11AccessibilityWindow *window in created)
+        NSAccessibilityPostNotification(window, NSAccessibilityWindowCreatedNotification);
+
+    [self update_accessibility_focus];
+}
+
+- (NSArray *) accessibilityWindows
+{
+    NSArray * const windows = [super accessibilityWindows];
+
+    return self.ax_windows.count ? [windows ?: @[] arrayByAddingObjectsFromArray:self.ax_windows] : windows;
+}
+
+- (NSArray *) accessibilityChildren
+{
+    NSArray * const children = [super accessibilityChildren];
+
+    return self.ax_windows.count ? [children ?: @[] arrayByAddingObjectsFromArray:self.ax_windows] : children;
+}
+
+- (id) accessibilityMainWindow
+{
+    return self.mainWindow ? [super accessibilityMainWindow] : self.accessibility_main_x11_window;
+}
+
+- (id) accessibilityFocusedWindow
+{
+    if (self.keyWindow)
+        return [super accessibilityFocusedWindow];
+    return self.accessibility_x_focused ? self.accessibility_main_x11_window : nil;
+}
+
+- (id) accessibilityFocusedUIElement
+{
+    if (self.keyWindow)
+        return [super accessibilityFocusedUIElement];
+    return self.accessibility_x_focused ? self.accessibility_main_x11_window : nil;
+}
+
+/* point is in AppKit screen coordinates. Away from its windows, AppKit answers with the menu bar. */
+- (id) accessibilityHitTest:(NSPoint)point
+{
+    id const hit = [super accessibilityHitTest:point];
+    id const hit_window = [hit respondsToSelector:@selector(accessibilityWindow)] ? [hit accessibilityWindow] : nil;
+
+    if ([hit isKindOfClass:NSWindow.class] || [hit_window isKindOfClass:NSWindow.class])
+        return hit;
+    for (X11AccessibilityWindow *window in self.ax_windows)
+        if (!window.isAccessibilityMinimized && NSPointInRect(point, window.accessibilityFrame))
+            return window;
+    return hit;
+}
+
 /* This will end up at the end of the responder chain. */
 - (void) copy:sender
 {
-    DarwinSendDDXEvent(kXquartzPasteboardNotify, 1,
-                       AppleWMCopyToPasteboard);
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzPasteboardNotify\n");
+        AppleWMSendEvent(AppleWMPasteboardNotify,
+                         AppleWMPasteboardNotifyMask,
+                         AppleWMCopyToPasteboard, 0);
+    });
 }
 
 @end
@@ -613,6 +1151,34 @@ X11ApplicationSetCanQuit(int state)
 }
 
 void
+X11ApplicationSetUserAttention(int level)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [X11App set_user_attention:level];
+    });
+}
+
+void
+X11ApplicationOfferForceQuit(unsigned long xid, unsigned int flags, const char *title, unsigned int title_length,
+                             int owner)
+{
+    NSString *string = [[NSString alloc] initWithBytes:title length:title_length encoding:NSUTF8StringEncoding];
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [X11App offer_force_quit:xid flags:flags title:string owner:owner];
+        [string release];
+    });
+}
+
+void
+X11ApplicationCancelForceQuit(unsigned long xid, int owner)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [X11App cancel_force_quit:xid owner:owner];
+    });
+}
+
+void
 X11ApplicationServerReady(void)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -637,6 +1203,20 @@ X11ApplicationLaunchClient(const char *cmd)
             [X11App launch_client:string];
         });
     }
+}
+
+static _Atomic unsigned accessibility_snapshot_serial;
+
+void
+X11ApplicationSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *states)
+{
+    /* Each snapshot is complete, so the main thread takes only the newest one that is queued. */
+    unsigned const serial = atomic_fetch_add(&accessibility_snapshot_serial, 1) + 1;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (serial != atomic_load(&accessibility_snapshot_serial))
+            return;
+        [X11App update_accessibility_windows:states];
+    });
 }
 
 /* This is a special function in that it is run from the *SERVER* thread and
@@ -735,6 +1315,9 @@ create_thread(void *(*func)(void *), void *arg)
     pthread_attr_init(&attr);
     pthread_attr_setscope(&attr, PTHREAD_SCOPE_SYSTEM);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (&pthread_attr_set_qos_class_np) {
+        pthread_attr_set_qos_class_np(&attr, QOS_CLASS_USER_INITIATED, 0);
+    }
     pthread_create(&tid, &attr, func, arg);
     pthread_attr_destroy(&attr);
 
@@ -750,7 +1333,8 @@ xpbproxy_x_thread(void *args)
     return NULL;
 }
 
-void
+/* called from quartzStartup.c via server_main() */
+int
 X11ApplicationMain(int argc, char **argv, char **envp)
 {
 #ifdef DEBUG
@@ -761,24 +1345,49 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         X11App = (X11Application *)[X11Application sharedApplication];
         [X11App read_defaults];
 
-        [NSBundle loadNibNamed:@"main" owner:NSApp];
-        [NSNotificationCenter.defaultCenter addObserver:NSApp
+        [NSBundle loadNibNamed:@"main" owner:X11App.controller];
+        [NSNotificationCenter.defaultCenter addObserver:X11App
                                                selector:@selector (became_key:)
                                                    name:NSWindowDidBecomeKeyNotification
                                                  object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:NSApp
+                                               selector:@selector (screen_params_changed:)
+                                                   name:NSApplicationDidChangeScreenParametersNotification
+                                                 object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:NSApp
+                                               selector:@selector (user_attention_became_active:)
+                                                   name:NSApplicationDidBecomeActiveNotification
+                                                 object:nil];
+        for (NSNotificationName name in @[NSApplicationDidBecomeActiveNotification,
+                                          NSApplicationDidResignActiveNotification,
+                                          NSWindowDidBecomeMainNotification,
+                                          NSWindowDidResignMainNotification,
+                                          NSWindowDidBecomeKeyNotification,
+                                          NSWindowDidResignKeyNotification]) {
+            [NSNotificationCenter.defaultCenter addObserver:NSApp
+                                                   selector:@selector (accessibility_focus_changed:)
+                                                       name:name
+                                                     object:nil];
+        }
 
         /*
          * The xpr Quartz mode is statically linked into this server.
          * Initialize all the Quartz functions.
+         * Implemented in xprScreen.c
          */
         QuartzModeBundleInit();
 
         /* Calculate the height of the menubar so we can avoid it. */
-        aquaMenuBarHeight = NSApp.mainMenu.menuBarHeight;
-        if (!aquaMenuBarHeight) {
-            NSScreen* primaryScreen = NSScreen.screens[0];
-            aquaMenuBarHeight = NSHeight(primaryScreen.frame) - NSMaxY(primaryScreen.visibleFrame);
-        }
+        RefreshMenuBarHeight(NO);
+
+        /* The user can change the menu bar auto-hide setting while we run. */
+        [NSNotificationCenter.defaultCenter
+            addObserverForName:NSApplicationDidChangeScreenParametersNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *note) {
+            RefreshMenuBarHeight(YES);
+        }];
 
         eventTranslationQueue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.NSEventsToX11EventsQueue", NULL);
         assert(eventTranslationQueue != NULL);
@@ -795,6 +1404,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         }
 
         /* Tell the server thread that it can proceed */
+        /* this starts the X11 Server thread */
+        /* implemented in quartzStartup.c */
         QuartzInitServer(argc, argv, envp);
 
         /* This must be done after QuartzInitServer because it can result in
@@ -813,6 +1424,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
 
     [NSApp run];
     /* not reached */
+	return EXIT_SUCCESS;
 }
 
 @implementation X11Application (Private)
@@ -904,7 +1516,7 @@ wait_for_mieq_init(void);
                            [e type] == NSOtherMouseDragged ||
                            [e type] == NSRightMouseDragged ||
                            [e type] == NSMouseMoved ||
-                           [e type] == NSTabletPoint || 
+                           [e type] == NSTabletPoint ||
                            [e type] == NSScrollWheel;
 
     isTabletEvent = ([e type] == NSTabletPoint) ||
@@ -987,7 +1599,7 @@ wait_for_mieq_init(void);
                                 NX_DEVICELCTLKEYMASK | NX_DEVICERCTLKEYMASK,
                                 NX_DEVICELCTLKEYMASK);
     modifierFlags = ensure_flag(modifierFlags, NX_SHIFTMASK,
-                                NX_DEVICELSHIFTKEYMASK | NX_DEVICERSHIFTKEYMASK, 
+                                NX_DEVICELSHIFTKEYMASK | NX_DEVICERSHIFTKEYMASK,
                                 NX_DEVICELSHIFTKEYMASK);
     modifierFlags = ensure_flag(modifierFlags, NX_COMMANDMASK,
                                 NX_DEVICELCMDKEYMASK | NX_DEVICERCMDKEYMASK,
@@ -1103,7 +1715,7 @@ handle_mouse:
             else
                 DarwinSendTabletEvents(darwinTabletCurrent, ProximityOut, 0,
                                        location.x, location.y, pressure,
-                                       tilt.x, tilt.y);
+                                       tilt.x, -tilt.y);
             return;
         }
 
@@ -1117,7 +1729,7 @@ handle_mouse:
             if (needsProximityIn) {
                 DarwinSendTabletEvents(darwinTabletCurrent, ProximityIn, 0,
                                        location.x, location.y, pressure,
-                                       tilt.x, tilt.y);
+                                       tilt.x, -tilt.y);
 
                 needsProximityIn = NO;
             }
@@ -1159,7 +1771,7 @@ handle_mouse:
         } else {
             DarwinSendTabletEvents(pDev, ev_type, ev_button,
                                    location.x, location.y, pressure,
-                                   tilt.x, tilt.y);
+                                   tilt.x, -tilt.y);
         }
 
         break;
@@ -1186,7 +1798,7 @@ handle_mouse:
         else
             DarwinSendTabletEvents(darwinTabletCurrent, ProximityOut, 0,
                                    location.x, location.y, pressure,
-                                   tilt.x, tilt.y);
+                                   tilt.x, -tilt.y);
         break;
 
     case NSScrollWheel:
@@ -1203,16 +1815,16 @@ handle_mouse:
         if (source) {
             double lineHeight = CGEventSourceGetPixelsPerLine(source);
             CFRelease(source);
-            
+
             /* There's no real reason for the 1/5 ratio here other than that
              * it feels like a good ratio after some testing.
              */
-            
+
             deltaX *= lineHeight / 5.0;
             deltaY *= lineHeight / 5.0;
         }
 #endif
-        
+
         if (XQuartzScrollInDeviceDirection &&
             [e isDirectionInvertedFromDevice]) {
             deltaX *= -1;
@@ -1246,7 +1858,7 @@ handle_mouse:
                 }
 
                 /* Eat up the deficit, but ensure that something is
-                 * always sent 
+                 * always sent
                  */
                 if (fabs(deltaX) > fabs(deficit_x)) {
                     deltaX -= deficit_x;
@@ -1279,7 +1891,7 @@ handle_mouse:
                 }
 
                 /* Eat up the deficit, but ensure that something is
-                 * always sent 
+                 * always sent
                  */
                 if (fabs(deltaY) > fabs(deficit_y)) {
                     deltaY -= deficit_y;
@@ -1317,7 +1929,9 @@ handle_mouse:
          */
         static int force_resync_keymap = YES;
         if (force_resync_keymap) {
-            DarwinSendDDXEvent(kXquartzReloadKeymap, 0);
+            XQuartzPerformOnX11Thread(^{
+                DarwinKeyboardReloadHandler();
+            });
             force_resync_keymap = NO;
         }
     }

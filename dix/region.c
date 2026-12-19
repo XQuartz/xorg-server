@@ -402,7 +402,7 @@ RegionRectAlloc(RegionPtr pRgn, int n)
  *
  *-----------------------------------------------------------------------
  */
-_X_INLINE static int
+static inline int
 RegionCoalesce(RegionPtr pReg,  /* Region to coalesce                */
                int prevStart,   /* Index of start of previous band   */
                int curStart)
@@ -487,7 +487,7 @@ RegionCoalesce(RegionPtr pReg,  /* Region to coalesce                */
  *-----------------------------------------------------------------------
  */
 
-_X_INLINE static Bool
+static inline Bool
 RegionAppendNonO(RegionPtr pReg, BoxPtr r, BoxPtr rEnd, int y1, int y2)
 {
     BoxPtr pNextRect;
@@ -1309,6 +1309,11 @@ RegionValidate(RegionPtr badreg, Bool *pOverlap)
     for (i = 0; i < numRI; i++)
         xfreeData(&ri[i].reg);
     free(ri);
+    /* ri[0].reg.data aliased badreg->data before RegionRectAlloc() could have
+     * reallocated it above, so badreg->data may now be a stale pointer to
+     * memory already freed by xfreeData() or by the realloc() itself.
+     */
+    badreg->data = NULL;
     return RegionBreak(badreg);
 }
 

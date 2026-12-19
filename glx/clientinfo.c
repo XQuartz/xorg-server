@@ -24,9 +24,9 @@
 #include <dix-config.h>
 #endif
 
+#include "misc.h"
 #include "glxserver.h"
 #include "indirect_dispatch.h"
-#include "glxbyteorder.h"
 #include "unpack.h"
 
 static int
@@ -71,6 +71,8 @@ set_client_info(__GLXclientState * cl, xGLXSetClientInfoARBReq * req,
 
     free(cl->GLClientextensions);
     cl->GLClientextensions = strdup(gl_extensions);
+    if (!cl->GLClientextensions)
+        return BadAlloc;
 
     return 0;
 }

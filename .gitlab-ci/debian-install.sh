@@ -5,17 +5,13 @@ set -o xtrace
 
 # Packages which are needed by this script, but not for the xserver build
 EPHEMERAL="
-	libcairo2-dev
-	libevdev-dev
-	libexpat-dev
-	libgles2-mesa-dev
-	libinput-dev
-	libxkbcommon-dev
 	x11-utils
 	x11-xserver-utils
 	xauth
 	xvfb
 	"
+
+apt update
 
 apt-get install -y \
 	$EPHEMERAL \
@@ -34,7 +30,7 @@ apt-get install -y \
 	libcairo2 \
 	libcairo2-dev \
 	libdbus-1-dev \
-	libdmx-dev \
+	libdecor-0-dev \
 	libdrm-dev \
 	libegl1-mesa-dev \
 	libepoxy-dev \
@@ -47,12 +43,13 @@ apt-get install -y \
 	libgles2 \
 	libglx-mesa0 \
 	libinput10 \
+	libinput-dev \
 	libnvidia-egl-wayland-dev \
 	libpango1.0-0 \
 	libpango1.0-dev \
-	libpciaccess-dev \
 	libpixman-1-dev \
 	libselinux1-dev \
+	libspice-protocol-dev \
 	libsystemd-dev \
 	libtool \
 	libudev-dev \
@@ -62,6 +59,9 @@ apt-get install -y \
 	libx11-xcb-dev \
 	libxau-dev \
 	libxaw7-dev \
+	libxcb-damage0-dev \
+	libxcb-dri2-0-dev \
+	libxcb-dri3-dev \
 	libxcb-glx0-dev \
 	libxcb-icccm4-dev \
 	libxcb-image0-dev \
@@ -71,11 +71,16 @@ apt-get install -y \
 	libxcb-render0-dev \
 	libxcb-shape0-dev \
 	libxcb-shm0-dev \
+	libxcb-sync-dev \
 	libxcb-util0-dev \
 	libxcb-xf86dri0-dev \
+	libxcb-xinput-dev \
 	libxcb-xkb-dev \
 	libxcb-xv0-dev \
 	libxcb1-dev \
+	libxcursor-dev \
+	libxcvt-dev \
+	libxdamage-dev \
 	libxdmcp-dev \
 	libxext-dev \
 	libxfixes-dev \
@@ -87,21 +92,30 @@ apt-get install -y \
 	libxmu-dev \
 	libxmuu-dev \
 	libxpm-dev \
+	libxrandr-dev \
 	libxrender-dev \
 	libxres-dev \
 	libxshmfence-dev \
+	libxss-dev \
 	libxt-dev \
 	libxtst-dev \
 	libxv-dev \
+	libxvmc-dev \
+	libxxf86vm-dev \
 	libz-mingw-w64-dev \
+	linux-libc-dev \
 	mesa-common-dev \
 	meson \
 	mingw-w64-tools \
 	nettle-dev \
 	pkg-config \
+	python3-attr \
+	python3-jinja2 \
+	python3-pytest \
 	python3-mako \
 	python3-numpy \
 	python3-six \
+	valgrind \
 	weston \
 	x11-xkb-utils \
 	xfonts-utils \
@@ -113,45 +127,67 @@ apt-get install -y \
 
 cd /root
 
-# xserver requires libxcvt
-git clone https://gitlab.freedesktop.org/xorg/lib/libxcvt.git --depth 1 --branch=libxcvt-0.1.0
-cd libxcvt
+# Xwayland requires drm 2.4.116 for drmSyncobjEventfd
+# but Debian bookworm has only 2.4.114
+git clone https://gitlab.freedesktop.org/mesa/drm --depth 1 --branch=libdrm-2.4.116
+cd drm
 meson _build
 ninja -C _build -j${FDO_CI_CONCURRENT:-4} install
 cd ..
-rm -rf libxcvt
+rm -rf drm
 
-# xserver requires xorgproto >= 2022.2 for XWAYLAND
-git clone https://gitlab.freedesktop.org/xorg/proto/xorgproto.git --depth 1 --branch=xorgproto-2022.2
+# xserver requires xorgproto >= 2025.1 for _X_FALLTHROUGH
+# but Debian bookworm has only 2022.1
+git clone https://gitlab.freedesktop.org/xorg/proto/xorgproto.git --depth 1 --branch=xorgproto-2025.1
 pushd xorgproto
 ./autogen.sh
 make -j${FDO_CI_CONCURRENT:-4} install
 popd
 rm -rf xorgproto
 
-# wayland-protocols requires wayland-scanner 1.20, but Debian bullseye has 1.18 only
-git clone https://gitlab.freedesktop.org/wayland/wayland.git --depth 1 --branch=1.21.0
+# xserver requires xtrans >= 1.5.1 to build with gcc 12
+# but Debian bookworm has only 1.4.0
+git clone https://gitlab.freedesktop.org/xorg/lib/libxtrans.git --depth 1 --branch=xtrans-1.6.0
+pushd libxtrans
+./autogen.sh
+make -j${FDO_CI_CONCURRENT:-4} install
+popd
+rm -rf libxtrans
+
+# Xorg prefers libpciaccess >= 0.19
+# but Debian bookworm has only 0.17
+git clone https://gitlab.freedesktop.org/xorg/lib/libpciaccess.git --depth 1 --branch=libpciaccess-0.19
+pushd libpciaccess
+meson setup _build
+meson compile -C _build
+meson install -C _build
+popd
+rm -rf libpciaccess
+
+# wayland-protocols 1.38 requires either wayland-scanner 1.23 or a build with
+# dtd_validation=false, but Debian bookworm has only 1.21 w/ dtd_validation=true
+git clone https://gitlab.freedesktop.org/wayland/wayland.git --depth 1 --branch=1.26.0
 cd wayland
 meson -Dtests=false -Ddocumentation=false -Ddtd_validation=false _build
 ninja -C _build -j${FDO_CI_CONCURRENT:-4} install
 cd ..
 rm -rf wayland
 
-# Xwayland requires wayland-protocols >= 1.28, but Debian bullseye has 1.20 only
-git clone https://gitlab.freedesktop.org/wayland/wayland-protocols.git --depth 1 --branch=1.28
+# Xwayland requires wayland-protocols >= 1.38, but Debian bookworm has 1.31 only
+git clone https://gitlab.freedesktop.org/wayland/wayland-protocols.git --depth 1 --branch=1.38
 cd wayland-protocols
 meson _build
 ninja -C _build -j${FDO_CI_CONCURRENT:-4} install
 cd ..
 rm -rf wayland-protocols
 
-# Install libdecor for Xwayland
-git clone https://gitlab.gnome.org/jadahl/libdecor.git --depth 1 --branch=0.1.0
-cd libdecor
-meson _build -D{demo,install_demo}=false
+# Install libei for Xwayland, as Debian didn't add until trixie
+git clone https://gitlab.freedesktop.org/libinput/libei.git --depth 1 --branch=1.0.0
+cd libei
+meson setup _build -Dtests=disabled -Ddocumentation=[] -Dliboeffis=enabled
 ninja -C _build -j${FDO_CI_CONCURRENT:-4} install
 cd ..
-rm -rf libdecor
+rm -rf libei
 
 git clone https://gitlab.freedesktop.org/mesa/piglit.git
 cd piglit
@@ -160,10 +196,8 @@ cd ..
 
 git clone https://gitlab.freedesktop.org/xorg/test/xts
 cd xts
-git checkout dbbfa96c036e596346147081cbceda136e7c86c1
-# Using -fcommon until we get a proper fix into xtst.
-# See discussion at https://gitlab.freedesktop.org/xorg/xserver/-/merge_requests/913
-CFLAGS=-fcommon ./autogen.sh
+git checkout 12a887c2c72c4258962b56ced7b0aec782f1ffed
+./autogen.sh
 xvfb-run make -j${FDO_CI_CONCURRENT:-4}
 cd ..
 

@@ -17,7 +17,9 @@ is" without express or implied warranty.
 #endif
 
 #include <X11/X.h>
+#include <X11/Xdefs.h>
 #include <X11/Xproto.h>
+
 #include "gcstruct.h"
 #include "windowstr.h"
 #include "pixmapstr.h"
@@ -82,7 +84,7 @@ xnestCreateGC(GCPtr pGC)
                                      xnestDefaultDrawables[pGC->depth],
                                      0L, NULL);
 
-    return True;
+    return TRUE;
 }
 
 void

@@ -304,6 +304,9 @@ AnimCursorCreate(CursorPtr *cursors, CARD32 *deltas, int ncursor,
     int rc = BadAlloc, i;
     AnimCurPtr ac;
 
+    if (ncursor <= 0)
+        return BadValue;
+
     for (i = 0; i < screenInfo.numScreens; i++)
         if (!GetAnimCurScreen(screenInfo.screens[i]))
             return BadImplementation;
@@ -336,8 +339,8 @@ AnimCursorCreate(CursorPtr *cursors, CARD32 *deltas, int ncursor,
 
     /* security creation/labeling check */
     if (ac->timer)
-        rc = XaceHook(XACE_RESOURCE_ACCESS, client, cid, RT_CURSOR, pCursor,
-                      RT_NONE, NULL, DixCreateAccess);
+        rc = XaceHookResourceAccess(client, cid, X11_RESTYPE_CURSOR, pCursor,
+                      X11_RESTYPE_NONE, NULL, DixCreateAccess);
 
     if (rc != Success) {
         TimerFree(ac->timer);

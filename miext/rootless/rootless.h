@@ -70,6 +70,9 @@ typedef struct _RootlessWindowRec {
 
     unsigned int is_drawing:1;  // Currently drawing?
     unsigned int is_reorder_pending:1;
+    /* The frame size is not yet width and height. Rootless sets this only for a window that is neither realized nor
+       drawing. Call RootlessFlushPendingResize before any use of wid that depends on the frame size. */
+    unsigned int is_resize_pending:1;
     unsigned int is_offscreen:1;
     unsigned int is_obscured:1;
 } RootlessWindowRec, *RootlessWindowPtr;
@@ -114,7 +117,8 @@ typedef Bool (*RootlessCreateFrameProc)
 
 /*
  * Destroy a frame.
- *  Drawing is stopped and all updates are flushed before this is called.
+ *  The caller must stop drawing before it calls this.
+ *  The frame record stays valid until this returns.
  *
  *  wid         Frame id
  */
@@ -123,7 +127,7 @@ typedef void (*RootlessDestroyFrameProc)
 
 /*
  * Move a frame on screen.
- *  Drawing is stopped and all updates are flushed before this is called.
+ *  The caller must stop drawing before it calls this.
  *
  *  wid         Frame id
  *  pScreen     Screen to move the new frame to
@@ -134,13 +138,16 @@ typedef void (*RootlessMoveFrameProc)
 
 /*
  * Resize and move a frame.
- *  Drawing is stopped and all updates are flushed before this is called.
+ *  The caller must stop drawing and flush all updates before it calls this.
  *
  *  wid         Frame id
  *  pScreen     Screen to move the new frame to
  *  newX, newY  New position of the frame
  *  newW, newH  New size of the frame
  *  gravity     Gravity for window contents (rl_gravity_enum).
+ *
+ *  Rootless does not call this for every size change. It calls this once for an unrealized window, before the frame
+ *  is used.
  */
 typedef void (*RootlessResizeFrameProc)
  (RootlessFrameID wid, ScreenPtr pScreen,
@@ -149,8 +156,8 @@ typedef void (*RootlessResizeFrameProc)
 
 /*
  * Change frame ordering (AKA stacking, layering).
- *  Drawing is stopped before this is called. Unmapped frames are mapped by
- *  setting their ordering.
+ *  The caller must stop drawing before it calls this. Unmapped frames are
+ *  mapped by setting their ordering.
  *
  *  wid         Frame id
  *  nextWid     Frame id of frame that is now above this one or NULL if this
@@ -161,7 +168,7 @@ typedef void (*RootlessRestackFrameProc)
 
 /*
  * Change frame's shape.
- *  Drawing is stopped before this is called.
+ *  The caller must stop drawing before it calls this.
  *
  *  wid         Frame id
  *  pNewShape   New shape for the frame (in frame-local coordinates)
@@ -172,6 +179,7 @@ typedef void (*RootlessReshapeFrameProc)
 
 /*
  * Unmap a frame.
+ *  The caller must stop drawing before it calls this.
  *
  *  wid         Frame id
  */
@@ -202,10 +210,10 @@ typedef void (*RootlessStopDrawingProc)
 
 /*
  * Flush drawing updates to the screen.
- *  Drawing is stopped before this is called.
+ *  The caller must stop drawing before it calls this.
  *
  *  wid         Frame id
- *  pDamage     Region containing all the changed pixels in frame-lcoal
+ *  pDamage     Region containing all the changed pixels in frame-local
  *              coordinates. This is clipped to the window's clip.
  */
 typedef void (*RootlessUpdateRegionProc)
@@ -354,6 +362,11 @@ void RootlessUpdateScreenPixmap(ScreenPtr pScreen);
  * Reposition all windows on a screen to their correct positions.
  */
 void RootlessRepositionWindows(ScreenPtr pScreen);
+
+/*
+ * Move all windows on a screen to their correct positions, and keep their stacking order.
+ */
+void RootlessMoveWindows(ScreenPtr pScreen);
 
 /*
  * Bring all windows to the front of the native stack

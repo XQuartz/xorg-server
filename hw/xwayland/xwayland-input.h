@@ -46,11 +46,17 @@ struct xwl_pointer_warp_emulator {
     struct zwp_locked_pointer_v1 *locked_pointer;
 };
 
+struct xwl_cursor_pixmap {
+    struct xorg_list link;
+    PixmapPtr pixmap;
+};
+
 struct xwl_cursor {
     void (* update_proc) (struct xwl_cursor *);
     struct wl_surface *surface;
     struct wl_callback *frame_cb;
     Bool needs_update;
+    struct xorg_list pending_pixmaps;
 };
 
 struct xwl_seat {
@@ -76,12 +82,15 @@ struct xwl_seat {
     struct xwl_window *tablet_focus_window;
     uint32_t id;
     uint32_t pointer_enter_serial;
+    uint8_t pointer_enter_count;
+    Bool caps_initialized;
     struct xorg_list link;
     CursorPtr x_cursor;
     OsTimerPtr x_cursor_timer;
     CursorPtr pending_x_cursor;
     struct xwl_cursor cursor;
-    WindowPtr last_xwindow;
+    struct xwl_window *last_focus_window;
+    OsTimerPtr pointer_leave_timer;
 
     uint32_t pointer_gesture_swipe_fingers;
     uint32_t pointer_gesture_pinch_fingers;
@@ -125,6 +134,10 @@ struct xwl_seat {
     struct xorg_list tablet_tools;
     struct xorg_list tablet_pads;
     struct zwp_xwayland_keyboard_grab_v1 *keyboard_grab;
+
+    char *seat_name;
+    DeviceIntPtr master_pointer;
+    DeviceIntPtr master_keyboard;
 };
 
 struct xwl_tablet {
@@ -148,8 +161,9 @@ struct xwl_tablet_tool {
     double rotation;
     double slider;
 
-    uint32_t buttons_now,
-             buttons_prev;
+    uint32_t buttons;
+    Bool tip;
+    uint32_t effective_buttons;
 
     int32_t wheel_clicks;
 
@@ -190,9 +204,12 @@ struct xwl_tablet_pad {
     struct xorg_list pad_group_list;
 };
 
+void xwl_seat_leave_ptr(struct xwl_seat *xwl_seat, Bool focus_lost);
+void xwl_seat_leave_kbd(struct xwl_seat *xwl_seat);
+
 void xwl_seat_destroy(struct xwl_seat *xwl_seat);
 
-void xwl_seat_clear_touch(struct xwl_seat *xwl_seat, WindowPtr window);
+void xwl_seat_clear_touch(struct xwl_seat *xwl_seat, struct xwl_window *xwl_window);
 
 void xwl_seat_emulate_pointer_warp(struct xwl_seat *xwl_seat,
                                    struct xwl_window *xwl_window,
@@ -208,5 +225,6 @@ void xwl_seat_confine_pointer(struct xwl_seat *xwl_seat,
 void xwl_seat_unconfine_pointer(struct xwl_seat *xwl_seat);
 
 void xwl_screen_release_tablet_manager(struct xwl_screen *xwl_screen);
+void xwl_screen_release_input_extensions(struct xwl_screen *xwl_screen);
 
 #endif /* XWAYLAND_INPUT_H */

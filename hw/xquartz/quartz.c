@@ -73,7 +73,7 @@
 
 // These are vended by the Objective-C runtime, but they are unfortunately
 // not available as API in the macOS SDK.  We are following suit with swift
-// and clang in declaring them inline here.  They canot be removed or changed
+// and clang in declaring them inline here.  They cannot be removed or changed
 // in the OS without major bincompat ramifications.
 //
 // These were added in macOS 10.7.
@@ -117,7 +117,7 @@ QuartzAddScreen(int index,
     // The clang static analyzer thinks we leak displayInfo here
 #ifndef __clang_analyzer__
     // allocate space for private per screen Quartz specific storage
-    QuartzScreenPtr displayInfo = calloc(sizeof(QuartzScreenRec), 1);
+    QuartzScreenPtr displayInfo = calloc(1, sizeof(QuartzScreenRec));
 
     // QUARTZ_PRIV(pScreen) = displayInfo;
     dixSetPrivate(&pScreen->devPrivates, quartzScreenKey, displayInfo);
@@ -166,6 +166,10 @@ QuartzBlockHandler(void *blockData, void *pTimeout)
         objc_autoreleasePoolPop(poolToken);
     }
     poolToken = objc_autoreleasePoolPush();
+    
+    XQuartzPumpRunLoop();
+
+    QuartzAccessibilityFlush(pTimeout);
 }
 
 /*
@@ -174,7 +178,7 @@ QuartzBlockHandler(void *blockData, void *pTimeout)
 static void
 QuartzWakeupHandler(void *blockData, int result)
 {
-    /* nothing here */
+    XQuartzPumpRunLoop();
 }
 
 /*
@@ -217,6 +221,8 @@ QuartzInitOutput(int argc,
 
     // Do display mode specific initialization
     quartzProcs->DisplayInit();
+
+    QuartzAccessibilityInit();
 }
 
 /*
@@ -242,6 +248,9 @@ QuartzUpdateScreens(void)
     int x, y, width, height, sx, sy;
     xEvent e;
     BoxRec bounds;
+
+    /* The global coordinates of every window change with the screen origins. */
+    QuartzAccessibilityWindowsChanged();
 
     if (noPseudoramiXExtension || screenInfo.numScreens != 1) {
         /* FIXME: if not using Xinerama, we have multiple screens, and

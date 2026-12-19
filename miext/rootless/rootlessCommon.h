@@ -108,6 +108,9 @@ typedef struct _RootlessScreenRec {
 
     CompositeProcPtr Composite;
     GlyphsProcPtr Glyphs;
+    TrapezoidsProcPtr Trapezoids;
+    TrianglesProcPtr Triangles;
+    CompositeRectsProcPtr CompositeRects;
 
     InstallColormapProcPtr InstallColormap;
     UninstallColormapProcPtr UninstallColormap;
@@ -235,6 +238,18 @@ extern RegionRec rootlessHugeRoot;
 // (e.g. it is visible and has a top-level or root parent)
 Bool IsFramedWindow(WindowPtr pWin);
 
+// TRUE if this window draws into the screen pixmap rather than into a frame.
+Bool RootlessWindowIsScreenBacked(WindowPtr pWin);
+
+// Store the screen pixmap's extent.  FALSE if there is none, or it is empty.
+Bool RootlessGetScreenPixmapBox(ScreenPtr pScreen, BoxPtr pBox);
+
+// Restrict a region to the screen pixmap if the window draws into it.
+void RootlessBoundRegionToScreenPixmap(WindowPtr pWin, RegionPtr pRegion);
+
+// Bound the root's clips to the screen pixmap if the root has no frame.
+void RootlessBoundRootClips(ScreenPtr pScreen);
+
 // Routines that cause regions to get redrawn.
 // DamageRegion and DamageRect are in global coordinates.
 // DamageBox is in window-local coordinates.
@@ -243,6 +258,14 @@ void RootlessDamageRect(WindowPtr pWindow, int x, int y, int w, int h);
 void RootlessDamageBox(WindowPtr pWindow, BoxPtr pBox);
 void RootlessRedisplay(WindowPtr pWindow);
 void RootlessRedisplayScreen(ScreenPtr pScreen);
+void RootlessFlushPendingResize(RootlessWindowRec *winRec);
+
+// As RootlessStopDrawing, but for a frame named directly. Does not process is_reorder_pending. winRec must not be NULL.
+void RootlessStopDrawingFrame(RootlessWindowPtr winRec, Bool flush);
+
+// Give pWin and its descendants back the pixmaps they had before winRec's frame started drawing.
+// For a subtree that left the frame's window tree while the frame was drawing.
+void RootlessRestoreSubtreePixmaps(WindowPtr pWin, RootlessWindowPtr winRec);
 
 void RootlessQueueRedisplay(ScreenPtr pScreen);
 
@@ -258,6 +281,9 @@ void RootlessFlushScreenColormaps(ScreenPtr pScreen);
 
 // Move a window to its proper location on the screen.
 void RootlessRepositionWindow(WindowPtr pWin);
+
+// Move the frame of a window to its proper location on the screen, without restacking it.
+void RootlessMoveWindowFrame(WindowPtr pWin);
 
 // Move the window to its correct place in the physical stacking order.
 void RootlessReorderWindow(WindowPtr pWin);

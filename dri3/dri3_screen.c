@@ -138,9 +138,10 @@ dri3_fd_from_pixmap(PixmapPtr pixmap, CARD16 *stride, CARD32 *size)
     num_fds = info->fds_from_pixmap(screen, pixmap, fds, strides, offsets,
                                     &modifier);
     if (num_fds != 1 || offsets[0] != 0) {
-        int i;
-        for (i = 0; i < num_fds; i++)
+        for (int i = 0; i < num_fds; i++) {
+            BUG_RETURN_VAL(i >= ARRAY_SIZE(fds), -1);
             close(fds[i]);
+        }
         return -1;
     }
 
@@ -183,8 +184,10 @@ cache_formats_and_modifiers(ScreenPtr screen)
     }
 
     ds->formats = calloc(num_formats, sizeof(dri3_dmabuf_format_rec));
-    if (!ds->formats)
+    if (!ds->formats) {
+        free(formats);
         return BadAlloc;
+    }
 
     for (i = 0; i < num_formats; i++) {
         dri3_dmabuf_format_ptr iter = &ds->formats[i];
@@ -205,6 +208,7 @@ cache_formats_and_modifiers(ScreenPtr screen)
     ds->num_formats = i;
     ds->formats_cached = TRUE;
 
+    free(formats);
     return Success;
 }
 
@@ -252,7 +256,7 @@ dri3_get_supported_modifiers(ScreenPtr screen, DrawablePtr drawable,
     }
 
     /* copy the screen mods so we can return an owned allocation */
-    screen_mods = xnfalloc(screen_format->num_modifiers * sizeof(CARD64));
+    screen_mods = XNFalloc(screen_format->num_modifiers * sizeof(CARD64));
     memcpy(screen_mods, screen_format->modifiers,
            screen_format->num_modifiers * sizeof(CARD64));
 
@@ -269,6 +273,26 @@ dri3_get_supported_modifiers(ScreenPtr screen, DrawablePtr drawable,
 
     *num_screen_modifiers = screen_format->num_modifiers;
     *screen_modifiers = screen_mods;
+
+    return Success;
+}
+
+int dri3_import_syncobj(ClientPtr client, ScreenPtr screen, XID id, int fd)
+{
+    const dri3_screen_info_rec *info = dri3_screen_priv(screen)->info;
+    struct dri3_syncobj *syncobj = NULL;
+
+    if (info->version < 4 || !info->import_syncobj)
+        return BadImplementation;
+
+    syncobj = info->import_syncobj(client, screen, id, fd);
+    close(fd);
+
+    if (!syncobj)
+        return BadAlloc;
+
+    if (!AddResource(id, dri3_syncobj_type, syncobj))
+        return BadAlloc;
 
     return Success;
 }

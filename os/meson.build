@@ -54,20 +54,9 @@ if get_option('xdmcp')
     srcs_os += 'xdmcp.c'
 endif
 
-rpc_dep = []
-if get_option('secure-rpc')
-    # prefer libtirpc (if available), otherwise ensure RPC functions are
-    # provided by libc.
-    rpc_dep = dependency('libtirpc', required: false, include_type: 'system')
-    if not (rpc_dep.found() or cc.has_header('rpc/rpc.h'))
-        error('secure-rpc requested, but neither libtirpc or libc RPC support were found')
-    endif
-    # XXX: also check if RPC library provides xdr_opaque_auth, authdes_(sec)create ???
-    srcs_os += 'rpcauth.c'
-endif
-
 os_dep = []
 os_c_args = []
+
 if get_option('xres')
     # Only the XRes extension cares about the client ID.
     os_c_args += '-DCLIENTIDS'
@@ -99,7 +88,6 @@ libxserver_os = static_library('libxserver_os',
         common_dep,
         dl_dep,
         sha1_dep,
-        rpc_dep,
         os_dep,
         dependency('xau')
     ],

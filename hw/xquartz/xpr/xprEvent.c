@@ -52,34 +52,12 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
-#include <dispatch/dispatch.h>
-
-#include "rootlessWindow.h"
 #include "xprEvent.h"
 
 Bool
 QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
 {
     switch (e->subtype) {
-    case kXquartzWindowState:
-        DEBUG_LOG("kXquartzWindowState\n");
-        RootlessNativeWindowStateChanged(xprGetXWindow(e->data[0]),
-                                         e->data[1]);
-        return TRUE;
-
-    case kXquartzWindowMoved:
-        DEBUG_LOG("kXquartzWindowMoved\n");
-        RootlessNativeWindowMoved(xprGetXWindow(e->data[0]));
-        return TRUE;
-
-    case kXquartzBringAllToFront:
-        DEBUG_LOG("kXquartzBringAllToFront\n");
-        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            xp_window_bring_all_to_front();
-        });
-
-        return TRUE;
-
     default:
         return FALSE;
     }

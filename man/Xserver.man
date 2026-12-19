@@ -31,7 +31,7 @@
 Xserver \- X Window System display server
 .SH SYNOPSIS
 .B X
-[option ...]
+[option \&...\&]
 .SH DESCRIPTION
 .I X
 is the generic name for the X Window System display server.  It is
@@ -39,13 +39,15 @@ frequently a link or a copy of the appropriate server binary for
 driving the most frequently used server on a given machine.
 .SH "STARTING THE SERVER"
 The X server is usually started from the X Display Manager program
-\fIxdm\fP(1) or a similar display manager program.
+.BR xdm (1)
+or a similar display manager program.
 This utility is run from the system boot files and takes care of keeping
 the server running, prompting for usernames and passwords, and starting up
 the user sessions.
 .PP
 Installations that run more than one window system may need to use the
-\fIxinit\fP(1) utility instead of a display manager.  However, \fIxinit\fP is
+.BR xinit (1)
+utility instead of a display manager.  However, \fIxinit\fP is
 to be considered a tool for building startup scripts and is not
 intended for use by end users.  Site administrators are \fBstrongly\fP
 urged to use a display manager, or build other interfaces for novice users.
@@ -54,7 +56,7 @@ The X server may also be started directly by the user, though this
 method is usually reserved for testing and is not recommended for
 normal operation.  On some platforms, the user must have special
 permission to start the X server, often because access to certain
-devices (e.g. \fI/dev/mouse\fP) is restricted.  Where applicable, the
+devices (e.g.\& \fI/dev/mouse\fP) is restricted.  Where applicable, the
 X server notifies systemd when it is ready to process requests.
 .PP
 When the X server starts up, it typically takes over the display.  If
@@ -73,12 +75,14 @@ should override values specified via other mechanisms.
 .B :\fIdisplaynumber\fP
 The X server runs as the given \fIdisplaynumber\fP, which by default is 0.
 If multiple X servers are to run simultaneously on a host, each must have
-a unique display number.  See the DISPLAY
-NAMES section of the \fIX\fP(@miscmansuffix@) manual page to learn how to
+a unique display number.
+See the DISPLAY NAMES section of the
+.BR X (@miscmansuffix@)
+manual page to learn how to
 specify which display number clients should try to use.
 .TP 8
 .B \-a \fInumber\fP
-sets pointer acceleration (i.e. the ratio of how much is reported to how much
+sets pointer acceleration (i.e., the ratio of how much is reported to how much
 the user actually moved the pointer).
 .TP 8
 .B \-ac
@@ -98,33 +102,42 @@ Audit lines are sent as standard error output.
 .TP 8
 .B \-auth \fIauthorization-file\fP
 specifies a file which contains a collection of authorization records used
-to authenticate access.  See also the \fIxdm\fP(1) and
-\fIXsecurity\fP(@miscmansuffix@) manual pages.
+to authenticate access.
+See also the
+.BR xdm (1)
+and
+.BR Xsecurity (@miscmansuffix@)
+manual pages.
 .TP 8
-.BI \-background\ none
-Asks the driver not to clear the background on startup, if the driver supports that.
-May be useful for smooth transition with eg. fbdev driver.
+.B \-background none
+Asks the driver not to clear the background on startup,
+if the driver supports that.
+May be useful for smooth transition with e.g.\& fbdev driver.
 For security reasons this is not the default as the screen contents might
 show a previous user session.
 .TP 8
 .B \-br
 sets the default root window to solid black instead of the standard root weave
-pattern.   This is the default unless -retro or -wr is specified.
+pattern.
+This is the default unless \-retro or \-wr is specified.
 .TP 8
 .B \-bs
 disables backing store support on all screens.
 .TP 8
-.B \+byteswappedclients
-Allow connections from clients with an endianess different to that of the server.
+.B +byteswappedclients
+Allow connections from clients with an endianness different to that of the
+server.
 .TP 8
 .B \-byteswappedclients
-Prohibit connections from clients with an endianess different to that of the server.
+Prohibit connections from clients with an endianness different to that of the
+server.
+This is the default unless \fB+byteswappedclients\fP is specified.
 .TP 8
 .B \-c
 turns off key-click.
 .TP 8
 .B c \fIvolume\fP
-sets key-click volume (allowable range: 0-100).
+sets key-click volume (allowable range: 0\(en100).
 .TP 8
 .B \-cc \fIclass\fP
 sets the visual class for the root window of color screens.
@@ -159,25 +172,35 @@ default state is platform and configuration specific.
 disables DPMS (display power management services).  The default state
 is platform and configuration specific.
 .TP 8
-.BI \-extension extensionName
-disables named extension.   If an unknown extension name is specified,
+.BI "\-extension " extensionName
+disables named extension.
+If an unknown extension name is specified,
 a list of accepted extension names is printed.
 .TP 8
-.BI +extension extensionName
-enables named extension.   If an unknown extension name is specified,
+.BI "+extension " extensionName
+enables named extension.
+If an unknown extension name is specified,
 a list of accepted extension names is printed.
 .TP 8
 .B \-f \fIvolume\fP
-sets beep (bell) volume (allowable range: 0-100).
+sets beep (bell) volume (allowable range: 0\(en100).
 .TP 8
-.B \-fakescreenfps \fFps\fP
-sets fake presenter screen default fps (allowable range: 1-600).
+.B \-fakescreenfps \fIfps\fP
+sets fake presenter screen default fps (allowable range: 1\(en600).
 .TP 8
 .B \-fp \fIfontPath\fP
 sets the search path for fonts.  This path is a comma separated list
 of directories which the X server searches for font databases.
 See the FONTS section of this manual page for more information and the default
 list.
+.TP 8
+.B \-fontserverconnections
+Prohibit font server connections in the font path.  Font servers are
+rarely used and are a source of security vulnerabilities.
+This is the default unless +fontserverconnections is specified.
+.TP 8
+.B +fontserverconnections
+Allow font server connections in the font path.
 .TP 8
 .B \-help
 prints a usage message.
@@ -250,11 +273,11 @@ turns off auto-repeat.
 .B r
 turns on auto-repeat.
 .TP 8
-.B -retro
+.B \-retro
 starts the server with the classic stipple and cursor visible.  The default
 is to start with a black root window, and to suppress display of the cursor
-until the first time an application calls XDefineCursor(). For kdrive
-servers, this implies -zap.
+until the first time an application calls XDefineCursor().
+For kdrive servers, this implies \-zap.
 .TP 8
 .B \-s \fIminutes\fP
 sets screen-saver timeout time in minutes.
@@ -263,16 +286,17 @@ sets screen-saver timeout time in minutes.
 disables save under support on all screens.
 .TP 8
 .B \-seat \fIseat\fP
-seat to run on. Takes a string identifying a seat in a platform
-specific syntax. On platforms which support this feature this may be
+seat to run on.  Takes a string identifying a seat in a platform
+specific syntax.  On platforms which support this feature this may be
 used to limit the server to expose only a specific subset of devices
 connected to the system.
 .TP 8
 .B \-t \fInumber\fP
-sets pointer acceleration threshold in pixels (i.e. after how many pixels
+sets pointer acceleration threshold in pixels (i.e., after how many pixels
 pointer acceleration should take effect).
 .TP 8
-.B \-terminate \fI[delay]\fP
+.BR \-terminate " ["\c
+.IR  delay ]
 causes the server to terminate at server reset, instead of continuing to run.
 This overrides a previous
 .B \-noreset
@@ -293,6 +317,15 @@ sets video-off screen-saver preference.
 .B \-v
 sets video-on screen-saver preference.
 .TP 8
+.BR \-verbose " [\fIn\fP]"
+Sets the verbosity level for information printed on stderr.  If the
+.I n
+value isn't supplied, each occurrence of this option increments the
+verbosity level.  When the
+.I n
+value is supplied, the verbosity level is set to that value.  The default
+verbosity level is 0.
+.TP 8
 .B \-wr
 sets the default root window to solid white instead of the standard root weave
 pattern.
@@ -301,8 +334,8 @@ pattern.
 loads the specified extension at init.
 This is a no-op for most implementations.
 .TP 8
-.B [+-]xinerama
-enables(+) or disables(-) the XINERAMA extension.  The default state is
+.RB [ +\- ] xinerama
+enables(+) or disables(\-) the XINERAMA extension.  The default state is
 platform and configuration specific.
 .SH SERVER DEPENDENT OPTIONS
 Some X servers accept the following options:
@@ -366,7 +399,8 @@ enables XDMCP and sends Query packets to the specified
 enable XDMCP and broadcasts BroadcastQuery packets to the network.  The
 first responding display manager will be chosen for the session.
 .TP 8
-.B \-multicast [\fIaddress\fP [\fIhop count\fP]]
+.BR  \-multicast " ["\c
+.IR address " [" "hop count" ]]
 Enable XDMCP and multicast BroadcastQuery packets to the  network.
 The first responding display manager is chosen for the session.  If an
 address is specified, the multicast is sent to that address.  If no
@@ -409,14 +443,15 @@ data (not that it is very private, being on the command line!).
 Yet another XDMCP specific value, this one allows the display manager to
 identify each display so that it can locate the shared key.
 .SH XKEYBOARD OPTIONS
-X servers that support the XKEYBOARD (a.k.a. \*qXKB\*q) extension accept the
+X servers that support the XKEYBOARD (a.k.a.\& \*qXKB\*q) extension accept the
 following options.  All layout files specified on the command line must be
 located in the XKB base directory or a subdirectory, and specified as the
 relative path from the XKB base directory.  The default XKB base directory is
 .IR @projectroot@/lib/X11/xkb .
 .TP 8
-.BR [+-]accessx " [ \fItimeout\fP [ \fItimeout_mask\fP [ \fIfeedback\fP [ \fIoptions_mask\fP ] ] ] ]"
-enables(+) or disables(-) AccessX key sequences.
+.RB [ +\- ] accessx " [ \fItimeout\fP [ \fItimeout_mask\fP [ \
+\fIfeedback\fP [ \fIoptions_mask\fP ] ] ] ]"
+enables(+) or disables(\-) AccessX key sequences.
 .TP 8
 .B \-xkbdir \fIdirectory\fP
 base directory for keyboard layout files.  This option is not available
@@ -436,15 +471,18 @@ loads keyboard description in \fIfilename\fP on server startup.
 .SH "NETWORK CONNECTIONS"
 The X server supports client connections via a platform-dependent subset of
 the following transport types: TCP/IP, Unix Domain sockets,
-and several varieties of SVR4 local connections.  See the DISPLAY
-NAMES section of the \fIX\fP(@miscmansuffix@) manual page to learn how to
+and several varieties of SVR4 local connections.
+See the DISPLAY NAMES section of the
+.BR X (@miscmansuffix@)
+manual page to learn how to
 specify which transport type clients should try to use.
 .SH GRANTING ACCESS
 The X server implements a platform-dependent subset of the following
 authorization protocols: MIT-MAGIC-COOKIE-1, XDM-AUTHORIZATION-1,
-XDM-AUTHORIZATION-2, SUN-DES-1, and MIT-KERBEROS-5.  See the
-\fIXsecurity\fP(@miscmansuffix@) manual page for information on the
-operation of these protocols.
+Host Access, and Server Interpreted.
+See the
+.BR Xsecurity (@miscmansuffix@)
+manual page for information on the operation of these protocols.
 .PP
 Authorization data required by the above protocols is passed to the
 server in a private file named with the \fB\-auth\fP command line
@@ -454,9 +492,10 @@ If this file contains any authorization records, the local host is not
 automatically allowed access to the server, and only clients which
 send one of the authorization records contained in the file in the
 connection setup information will be allowed access.  See the
-\fIXau\fP manual page for a description of the binary format of this
-file.  See \fIxauth\fP(1) for maintenance of this file, and distribution
-of its contents to remote hosts.
+.BR Xau (3)
+manual page for a description of the binary format of this file.  See
+.BR xauth (1)
+for maintenance of this file, and distribution of its contents to remote hosts.
 .PP
 The X server also uses a host-based access control list for deciding
 whether or not to accept connections from clients on a particular machine.
@@ -464,9 +503,11 @@ If no other authorization mechanism is being used,
 this list initially consists of the host on which the server is running as
 well as any machines listed in the file \fI/etc/X\fBn\fI.hosts\fR, where
 \fBn\fP is the display number of the server.  Each line of the file should
-contain either an Internet hostname (e.g. expo.lcs.mit.edu)
+contain either an Internet hostname (e.g., expo.lcs.mit.edu)
 or a complete name in the format
-\fIfamily\fP:\fIname\fP as described in the \fIxhost\fP(1) manual page.
+\fIfamily\fP:\fIname\fP as described in the
+.BR xhost (1)
+manual page.
 There should be no leading or trailing spaces on any lines.  For example:
 .sp
 .in +8
@@ -481,21 +522,13 @@ local:
 Users can add or remove hosts from this list and enable or disable access
 control using the \fIxhost\fP command from the same machine as the server.
 .PP
-If the X FireWall Proxy (\fIxfwp\fP) is being used without a sitepolicy,
-host-based authorization must be turned on for clients to be able to
-connect to the X server via the \fIxfwp\fP.  If \fIxfwp\fP is run without
-a configuration file and thus no sitepolicy is defined, if \fIxfwp\fP
-is using an X server where xhost + has been run to turn off host-based
-authorization checks, when a client tries to connect to this X server
-via \fIxfwp\fP, the X server will deny the connection.  See \fIxfwp\fP(1)
-for more information about this proxy.
-.PP
 The X protocol intrinsically does not have any notion of window operation
 permissions or place any restrictions on what a client can do; if a program can
 connect to a display, it has full run of the screen.
 X servers that support the SECURITY extension fare better because clients
-can be designated untrusted via the authorization they use to connect; see
-the \fIxauth\fP(1) manual page for details.  Restrictions are imposed
+can be designated untrusted via the authorization they use to connect; see the
+.BR xauth (1)
+manual page for details.  Restrictions are imposed
 on untrusted clients that curtail the mischief they can do.  See the SECURITY
 extension specification for a complete list of these restrictions.
 .PP
@@ -533,20 +566,21 @@ The default font path is
 @default_font_path@ .
 .LP
 A special kind of directory can be specified using the \fBcatalogue\fP:
-prefix. Directories specified this way can contain symlinks pointing to the
-real font directories. See the FONTPATH.D section for details.
+prefix.  Directories specified this way can contain symlinks pointing to the
+real font directories.  See the FONTPATH.D section for details.
 .LP
-The font path can be set with the \fB\-fp\fP option or by \fIxset\fP(1)
+The font path can be set with the \fB\-fp\fP option or by
+.BR xset (1)
 after the server has started.
 .SH "FONTPATH.D"
 You can specify a special kind of font path in the form \fBcatalogue:<dir>\fR.
 The directory specified after the catalogue: prefix will be scanned for symlinks
 and each symlink destination will be added as a local fontfile FPE.
 .PP
-The symlink can be suffixed by attributes such as '\fBunscaled\fR', which
-will be passed through to the underlying fontfile FPE. The only exception is
-the newly introduced '\fBpri\fR' attribute, which will be used for ordering
-the font paths specified by the symlinks.
+The symlink can be suffixed by attributes such as \&'\fBunscaled\fR',
+which will be passed through to the underlying fontfile FPE.
+The only exception is the newly introduced \&'\fBpri\fR' attribute,
+which will be used for ordering the font paths specified by the symlinks.
 
 An example configuration:
 
@@ -560,8 +594,8 @@ An example configuration:
 
 This will add /usr/share/X11/fonts/misc as the first FPE with the attribute
 \N'39'unscaled', second FPE will be /usr/share/X11/fonts/75dpi, also with
-the attribute 'unscaled' etc. This is functionally equivalent to setting
-the following font path:
+the attribute \&'unscaled' etc.
+This is functionally equivalent to setting the following font path:
 
 .nf
     /usr/share/X11/fonts/misc:unscaled,
@@ -576,46 +610,72 @@ the following font path:
 .I /etc/X\fBn\fP.hosts
 Initial access control list for display number \fBn\fP
 .TP 30
-.IR @datadir@/fonts/X11/misc , @datadir@/fonts/X11/75dpi , @datadir@/fonts/X11/100dpi
+.IR @datadir@/fonts/X11/misc ", " @datadir@/fonts/X11/75dpi ", " @datadir@/fonts/X11/100dpi
 Bitmap font directories
 .TP 30
-.IR @datadir@/fonts/X11/TTF , @datadir@/fonts/X11/Type1
+.IR @datadir@/fonts/X11/TTF ", " @datadir@/fonts/X11/Type1
 Outline font directories
 .TP 30
 .I /tmp/.X11-unix/X\fBn\fP
 Unix domain socket for display number \fBn\fP
 .TP 30
 .I /usr/adm/X\fBn\fPmsgs
-Error log file for display number \fBn\fP if run from \fIinit\fP(@adminmansuffix@)
+Error log file for display number \fBn\fP if run from
+.BR init (@adminmansuffix@)
 .TP 30
-.I @projectroot@/lib/X11/xdm/xdm-errors
-Default error log file if the server is run from \fIxdm\fP(1)
+.I @projectroot@/lib/X11/xdm/xdm\-errors
+Default error log file if the server is run from
+.BR xdm (1)
 .SH "SEE ALSO"
-General information: \fIX\fP(@miscmansuffix@)
+General information:
+.BR X (@miscmansuffix@)
 .PP
 Protocols:
 .I "X Window System Protocol,"
 .I "The X Font Service Protocol,"
 .I "X Display Manager Control Protocol"
 .PP
-Fonts: \fIbdftopcf\fP(1), \fImkfontdir\fP(1), \fImkfontscale\fP(1),
-\fIxfs\fP(1), \fIxlsfonts\fP(1), \fIxfontsel\fP(1), \fIxfd\fP(1),
+Fonts:
+.BR bdftopcf (1),
+.BR mkfontdir (1),
+.BR mkfontscale (1),
+.BR xfs (1),
+.BR xlsfonts (1),
+.BR xfontsel (1),
+.BR xfd (1),
 .I "X Logical Font Description Conventions"
 .PP
-Keyboards: \fIxkeyboard-config\fP(@miscmansuffix@)
+Keyboards:
+.BR xkeyboard\-config (@miscmansuffix@)
 .PP
-Security: \fIXsecurity\fP(@miscmansuffix@), \fIxauth\fP(1), \fIXau\fP(1),
-\fIxdm\fP(1), \fIxhost\fP(1), \fIxfwp\fP(1),
+Security:
+.BR Xsecurity (@miscmansuffix@),
+.BR xauth (1),
+.BR Xau (3),
+.BR xdm (1),
+.BR xhost (1),
 .I "Security Extension Specification"
 .PP
-Starting the server: \fIstartx\fP(1), \fIxdm\fP(1), \fIxinit\fP(1)
+Starting the server:
+.BR startx (1),
+.BR xdm (1),
+.BR xinit (1)
 .PP
-Controlling the server once started: \fIxset\fP(1), \fIxsetroot\fP(1),
-\fIxhost\fP(1), \fIxinput\fP(1), \fIxrandr\fP(1)
+Controlling the server once started:
+.BR xset (1),
+.BR xsetroot (1),
+.BR xhost (1),
+.BR xinput (1),
+.BR xrandr (1)
 .PP
 Server-specific man pages:
-\fIXorg\fP(1), \fIXephyr\fP(1), \fIXnest\fP(1),
-\fIXvfb\fP(1), \fIXquartz\fP(1), \fIXWin\fP(1).
+.BR Xorg (1),
+.BR Xwayland (1),
+.BR Xephyr (1),
+.BR Xnest (1),
+.BR Xvfb (1),
+.BR Xquartz (1),
+.BR XWin (1).
 .PP
 Server internal documentation:
 .I "Definition of the Porting Layer for the X v11 Sample Server"

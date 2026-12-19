@@ -84,7 +84,7 @@ KdEnableColormap(ScreenPtr pScreen)
     KdScreenPriv(pScreen);
     int i;
 
-    if (!pScreenPriv->card->cfuncs->putColors)
+    if (!pScreenPriv->card->cfuncs->getColors)
         return;
 
     if (pScreenPriv->screen->fb.depth <= KD_MAX_PSEUDO_DEPTH) {
@@ -169,7 +169,7 @@ KdUninstallColormap(ColormapPtr pCmap)
         return;
 
     /* install default */
-    dixLookupResourceByType((void **) &defMap, defMapID, RT_COLORMAP,
+    dixLookupResourceByType((void **) &defMap, defMapID, X11_RESTYPE_COLORMAP,
                             serverClient, DixInstallAccess);
     if (defMap)
         (*pCmap->pScreen->InstallColormap) (defMap);

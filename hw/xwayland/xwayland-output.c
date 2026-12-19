@@ -25,8 +25,10 @@
 
 #include <xwayland-config.h>
 
-#include <randrstr.h>
+#include <math.h>
+
 #include <X11/Xatom.h>
+#include "randrstr_priv.h"
 
 #include "xwayland-cvt.h"
 #include "xwayland-output.h"
@@ -97,8 +99,8 @@ output_handle_geometry(void *data, struct wl_output *wl_output, int x, int y,
 
     /* Apply the change from wl_output only if xdg-output is not supported */
     if (!xwl_output->xdg_output) {
-        xwl_output->x = x;
-        xwl_output->y = y;
+        xwl_output->logical_x = x;
+        xwl_output->logical_y = y;
     }
     xwl_output->rotation = wl_transform_to_xrandr(transform);
 }
@@ -114,10 +116,41 @@ output_handle_mode(void *data, struct wl_output *wl_output, uint32_t flags,
 
     /* Apply the change from wl_output only if xdg-output is not supported */
     if (!xwl_output->xdg_output) {
-        xwl_output->width = width;
-        xwl_output->height = height;
+        xwl_output->logical_w = width;
+        xwl_output->logical_h = height;
     }
+
+    xwl_output->mode_width = width;
+    xwl_output->mode_height = height;
     xwl_output->refresh = refresh;
+}
+
+static void
+output_get_logical_mode(struct xwl_output *xwl_output, int *width, int *height)
+{
+    /* When we have xdg-output support the stored size is already rotated. */
+    if (xwl_output->xdg_output == NULL ||
+        (xwl_output->rotation & (RR_Rotate_0 | RR_Rotate_180))) {
+        *width = xwl_output->logical_w;
+        *height = xwl_output->logical_h;
+    } else {
+        *width = xwl_output->logical_h;
+        *height = xwl_output->logical_w;
+    }
+}
+
+void
+output_get_logical_extents(struct xwl_output *xwl_output, int *width, int *height)
+{
+    /* When we have xdg-output support the stored size is already rotated. */
+    if (xwl_output->xdg_output ||
+        (xwl_output->rotation & (RR_Rotate_0 | RR_Rotate_180))) {
+        *width = xwl_output->logical_w;
+        *height = xwl_output->logical_h;
+    } else {
+        *width = xwl_output->logical_h;
+        *height = xwl_output->logical_w;
+    }
 }
 
 /**
@@ -128,23 +161,23 @@ output_handle_mode(void *data, struct wl_output *wl_output, uint32_t flags,
 static inline void
 output_get_new_size(struct xwl_output *xwl_output, int *width, int *height)
 {
-    int output_width, output_height;
+    int logical_width, logical_height, max_width, max_height;
 
-    /* When we have xdg-output support the stored size is already rotated. */
-    if (xwl_output->xdg_output
-            || (xwl_output->rotation & (RR_Rotate_0 | RR_Rotate_180))) {
-        output_width = xwl_output->width;
-        output_height = xwl_output->height;
+    output_get_logical_extents(xwl_output, &logical_width, &logical_height);
+
+    if (xwl_output->rotation & (RR_Rotate_0 | RR_Rotate_180)) {
+        max_width = max(logical_width, xwl_output->mode_width);
+        max_height = max(logical_height, xwl_output->mode_height);
     } else {
-        output_width = xwl_output->height;
-        output_height = xwl_output->width;
+        max_width = max(logical_width, xwl_output->mode_height);
+        max_height = max(logical_height, xwl_output->mode_width);
     }
 
-    if (*width < xwl_output->x + output_width)
-        *width = xwl_output->x + output_width;
+    if (*width < xwl_output->logical_x + max_width)
+        *width = xwl_output->logical_x + max_width;
 
-    if (*height < xwl_output->y + output_height)
-        *height = xwl_output->y + output_height;
+    if (*height < xwl_output->logical_y + max_height)
+        *height = xwl_output->logical_y + max_height;
 }
 
 static int
@@ -184,8 +217,11 @@ update_backing_pixmaps(struct xwl_screen *xwl_screen, int width, int height)
 static void
 update_screen_size(struct xwl_screen *xwl_screen, int width, int height)
 {
-    xwl_screen->width = width;
-    xwl_screen->height = height;
+    if (xwl_screen_get_width(xwl_screen) != width)
+        xwl_screen->width = width;
+
+    if (xwl_screen_get_height(xwl_screen) != height)
+        xwl_screen->height = height;
 
     if (xwl_screen->root_clip_mode == ROOT_CLIP_FULL)
         SetRootClip(xwl_screen->screen, ROOT_CLIP_NONE);
@@ -291,49 +327,46 @@ xwl_output_remove_emulated_mode_for_client(struct xwl_output *xwl_output,
 
 /* From hw/xfree86/common/xf86DefModeSet.c with some obscure modes dropped */
 const int32_t xwl_output_fake_modes[][2] = {
-    /* 4:3 (1.33) */
-    { 2048, 1536 },
-    { 1920, 1440 },
-    { 1600, 1200 },
-    { 1440, 1080 },
-    { 1400, 1050 },
+    { 5120, 2880 }, /* 16:9 (1.77) */
+    { 4096, 2304 }, /* 16:9 (1.77) */
+    { 3840, 2160 }, /* 16:9 (1.77) */
+    { 3200, 1800 }, /* 16:9 (1.77) */
+    { 2880, 1620 }, /* 16:9 (1.77) */
+    { 2560, 1600 }, /* 16:10 (1.6) */
+    { 2560, 1440 }, /* 16:9 (1.77) */
+    { 2048, 1536 }, /* 4:3 (1.33) */
+    { 2048, 1152 }, /* 16:9 (1.77) */
+    { 1920, 1440 }, /* 4:3 (1.33) */
+    { 1920, 1200 }, /* 16:10 (1.6) */
+    { 1920, 1080 }, /* 16:9 (1.77) */
+    { 1680, 1050 }, /* 16:10 (1.6) */
+    { 1600, 1200 }, /* 4:3 (1.33) */
+    { 1600,  900 }, /* 16:9 (1.77) */
+    { 1440, 1080 }, /* 4:3 (1.33) */
+    { 1440,  900 }, /* 16:10 (1.6) */
+    { 1400, 1050 }, /* 4:3 (1.33) */
+    { 1368,  768 }, /* 16:9 (1.77) */
     { 1280, 1024 }, /* 5:4 (1.25) */
-    { 1280,  960 },
-    { 1152,  864 },
-    { 1024,  768 },
-    {  800,  600 },
-    {  640,  480 },
-    {  320,  240 },
-    /* 16:10 (1.6) */
-    { 2560, 1600 },
-    { 1920, 1200 },
-    { 1680, 1050 },
-    { 1440,  900 },
-    { 1280,  800 },
-    { 1152,  720 },
-    {  960,  600 },
-    {  928,  580 },
-    {  800,  500 },
-    {  768,  480 },
+    { 1280,  960 }, /* 4:3 (1.33) */
+    { 1280,  800 }, /* 16:10 (1.6) */
+    { 1280,  720 }, /* 16:9 (1.77) */
+    { 1152,  864 }, /* 4:3 (1.33) */
+    { 1152,  720 }, /* 16:10 (1.6) */
+    { 1024,  768 }, /* 4:3 (1.33) */
+    { 1024,  576 }, /* 16:9 (1.77) */
+    {  960,  600 }, /* 16:10 (1.6) */
+    {  928,  580 }, /* 16:10 (1.6) */
+    {  864,  486 }, /* 16:9 (1.77) */
+    {  800,  600 }, /* 4:3 (1.33) */
+    {  800,  500 }, /* 16:10 (1.6) */
+    {  768,  480 }, /* 16:10 (1.6) */
     {  720,  480 }, /* 3:2 (1.5) */
-    {  640,  400 },
-    {  320,  200 },
-    /* 16:9 (1.77) */
-    { 5120, 2880 },
-    { 4096, 2304 },
-    { 3840, 2160 },
-    { 3200, 1800 },
-    { 2880, 1620 },
-    { 2560, 1440 },
-    { 2048, 1152 },
-    { 1920, 1080 },
-    { 1600,  900 },
-    { 1368,  768 },
-    { 1280,  720 },
-    { 1024,  576 },
-    {  864,  486 },
-    {  720,  400 },
-    {  640,  350 },
+    {  720,  400 }, /* 16:9 (1.77) */
+    {  640,  480 }, /* 4:3 (1.33) */
+    {  640,  400 }, /* 16:10 (1.6) */
+    {  640,  350 }, /* 16:9 (1.77) */
+    {  320,  240 }, /* 4:3 (1.33) */
+    {  320,  200 }, /* 16:10 (1.6) */
 };
 
 /* Build an array with RRModes the first mode is the actual output mode, the
@@ -344,50 +377,90 @@ const int32_t xwl_output_fake_modes[][2] = {
 static RRModePtr *
 output_get_rr_modes(struct xwl_output *xwl_output,
                     int32_t width, int32_t height,
-                    int *count)
+                    int *count, int *logical_mode)
 {
     struct xwl_screen *xwl_screen = xwl_output->xwl_screen;
     RRModePtr *rr_modes;
-    int i;
+    int i = 0;
 
-    rr_modes = xallocarray(ARRAY_SIZE(xwl_output_fake_modes) + 1, sizeof(RRModePtr));
+    rr_modes = xallocarray(ARRAY_SIZE(xwl_output_fake_modes) + 2, sizeof(RRModePtr));
     if (!rr_modes)
-        goto err;
+        FatalError("Failed to allocate memory for list of RR modes");
 
-    /* Add actual output mode */
-    rr_modes[0] = xwayland_cvt(width, height, xwl_output->refresh / 1000.0, 0, 0);
-    if (!rr_modes[0])
-        goto err;
+    *count = 0;
+    *logical_mode = 0;
 
-    *count = 1;
+    /* Every time we add a mode, we assign the current count value to the
+     * logical_mode index, prior to incrementing count, so that if later the
+     * logical CVT fails, the logical_mode index points to the next size up in
+     * the list (i.e. the closest larger mode) as a fallback.
+     *
+     * If CVT fails for the logical mode and every larger mode, *logical_mode
+     * stays 0. The first smaller fake mode added after is stored at index 0,
+     * so *logical_mode then refers to that closest smaller mode.
+     */
+
+    if (xwl_screen_has_resolution_change_emulation(xwl_screen) &&
+        (width != xwl_output->mode_width || height != xwl_output->mode_height)) {
+        /* Add native output mode as preferred */
+        rr_modes[*count] = xwayland_cvt(xwl_output->mode_width, xwl_output->mode_height,
+                                        xwl_output->refresh / 1000.0, 0, 0);
+
+        if (rr_modes[*count])
+            *logical_mode = (*count)++;
+
+        /* Add fake modes larger than logical mode */
+        for (; i < ARRAY_SIZE(xwl_output_fake_modes); i++) {
+            if (xwl_output_fake_modes[i][0] <= width &&
+                xwl_output_fake_modes[i][1] <= height)
+                break;
+
+            /* Skip modes which are too big, avoid downscaling */
+            if (xwl_output_fake_modes[i][0] >= xwl_output->mode_width &&
+                xwl_output_fake_modes[i][1] >= xwl_output->mode_height)
+                continue;
+
+            rr_modes[*count] = xwayland_cvt(xwl_output_fake_modes[i][0],
+                                            xwl_output_fake_modes[i][1],
+                                            xwl_output->refresh / 1000.0, 0, 0);
+            if (rr_modes[*count])
+                *logical_mode = (*count)++;
+        }
+    }
+
+    /* Add logical output mode */
+    rr_modes[*count] = xwayland_cvt(width, height, xwl_output->refresh / 1000.0, 0, 0);
+    if (rr_modes[*count])
+        *logical_mode = (*count)++;
 
     if (!xwl_screen_has_resolution_change_emulation(xwl_screen) && !xwl_screen->force_xrandr_emulation)
         return rr_modes;
 
     /* Add fake modes */
-    for (i = 0; i < ARRAY_SIZE(xwl_output_fake_modes); i++) {
-        /* Skip actual output mode, already added */
+    for (; i < ARRAY_SIZE(xwl_output_fake_modes); i++) {
+        /* Skip logical output mode, already added */
         if (xwl_output_fake_modes[i][0] == width &&
             xwl_output_fake_modes[i][1] == height)
             continue;
 
+        /* Skip native output mode, already added */
+        if (xwl_output_fake_modes[i][0] == xwl_output->mode_width &&
+            xwl_output_fake_modes[i][1] == xwl_output->mode_height)
+            continue;
+
         /* Skip modes which are too big, avoid downscaling */
-        if (xwl_output_fake_modes[i][0] > width ||
-            xwl_output_fake_modes[i][1] > height)
+        if (xwl_output_fake_modes[i][0] > max(width, xwl_output->mode_width) ||
+            xwl_output_fake_modes[i][1] > max(height, xwl_output->mode_height))
             continue;
 
         rr_modes[*count] = xwayland_cvt(xwl_output_fake_modes[i][0],
                                         xwl_output_fake_modes[i][1],
                                         xwl_output->refresh / 1000.0, 0, 0);
-        if (!rr_modes[*count])
-            goto err;
-
-        (*count)++;
+        if (rr_modes[*count])
+            (*count)++;
     }
 
     return rr_modes;
-err:
-    FatalError("Failed to allocate memory for list of RR modes");
 }
 
 RRModePtr
@@ -397,9 +470,22 @@ xwl_output_find_mode(struct xwl_output *xwl_output,
     RROutputPtr output = xwl_output->randr_output;
     int i;
 
-    /* width & height -1 means we want the actual output mode, which is idx 0 */
-    if (width == -1 && height == -1 && output->modes)
-        return output->modes[0];
+    /* width & height -1 means we want the actual output mode */
+    if (width == -1 && height == -1) {
+        if (xwl_output == xwl_output->xwl_screen->fixed_output &&
+            xwl_output->mode_width > 0 && xwl_output->mode_height > 0) {
+            /* If running rootful, use the current fixed size to search for the mode */
+            width = xwl_output->mode_width;
+            height = xwl_output->mode_height;
+        }
+        else {
+            output_get_logical_mode(xwl_output, &width, &height);
+
+            if (output->numModes &&
+                (width <= 0 || height <= 0))
+                return output->modes[0];
+        }
+    }
 
     for (i = 0; i < output->numModes; i++) {
         if (output->modes[i]->mode.width == width && output->modes[i]->mode.height == height)
@@ -432,10 +518,17 @@ xwl_output_randr_emu_prop(struct xwl_screen *xwl_screen, ClientPtr client,
         if (!emulated_mode)
             continue;
 
-        prop->rects[index][0] = xwl_output->x;
-        prop->rects[index][1] = xwl_output->y;
-        prop->rects[index][2] = emulated_mode->width;
-        prop->rects[index][3] = emulated_mode->height;
+        prop->rects[index][0] = xwl_output->logical_x;
+        prop->rects[index][1] = xwl_output->logical_y;
+
+        if (xwl_output->rotation & (RR_Rotate_0 | RR_Rotate_180)) {
+            prop->rects[index][2] = emulated_mode->width;
+            prop->rects[index][3] = emulated_mode->height;
+        } else {
+            prop->rects[index][2] = emulated_mode->height;
+            prop->rects[index][3] = emulated_mode->width;
+        }
+
         index++;
     }
 
@@ -468,7 +561,7 @@ xwl_output_set_randr_emu_props(struct xwl_screen *xwl_screen, ClientPtr client)
     struct xwl_output_randr_emu_prop prop = {};
 
     xwl_output_randr_emu_prop(xwl_screen, client, &prop);
-    FindClientResourcesByType(client, RT_WINDOW,
+    FindClientResourcesByType(client, X11_RESTYPE_WINDOW,
                               xwl_output_set_randr_emu_prop_callback, &prop);
 }
 
@@ -484,8 +577,8 @@ xwl_output_get_emulated_root_size(struct xwl_output *xwl_output,
     emulated_mode = xwl_output_get_emulated_mode_for_client(xwl_output, client);
     /* If not an emulated mode, just return the actual screen size */
     if (!emulated_mode) {
-        *width = xwl_screen->width;
-        *height = xwl_screen->height;
+        *width = xwl_screen_get_width(xwl_screen);
+        *height = xwl_screen_get_height(xwl_screen);
         return;
     }
 
@@ -566,6 +659,7 @@ xwl_output_set_emulated_mode(struct xwl_output *xwl_output, ClientPtr client,
                              RRModePtr mode, Bool from_vidmode)
 {
     int old_emulated_width, old_emulated_height;
+    int logical_width, logical_height;
     int new_emulated_width, new_emulated_height;
 
     DebugF("XWAYLAND: xwl_output_set_emulated_mode from %s: %dx%d\n",
@@ -575,8 +669,9 @@ xwl_output_set_emulated_mode(struct xwl_output *xwl_output, ClientPtr client,
     xwl_output_get_emulated_root_size(xwl_output, client,
                                       &old_emulated_width, &old_emulated_height);
 
-    /* modes[0] is the actual (not-emulated) output mode */
-    if (mode == xwl_output->randr_output->modes[0])
+    /* Skip the logical (not-emulated) output mode */
+    output_get_logical_mode(xwl_output, &logical_width, &logical_height);
+    if (mode->mode.width == logical_width && mode->mode.height == logical_height)
         xwl_output_remove_emulated_mode_for_client(xwl_output, client);
     else
         xwl_output_add_emulated_mode_for_client(xwl_output, client, mode, from_vidmode);
@@ -596,42 +691,53 @@ xwl_output_set_emulated_mode(struct xwl_output *xwl_output, ClientPtr client,
 }
 
 static void
+maybe_update_fullscreen_state(struct xwl_output *xwl_output)
+{
+    struct xwl_screen *xwl_screen = xwl_output->xwl_screen;
+    struct xwl_window *xwl_window;
+
+    if (xwl_screen->fullscreen) {
+        /* The root window may not yet be created */
+        if (xwl_screen->screen->root) {
+            xwl_window = xwl_window_get(xwl_screen->screen->root);
+            xwl_window_rootful_update_fullscreen(xwl_window, xwl_output);
+        }
+    }
+}
+
+static void
 apply_output_change(struct xwl_output *xwl_output)
 {
     struct xwl_screen *xwl_screen = xwl_output->xwl_screen;
     struct xwl_output *it;
-    int mode_width, mode_height, count;
-    int width = 0, height = 0, has_this_output = 0;
+    int logical_width, logical_height, count, has_this_output = 0;
     RRModePtr *randr_modes;
+    int logical_mode;
 
     /* Clear out the "done" received flags */
     xwl_output->wl_output_done = FALSE;
     xwl_output->xdg_output_done = FALSE;
 
-    /* When we have received an xdg-output for the mode size we might need to
-     * rotate back the stored logical size it provided.
-     */
-    if (xwl_output->xdg_output == NULL
-        || xwl_output->rotation & (RR_Rotate_0 | RR_Rotate_180)) {
-        mode_width = xwl_output->width;
-        mode_height = xwl_output->height;
-    } else {
-        mode_width = xwl_output->height;
-        mode_height = xwl_output->width;
-    }
+    output_get_logical_mode(xwl_output, &logical_width, &logical_height);
+
     if (xwl_output->randr_output) {
         /* Build a fresh modes array using the current refresh rate */
-        randr_modes = output_get_rr_modes(xwl_output, mode_width, mode_height, &count);
-        RROutputSetModes(xwl_output->randr_output, randr_modes, count, 1);
-        RRCrtcNotify(xwl_output->randr_crtc, randr_modes[0],
-                     xwl_output->x, xwl_output->y,
-                     xwl_output->rotation, NULL, 1, &xwl_output->randr_output);
+        randr_modes = output_get_rr_modes(xwl_output, logical_width, logical_height,
+                                          &count, &logical_mode);
+
+        if (count > 0) {
+            RROutputSetModes(xwl_output->randr_output, randr_modes, count, 1);
+            RRCrtcNotify(xwl_output->randr_crtc, randr_modes[logical_mode],
+                         xwl_output->logical_x, xwl_output->logical_y,
+                         xwl_output->rotation, NULL, 1, &xwl_output->randr_output);
+        }
         /* RROutputSetModes takes ownership of the passed in modes, so we only
          * have to free the pointer array.
          */
         free(randr_modes);
     }
 
+    logical_width = logical_height = 0;
     xorg_list_for_each_entry(it, &xwl_screen->output_list, link) {
         /* output done event is sent even when some property
          * of output is changed. That means that we may already
@@ -640,28 +746,79 @@ apply_output_change(struct xwl_output *xwl_output)
         if (it == xwl_output)
             has_this_output = 1;
 
-        output_get_new_size(it, &width, &height);
+        output_get_new_size(it, &logical_width, &logical_height);
     }
 
     if (!has_this_output) {
         xorg_list_append(&xwl_output->link, &xwl_screen->output_list);
 
         /* we did not check this output for new screen size, do it now */
-        output_get_new_size(xwl_output, &width, &height);
+        output_get_new_size(xwl_output, &logical_width, &logical_height);
 
-	--xwl_screen->expecting_event;
+        --xwl_screen->expecting_event;
     }
 
     if (xwl_screen->fixed_output == NULL)
-        update_screen_size(xwl_screen, width, height);
+        update_screen_size(xwl_screen, logical_width, logical_height);
+    else
+        RRTellChanged(xwl_screen->screen);
+
+    /* If running rootful and fullscreen, make sure to match the new setup */
+    maybe_update_fullscreen_state(xwl_output);
+}
+
+void
+xwl_output_set_name(struct xwl_output *xwl_output, const char *name)
+{
+    struct xwl_screen *xwl_screen = xwl_output->xwl_screen;
+    rrScrPrivPtr pScrPriv;
+    RRLeasePtr lease;
+    int i;
+
+    if (xwl_output->randr_output == NULL)
+        return; /* rootful */
+
+    /* Check whether the compositor is sending us something useful */
+    if (!name || !strlen(name)) {
+        ErrorF("Not using the provided output name, invalid");
+        return;
+    }
+
+    /* Check for duplicate names to be safe */
+    pScrPriv = rrGetScrPriv(xwl_screen->screen);
+    for (i = 0; i < pScrPriv->numOutputs; i++) {
+        if (!strcmp(name, pScrPriv->outputs[i]->name)) {
+            ErrorF("An output named '%s' already exists", name);
+            return;
+        }
+    }
+    /* And leases' names as well */
+    xorg_list_for_each_entry(lease, &pScrPriv->leases, list) {
+        for (i = 0; i < lease->numOutputs; i++) {
+            if (!strcmp(name, lease->outputs[i]->name)) {
+                ErrorF("A lease output named '%s' already exists", name);
+                return;
+            }
+        }
+    }
+
+    snprintf(xwl_output->randr_output->name, MAX_OUTPUT_NAME, "%s", name);
+    xwl_output->randr_output->nameLength = strlen(xwl_output->randr_output->name);
+
+    if (xwl_screen->output_name && strcmp(name, xwl_screen->output_name) == 0)
+        maybe_update_fullscreen_state(xwl_output);
 }
 
 static void
 output_handle_done(void *data, struct wl_output *wl_output)
 {
     struct xwl_output *xwl_output = data;
+    struct xwl_screen *xwl_screen = xwl_output->xwl_screen;
 
     xwl_output->wl_output_done = TRUE;
+    if (xwl_screen->fixed_output)
+        return;
+
     /* Apply the changes from wl_output only if both "done" events are received,
      * if xdg-output is not supported or if xdg-output version is high enough.
      */
@@ -673,13 +830,33 @@ output_handle_done(void *data, struct wl_output *wl_output)
 static void
 output_handle_scale(void *data, struct wl_output *wl_output, int32_t factor)
 {
+    struct xwl_output *xwl_output = data;
+
+    xwl_output->scale = factor;
+}
+
+static void
+output_handle_name(void *data, struct wl_output *wl_output,
+                   const char *name)
+{
+    struct xwl_output *xwl_output = data;
+
+    xwl_output_set_name(xwl_output, name);
+}
+
+static void
+output_handle_description(void *data, struct wl_output *wl_output,
+                          const char *description)
+{
 }
 
 static const struct wl_output_listener output_listener = {
     output_handle_geometry,
     output_handle_mode,
     output_handle_done,
-    output_handle_scale
+    output_handle_scale,
+    output_handle_name,
+    output_handle_description,
 };
 
 static void
@@ -688,8 +865,8 @@ xdg_output_handle_logical_position(void *data, struct zxdg_output_v1 *xdg_output
 {
     struct xwl_output *xwl_output = data;
 
-    xwl_output->x = x;
-    xwl_output->y = y;
+    xwl_output->logical_x = x;
+    xwl_output->logical_y = y;
 }
 
 static void
@@ -698,16 +875,21 @@ xdg_output_handle_logical_size(void *data, struct zxdg_output_v1 *xdg_output,
 {
     struct xwl_output *xwl_output = data;
 
-    xwl_output->width = width;
-    xwl_output->height = height;
+    xwl_output->logical_w = width;
+    xwl_output->logical_h = height;
 }
 
 static void
 xdg_output_handle_done(void *data, struct zxdg_output_v1 *xdg_output)
 {
     struct xwl_output *xwl_output = data;
+    struct xwl_screen *xwl_screen = xwl_output->xwl_screen;
 
     xwl_output->xdg_output_done = TRUE;
+
+    if (xwl_screen->fixed_output)
+        return;
+
     if (xwl_output->wl_output_done &&
         zxdg_output_v1_get_version(xdg_output) < 3)
         apply_output_change(xwl_output);
@@ -717,6 +899,12 @@ static void
 xdg_output_handle_name(void *data, struct zxdg_output_v1 *xdg_output,
                        const char *name)
 {
+    struct xwl_output *xwl_output = data;
+
+    if (wl_output_get_version(xwl_output->output) >= 4)
+        return; /* wl_output.name is preferred */
+
+    xwl_output_set_name(xwl_output, name);
 }
 
 static void
@@ -769,10 +957,33 @@ xwl_output_from_wl_output(struct xwl_screen *xwl_screen,
 }
 
 struct xwl_output *
-xwl_output_create(struct xwl_screen *xwl_screen, uint32_t id, Bool with_xrandr)
+xwl_output_get_output_from_name(struct xwl_screen *xwl_screen, const char *name)
 {
     struct xwl_output *xwl_output;
-    char name[256];
+
+    if (name == NULL)
+        return NULL;
+
+    xorg_list_for_each_entry(xwl_output, &xwl_screen->output_list, link) {
+        if (xwl_output->randr_output == NULL)
+            continue;
+
+        if (strcmp(xwl_output->randr_output->name, name) == 0) {
+            return xwl_output;
+        }
+    }
+
+    return NULL;
+}
+
+struct xwl_output *
+xwl_output_create(struct xwl_screen *xwl_screen, uint32_t id,
+                  Bool connected, uint32_t version)
+{
+    struct xwl_output *xwl_output;
+    char name[MAX_OUTPUT_NAME] = { 0 };
+
+    --xwl_screen->expecting_event;
 
     xwl_output = calloc(1, sizeof *xwl_output);
     if (xwl_output == NULL) {
@@ -781,7 +992,7 @@ xwl_output_create(struct xwl_screen *xwl_screen, uint32_t id, Bool with_xrandr)
     }
 
     xwl_output->output = wl_registry_bind(xwl_screen->registry, id,
-                                          &wl_output_interface, 2);
+                                          &wl_output_interface, min(version, 4));
     if (!xwl_output->output) {
         ErrorF("Failed binding wl_output\n");
         goto err;
@@ -789,38 +1000,39 @@ xwl_output_create(struct xwl_screen *xwl_screen, uint32_t id, Bool with_xrandr)
 
     xwl_output->server_output_id = id;
     wl_output_add_listener(xwl_output->output, &output_listener, xwl_output);
+    xwl_output->xscale = 1.0;
 
     xwl_output->xwl_screen = xwl_screen;
 
-    if (with_xrandr) {
-        snprintf(name, sizeof name, "XWAYLAND%d",
-                 xwl_screen_get_next_output_serial(xwl_screen));
-
-        xwl_output->randr_crtc = RRCrtcCreate(xwl_screen->screen, xwl_output);
-        if (!xwl_output->randr_crtc) {
-            ErrorF("Failed creating RandR CRTC\n");
-            goto err;
-        }
-        RRCrtcSetRotations (xwl_output->randr_crtc, ALL_ROTATIONS);
-
-        xwl_output->randr_output = RROutputCreate(xwl_screen->screen, name,
-                                                  strlen(name), xwl_output);
-        if (!xwl_output->randr_output) {
-            ErrorF("Failed creating RandR Output\n");
-            goto err;
-        }
-        xwl_output_set_emulated(xwl_output);
-
-        RRCrtcGammaSetSize(xwl_output->randr_crtc, 256);
-        RROutputSetCrtcs(xwl_output->randr_output, &xwl_output->randr_crtc, 1);
-        RROutputSetConnection(xwl_output->randr_output, RR_Connected);
-        RRTellChanged(xwl_screen->screen);
+    xwl_output->randr_crtc = RRCrtcCreate(xwl_screen->screen, xwl_output);
+    if (!xwl_output->randr_crtc) {
+        ErrorF("Failed creating RandR CRTC\n");
+        goto err;
     }
+    RRCrtcSetRotations (xwl_output->randr_crtc, ALL_ROTATIONS);
+
+    /* Allocate MAX_OUTPUT_NAME data for the output name, all filled with zeros */
+    xwl_output->randr_output = RROutputCreate(xwl_screen->screen, name,
+                                              MAX_OUTPUT_NAME, xwl_output);
+    if (!xwl_output->randr_output) {
+        ErrorF("Failed creating RandR Output\n");
+        goto err;
+    }
+    /* Set the default output name to a sensible value */
+    snprintf(name, MAX_OUTPUT_NAME, "XWAYLAND%d",
+             xwl_screen_get_next_output_serial(xwl_screen));
+    xwl_output_set_name(xwl_output, name);
+    xwl_output_set_emulated(xwl_output);
+
+    RRCrtcGammaSetSize(xwl_output->randr_crtc, 256);
+    RROutputSetCrtcs(xwl_output->randr_output, &xwl_output->randr_crtc, 1);
+    RROutputSetConnection(xwl_output->randr_output,
+                          connected ? RR_Connected : RR_Disconnected);
+
     /* We want the output to be in the list as soon as created so we can
      * use it when binding to the xdg-output protocol...
      */
     xorg_list_append(&xwl_output->link, &xwl_screen->output_list);
-    --xwl_screen->expecting_event;
 
     if (xwl_screen->xdg_output_manager)
         xwl_output_get_xdg_output(xwl_output);
@@ -841,6 +1053,8 @@ xwl_output_destroy(struct xwl_output *xwl_output)
 {
     if (xwl_output->lease_connector)
         wp_drm_lease_connector_v1_destroy(xwl_output->lease_connector);
+    if (xwl_output->transform)
+        free(xwl_output->transform);
     if (xwl_output->xdg_output)
         zxdg_output_v1_destroy(xwl_output->xdg_output);
     if (xwl_output->output)
@@ -853,7 +1067,12 @@ xwl_output_remove(struct xwl_output *xwl_output)
 {
     struct xwl_output *it;
     struct xwl_screen *xwl_screen = xwl_output->xwl_screen;
+    struct xwl_window *xwl_window;
     int width = 0, height = 0;
+
+    /* Not all compositors send a "leave" event on output removal */
+    xorg_list_for_each_entry(xwl_window, &xwl_screen->window_list, link_window)
+        xwl_window_leave_output(xwl_window, xwl_output);
 
     xorg_list_del(&xwl_output->link);
 
@@ -999,6 +1218,8 @@ xwl_screen_init_output(struct xwl_screen *xwl_screen)
     if (!RRScreenInit(xwl_screen->screen))
         return FALSE;
 
+    xwl_screen->screen->ConstrainCursorHarder = NULL;
+
     RRScreenSetSizeRange(xwl_screen->screen, 16, 16, 32767, 32767);
 
     rp = rrGetScrPriv(xwl_screen->screen);
@@ -1019,9 +1240,11 @@ xwl_screen_init_output(struct xwl_screen *xwl_screen)
     rp->rrModeDestroy = xwl_randr_mode_destroy;
 #endif
 
+#ifdef XWL_HAS_DRM_LEASE
     rp->rrRequestLease = xwl_randr_request_lease;
     rp->rrGetLease = xwl_randr_get_lease;
     rp->rrTerminateLease = xwl_randr_terminate_lease;
+#endif
 
     return TRUE;
 }
@@ -1038,22 +1261,59 @@ mode_sort(const void *left, const void *right)
     return (*mode_b)->mode.width - (*mode_a)->mode.width;
 }
 
-static Bool
+static void
+xwl_output_set_transform(struct xwl_output *xwl_output)
+{
+    pixman_fixed_t transform_xscale;
+    RRModePtr mode;
+
+    mode = xwl_output_find_mode(xwl_output, xwl_output->mode_width, xwl_output->mode_height);
+    if (!mode) {
+        ErrorF("XWAYLAND: Failed to find mode for %ix%i\n",
+               xwl_output->mode_width, xwl_output->mode_height);
+        return;
+    }
+
+    if (xwl_output->transform == NULL) {
+        xwl_output->transform = XNFalloc(sizeof(RRTransformRec));
+        RRTransformInit(xwl_output->transform);
+    }
+
+    transform_xscale = pixman_double_to_fixed(xwl_output->xscale);
+    pixman_transform_init_scale(&xwl_output->transform->transform,
+                                transform_xscale, transform_xscale);
+    pixman_f_transform_init_scale(&xwl_output->transform->f_transform,
+                                  xwl_output->xscale, xwl_output->xscale);
+    pixman_f_transform_invert(&xwl_output->transform->f_inverse,
+                              &xwl_output->transform->f_transform);
+
+    RRCrtcNotify(xwl_output->randr_crtc, mode, 0, 0, RR_Rotate_0,
+                 xwl_output->transform, 1, &xwl_output->randr_output);
+}
+
+void
+xwl_output_set_xscale(struct xwl_output *xwl_output, double xscale)
+{
+    xwl_output->xscale = xscale;
+    xwl_output_set_transform(xwl_output);
+}
+
+Bool
 xwl_randr_add_modes_fixed(struct xwl_output *xwl_output,
                           int current_width, int current_height)
 {
     RRModePtr *modes = NULL;
     RRModePtr mode;
-    xRRModeInfo mode_info = { 0, };
-    char mode_name[128];
     int i, nmodes, current;
-
 
     modes = xallocarray(ARRAY_SIZE(xwl_output_fake_modes) + 1, sizeof(RRModePtr));
     if (!modes) {
         ErrorF("Failed to allocated RandR modes\n");
         return FALSE;
     }
+
+    xwl_output->mode_width = current_width;
+    xwl_output->mode_height = current_height;
 
     nmodes = 0;
     current = 0;
@@ -1073,21 +1333,11 @@ xwl_randr_add_modes_fixed(struct xwl_output *xwl_output,
     }
 
     if (!current) {
-        /* Add the current mode as it's not part of the fake modes.
-         * Not using libcvt as the size is set from the command line and
-         * may not be a valid CVT mode.
-         */
-        mode_info.width = current_width;
-        mode_info.height = current_height;
-        mode_info.hTotal = current_width;
-        mode_info.vTotal = current_height;
-        mode_info.dotClock = 60 * 1000 * 1000;
+        /* Add the current mode as it's not part of the fake modes. */
+        mode = xwayland_cvt(current_width, current_height, 60, 0, 0);
 
-        snprintf(mode_name, sizeof(mode_name), "%dx%d",
-                 current_width, current_height);
-        mode_info.nameLength = strlen(mode_name);
-
-        modes[nmodes++] = RRModeGet(&mode_info, mode_name);
+        if (mode)
+            modes[nmodes++] = mode;
     }
 
     qsort(modes, nmodes, sizeof(RRModePtr), mode_sort);
@@ -1102,10 +1352,14 @@ xwl_output_set_mode_fixed(struct xwl_output *xwl_output, RRModePtr mode)
 {
     struct xwl_screen *xwl_screen = xwl_output->xwl_screen;
 
-    update_screen_size(xwl_screen, mode->mode.width, mode->mode.height);
+    xwl_output->mode_width = mode->mode.width;
+    xwl_output->mode_height = mode->mode.height;
 
-    RRCrtcNotify(xwl_output->randr_crtc, mode, 0, 0, RR_Rotate_0,
-                 NULL, 1, &xwl_output->randr_output);
+    update_screen_size(xwl_screen,
+                       round((double) mode->mode.width * xwl_output->xscale),
+                       round((double) mode->mode.height * xwl_output->xscale));
+
+    xwl_output_set_transform(xwl_output);
 }
 
 static Bool
@@ -1124,6 +1378,7 @@ Bool
 xwl_screen_init_randr_fixed(struct xwl_screen *xwl_screen)
 {
     struct xwl_output *xwl_output;
+    char name[MAX_OUTPUT_NAME] = { 0 };
     rrScrPrivPtr rp;
     RRModePtr mode;
 
@@ -1142,7 +1397,10 @@ xwl_screen_init_randr_fixed(struct xwl_screen *xwl_screen)
     rp->rrGetInfo = xwl_randr_get_info;
     rp->rrSetConfig = xwl_randr_set_config_fixed;
 
-    xwl_output->randr_output = RROutputCreate(xwl_screen->screen, "XWAYLAND0", 9, NULL);
+    snprintf(name, MAX_OUTPUT_NAME, "XWAYLAND%d",
+             xwl_screen_get_next_output_serial(xwl_screen));
+    xwl_output->randr_output = RROutputCreate(xwl_screen->screen, name,
+                                              strlen(name), NULL);
     if (!xwl_output->randr_output) {
         ErrorF("Failed to create RandR output\n");
         goto err;
@@ -1155,13 +1413,16 @@ xwl_screen_init_randr_fixed(struct xwl_screen *xwl_screen)
     }
     RRCrtcSetRotations (xwl_output->randr_crtc, RR_Rotate_0);
     RRCrtcGammaSetSize(xwl_output->randr_crtc, 256);
+    RRCrtcSetTransformSupport(xwl_output->randr_crtc, TRUE);
     RROutputSetCrtcs(xwl_output->randr_output, &xwl_output->randr_crtc, 1);
 
     xwl_randr_add_modes_fixed(xwl_output,
-                              xwl_screen->width, xwl_screen->height);
+                              xwl_screen_get_width(xwl_screen),
+                              xwl_screen_get_height(xwl_screen));
     /* Current mode */
     mode = xwl_output_find_mode(xwl_output,
-                                xwl_screen->width, xwl_screen->height);
+                                xwl_screen_get_width(xwl_screen),
+                                xwl_screen_get_height(xwl_screen));
     RRCrtcNotify(xwl_output->randr_crtc, mode, 0, 0, RR_Rotate_0,
                  NULL, 1, &xwl_output->randr_output);
 
@@ -1173,6 +1434,7 @@ xwl_screen_init_randr_fixed(struct xwl_screen *xwl_screen)
 
     xwl_output->xwl_screen = xwl_screen;
     xwl_screen->fixed_output = xwl_output;
+    xwl_output->xscale = 1.0;
 
     return TRUE;
 

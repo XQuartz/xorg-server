@@ -105,7 +105,15 @@ RootlessNativeWindowMoved(WindowPtr pWin)
     ClientPtr pClient;
     RootlessWindowRec *winRec;
 
+    if (pWin == NULL)
+        return;
+
     winRec = WINREC(pWin);
+    if (winRec == NULL)
+        return;
+
+    // The bounds below are the frame position, which a pending resize has not applied.
+    RootlessFlushPendingResize(winRec);
 
     if (xp_get_window_bounds(MAKE_WINDOW_ID(winRec->wid), &bounds) != Success)
         return;
@@ -182,6 +190,12 @@ RootlessCreateWindow(WindowPtr pWin)
 static void
 RootlessDestroyFrame(WindowPtr pWin, RootlessWindowPtr winRec)
 {
+    /* The implementation cannot destroy a frame that is locked for drawing. The block handler releases the lock only
+     * after damage arms a redisplay, and a frame locked after its window was unrealized (see RootlessSourceValidate())
+     * queues no damage.
+     */
+    RootlessStopDrawingFrame(winRec, FALSE);
+
     SCREENREC(pWin->drawable.pScreen)->imp->DestroyFrame(winRec->wid);
     free(winRec);
     SETWINREC(pWin, NULL);
@@ -243,6 +257,7 @@ RootlessReshapeFrame(WindowPtr pWin)
         return;
 
     RootlessStopDrawing(pWin, FALSE);
+    RootlessFlushPendingResize(winRec);
 
     pShape = RootlessGetShape(pWin, &newShape) ? &newShape : NULL;
 
@@ -398,6 +413,7 @@ RootlessEnsureFrame(WindowPtr pWin)
 
     winRec->is_drawing = FALSE;
     winRec->is_reorder_pending = FALSE;
+    winRec->is_resize_pending = FALSE;
     winRec->pixmap = NULL;
     winRec->wid = NULL;
     winRec->level = 0;
@@ -417,6 +433,8 @@ RootlessEnsureFrame(WindowPtr pWin)
         RL_DEBUG_MSG("implementation failed to create frame!\n");
         free(winRec);
         SETWINREC(pWin, NULL);
+        if (pShape != NULL)
+            RegionUninit(&shape);
         return NULL;
     }
 
@@ -447,10 +465,18 @@ RootlessRealizeWindow(WindowPtr pWin)
         RootlessWindowRec *winRec;
 
         winRec = RootlessEnsureFrame(pWin);
-        if (winRec == NULL)
+        if (winRec == NULL) {
+            /*
+             * RealizeTree marks the window viewable and ignores this return value. The window then draws into the
+             * screen pixmap, whose clips are bounded, and nothing shows it on screen.
+             */
+            ErrorF("rootless: no frame for window %p; it will not be shown\n",
+                   pWin);
             return FALSE;
+        }
 
         winRec->is_reorder_pending = TRUE;
+        RootlessFlushPendingResize(winRec);
 
         RL_DEBUG_MSG("Top level window ");
 
@@ -498,6 +524,9 @@ RootlessFrameForWindow(WindowPtr pWin, Bool create)
 
     if (winRec == NULL)
         return NULL;
+
+    // Callers pass the frame to Xplugin, so it needs its real size.
+    RootlessFlushPendingResize(winRec);
 
     return winRec->wid;
 }
@@ -586,6 +615,9 @@ RootlessReorderWindow(WindowPtr pWin)
     }
 }
 
+/* Set while DIX moves or resizes a window. DIX then reports a restack even when the X order did not change. */
+static Bool rootlessMovingWindow;
+
 /*
  * RootlessRestackWindow
  *  This is a hook for when DIX changes the window stacking order.
@@ -613,7 +645,8 @@ RootlessRestackWindow(WindowPtr pWin, WindowPtr pOldNextSib)
     SCREEN_WRAP(pScreen, RestackWindow);
     NORMAL_ROOT(pWin);
 
-    if (winRec && pWin->viewable) {
+    /* A move does not change the order of the frames, and a reorder would raise the frame above other applications. */
+    if (winRec && pWin->viewable && !(rootlessMovingWindow && pWin->nextSib == pOldNextSib)) {
         RootlessReorderWindow(pWin);
     }
 
@@ -715,6 +748,11 @@ RootlessCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
         miCopyRegion(pDrawable, pDrawable,
                      0, &rgnDst, dx, dy, fbCopyWindowProc, 0, 0);
 
+        /* RootlessDamageRegion() wants global coordinates */
+        if (pPixmap->screen_x || pPixmap->screen_y) {
+            RegionTranslate(&rgnDst, pPixmap->screen_x, pPixmap->screen_y);
+        }
+
         RootlessDamageRegion(pWin, &rgnDst);
     }
 
@@ -782,9 +820,33 @@ ResizeWeighting(int oldX1, int oldY1, int oldX2, int oldY2, int oldBW,
 }
 
 /*
+ * RootlessFlushPendingResize
+ *  Apply a frame size recorded with is_resize_pending. Call it before any use of winRec->wid that depends on the
+ *  frame size. Move, restack, unmap, and destroy do not depend on it. The frame is unrealized and has no contents
+ *  to keep, so no gravity is needed.
+ */
+void
+RootlessFlushPendingResize(RootlessWindowRec *winRec)
+{
+    ScreenPtr pScreen;
+
+    if (!winRec->is_resize_pending)
+        return;
+
+    pScreen = winRec->win->drawable.pScreen;
+    winRec->is_resize_pending = FALSE;
+    SCREENREC(pScreen)->imp->ResizeFrame(winRec->wid, pScreen,
+                                         winRec->x + SCREEN_TO_GLOBAL_X,
+                                         winRec->y + SCREEN_TO_GLOBAL_Y,
+                                         winRec->width, winRec->height,
+                                         RL_GRAVITY_NONE);
+}
+
+/*
  * StartFrameResize
  *  Prepare to resize a top-level window. The old window's pixels are
  *  saved and the implementation is told to change the window size.
+ *  An unrealized window only records the size, and the implementation is told later.
  *  (x,y,w,h) is outer frame of window (outside border)
  */
 static void
@@ -795,29 +857,22 @@ StartFrameResize(WindowPtr pWin, Bool gravity,
     ScreenPtr pScreen = pWin->drawable.pScreen;
     RootlessWindowRec *winRec = WINREC(pWin);
 
-    BoxRec rect;
-    int oldX2, newX2;
-    int oldY2, newY2;
     unsigned int weight;
 
-    oldX2 = oldX + oldW, newX2 = newX + newW;
-    oldY2 = oldY + oldH, newY2 = newY + newH;
+    /* An unrealized window shows nothing. Defer ResizeFrame and the lock, which block on the main thread.
+       A drawing frame is locked, so it resizes now. */
+    Bool defer = !pWin->realized && !winRec->is_drawing;
 
     /* Decide which resize weighting to use */
     weight = ResizeWeighting(oldX, oldY, oldW, oldH, oldBW,
                              newX, newY, newW, newH, newBW);
 
-    /* Compute intersection between old and new rects */
-    rect.x1 = max(oldX, newX);
-    rect.y1 = max(oldY, newY);
-    rect.x2 = min(oldX2, newX2);
-    rect.y2 = min(oldY2, newY2);
-
     RL_DEBUG_MSG("RESIZE TOPLEVEL WINDOW with gravity %i ", gravity);
     RL_DEBUG_MSG("%d %d %d %d %d   %d %d %d %d %d\n",
                  oldX, oldY, oldW, oldH, oldBW, newX, newY, newW, newH, newBW);
 
-    RootlessRedisplay(pWin);
+    if (!defer)
+        RootlessRedisplay(pWin);
 
     winRec->x = newX;
     winRec->y = newY;
@@ -825,12 +880,18 @@ StartFrameResize(WindowPtr pWin, Bool gravity,
     winRec->height = newH;
     winRec->borderWidth = newBW;
 
-    SCREENREC(pScreen)->imp->ResizeFrame(winRec->wid, pScreen,
-                                         newX + SCREEN_TO_GLOBAL_X,
-                                         newY + SCREEN_TO_GLOBAL_Y,
-                                         newW, newH, weight);
+    if (defer) {
+        winRec->is_resize_pending = TRUE;
+    } else {
+        winRec->is_resize_pending = FALSE;
 
-    RootlessStartDrawing(pWin);
+        SCREENREC(pScreen)->imp->ResizeFrame(winRec->wid, pScreen,
+                                             newX + SCREEN_TO_GLOBAL_X,
+                                             newY + SCREEN_TO_GLOBAL_Y,
+                                             newW, newH, weight);
+
+        RootlessStartDrawing(pWin);
+    }
 
     /* Use custom CopyWindow when moving gravity bits around
        ResizeWindow assumes the old window contents are in the same
@@ -849,8 +910,6 @@ FinishFrameResize(WindowPtr pWin, Bool gravity, int oldX, int oldY,
                   unsigned int newBW)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    RootlessWindowRec *winRec = WINREC(pWin);
-    int i;
 
     /* Redraw everything. FIXME: there must be times when we don't need
        to do this. Perhaps when top-left weighting and no gravity? */
@@ -915,7 +974,9 @@ RootlessMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
         oldCopyWindowProc = pScreen->CopyWindow;
         pScreen->CopyWindow = RootlessNoCopyWindow;
     }
+    rootlessMovingWindow = TRUE;
     pScreen->MoveWindow(pWin, x, y, pSib, kind);
+    rootlessMovingWindow = FALSE;
     if (winRec) {
         pScreen->CopyWindow = oldCopyWindowProc;
     }
@@ -983,7 +1044,9 @@ RootlessResizeWindow(WindowPtr pWin, int x, int y,
 
         HUGE_ROOT(pWin);
         SCREEN_UNWRAP(pScreen, ResizeWindow);
+        rootlessMovingWindow = TRUE;
         pScreen->ResizeWindow(pWin, x, y, w, h, pSib);
+        rootlessMovingWindow = FALSE;
         SCREEN_WRAP(pScreen, ResizeWindow);
         NORMAL_ROOT(pWin);
 
@@ -997,10 +1060,22 @@ RootlessResizeWindow(WindowPtr pWin, int x, int y,
         /* Special case for resizing the root window */
         BoxRec box;
 
+        /* The implementation rejects a resize of a locked frame. Flush first, because the pending damage uses the old
+         * geometry.
+         */
+        if (winRec)
+            RootlessStopDrawingFrame(winRec, TRUE);
+
         pWin->drawable.x = x;
         pWin->drawable.y = y;
         pWin->drawable.width = w;
         pWin->drawable.height = h;
+
+        /* RootlessRepositionWindow() and RootlessDamageRegion() use the frame record, and nothing else updates it
+         * here.
+         */
+        if (winRec)
+            RootlessInitializeFrame(pWin, winRec);
 
         box.x1 = x;
         box.y1 = y;
@@ -1051,6 +1126,26 @@ RootlessRepositionWindow(WindowPtr pWin)
 }
 
 /*
+ * RootlessMoveWindowFrame
+ *  Move the frame of a window to its correct location on the screen, and leave its place in the stacking order alone.
+ *  A change of the displays moves frames, and restacking them would raise them above the windows of other applications.
+ */
+void
+RootlessMoveWindowFrame(WindowPtr pWin)
+{
+    RootlessWindowRec *winRec = WINREC(pWin);
+    ScreenPtr pScreen = pWin->drawable.pScreen;
+
+    if (winRec == NULL)
+        return;
+
+    RootlessStopDrawing(pWin, FALSE);
+    SCREENREC(pScreen)->imp->MoveFrame(winRec->wid, pScreen,
+                                       winRec->x + SCREEN_TO_GLOBAL_X,
+                                       winRec->y + SCREEN_TO_GLOBAL_Y);
+}
+
+/*
  * RootlessReparentWindow
  *  Called after a window has been reparented. Generally windows are not
  *  framed until they are mapped. However, a window may be framed early by the
@@ -1065,6 +1160,17 @@ RootlessReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
     ScreenPtr pScreen = pWin->drawable.pScreen;
     RootlessWindowRec *winRec = WINREC(pWin);
     WindowPtr pTopWin;
+
+    /* A window that left a drawing frame still holds that frame's pixmap, and the frame's own restore walk no longer
+     * reaches it.
+     */
+    if (!IsRoot(pPriorParent)) {
+        WindowPtr pOldTop = TopLevelParent(pPriorParent);
+        RootlessWindowRec *oldRec = pOldTop ? WINREC(pOldTop) : NULL;
+
+        if (oldRec != NULL && oldRec->is_drawing && TopLevelParent(pWin) != pOldTop)
+            RootlessRestoreSubtreePixmaps(pWin, oldRec);
+    }
 
     /* Check that window is not top-level now, but used to be. */
     if (IsRoot(pWin) || IsRoot(pWin->parent)
@@ -1088,16 +1194,24 @@ RootlessReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
         RootlessDestroyFrame(pWin, winRec);
     }
     else {
+        /* Flush while the damage still matches winRec's geometry, which RootlessInitializeFrame() changes below. The
+         * implementation rejects ResizeFrame() on a locked frame.
+         */
+        RootlessStopDrawingFrame(winRec, TRUE);
+
         if (!pTopWin->realized && pWin->realized) {
             SCREENREC(pScreen)->imp->UnmapFrame(winRec->wid);
         }
 
-        /* Switch the frame record from one to the other. */
+        /* Switch the frame record from one to the other. Code here must not resolve a frame through TopLevelParent():
+         * until RootlessInitializeFrame(), winRec->win still names pWin, so a lookup walks the wrong subtree.
+         */
 
         SETWINREC(pWin, NULL);
         SETWINREC(pTopWin, winRec);
 
         RootlessInitializeFrame(pTopWin, winRec);
+        winRec->is_resize_pending = FALSE;
         RootlessReshapeFrame(pTopWin);
 
         SCREENREC(pScreen)->imp->ResizeFrame(winRec->wid, pScreen,
@@ -1250,6 +1364,7 @@ RootlessDisableRoot(ScreenPtr pScreen)
         return;
 
     RootlessDestroyFrame(pRoot, winRec);
+    RootlessBoundRootClips(pScreen);
     DeleteProperty(serverClient, pRoot, xa_native_window_id());
 }
 

@@ -42,6 +42,7 @@
 #include "darwin.h"
 #include "darwinEvents.h"
 #include "quartz.h"
+#include "quartzRandR.h"
 #include "quartzKeyboard.h"
 #include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"
@@ -59,7 +60,7 @@ extern char *bundle_id_prefix;
 
 @interface X11Controller ()
 #ifdef XQUARTZ_SPARKLE
-@property (nonatomic, readwrite, strong) NSMenuItem *check_for_updates_item; // Programatically enabled
+@property (nonatomic, readwrite, strong) NSMenuItem *check_for_updates_item; // Programmatically enabled
 #endif
 
 @property (nonatomic, readwrite, strong) NSArray <NSArray <NSString *> *> *apps;
@@ -74,11 +75,6 @@ extern char *bundle_id_prefix;
 
 - (void) awakeFromNib
 {
-    X11Application *xapp = NSApp;
-
-    /* Point X11Application at ourself. */
-    xapp.controller = self;
-
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
     NSArray *appsMenu = [defaults arrayForKey:XQuartzPrefKeyAppsMenu];
 
@@ -119,8 +115,7 @@ extern char *bundle_id_prefix;
 {
     [NSApp activateIgnoringOtherApps:YES];
 
-    DarwinSendDDXEvent(kXquartzControllerNotify, 2,
-                       AppleWMWindowMenuItem, [sender tag]);
+    DarwinSendControllerNotify(AppleWMWindowMenuItem, (uint32_t)[sender tag]);
 }
 
 - (void) remove_apps_menu
@@ -272,7 +267,7 @@ extern char *bundle_id_prefix;
         }
     }
 
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMWindowMenuNotify);
+    DarwinSendControllerNotify(AppleWMWindowMenuNotify, 0);
 }
 
 - (void) set_window_menu_check:(NSNumber *)nn
@@ -631,20 +626,20 @@ extern char *bundle_id_prefix;
 - (void) hide_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMHideWindow);
+        DarwinSendControllerNotify(AppleWMHideWindow, 0);
     else
         NSBeep();                       /* FIXME: something here */
 }
 
 - (IBAction)bring_to_front:sender
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMBringAllToFront);
+    DarwinSendControllerNotify(AppleWMBringAllToFront, 0);
 }
 
 - (IBAction)close_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMCloseWindow);
+        DarwinSendControllerNotify(AppleWMCloseWindow, 0);
     else
         [[NSApp keyWindow] performClose:sender];
 }
@@ -652,7 +647,7 @@ extern char *bundle_id_prefix;
 - (IBAction)minimize_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMMinimizeWindow);
+        DarwinSendControllerNotify(AppleWMMinimizeWindow, 0);
     else
         [[NSApp keyWindow] performMiniaturize:sender];
 }
@@ -660,19 +655,19 @@ extern char *bundle_id_prefix;
 - (IBAction)zoom_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMZoomWindow);
+        DarwinSendControllerNotify(AppleWMZoomWindow, 0);
     else
         [[NSApp keyWindow] performZoom:sender];
 }
 
 - (IBAction) next_window:sender
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMNextWindow);
+    DarwinSendControllerNotify(AppleWMNextWindow, 0);
 }
 
 - (IBAction) previous_window:sender
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMPreviousWindow);
+    DarwinSendControllerNotify(AppleWMPreviousWindow, 0);
 }
 
 - (IBAction) enable_fullscreen_changed:sender
@@ -682,7 +677,14 @@ extern char *bundle_id_prefix;
     [self.enable_fullscreen_menu setEnabled:!XQuartzRootlessDefault];
     [self.enable_fullscreen_menu_text setTextColor:XQuartzRootlessDefault ? NSColor.disabledControlTextColor : NSColor.controlTextColor];
 
-    DarwinSendDDXEvent(kXquartzSetRootless, 1, XQuartzRootlessDefault);
+    Bool const rootless = XQuartzRootlessDefault;
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzSetRootless\n");
+        if (rootless)
+            QuartzRandRSetFakeRootless();
+        else
+            QuartzRandRSetFakeFullscreen(FALSE);
+    });
 
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
     [defaults setBool:XQuartzRootlessDefault forKey:XQuartzPrefKeyRootless];
@@ -690,7 +692,13 @@ extern char *bundle_id_prefix;
 
 - (IBAction) toggle_fullscreen:sender
 {
-    DarwinSendDDXEvent(kXquartzToggleFullscreen, 0);
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzToggleFullscreen\n");
+        if (XQuartzIsRootless)
+            ErrorF("Ignoring kXquartzToggleFullscreen because of rootless mode.");
+        else
+            QuartzRandRToggleFullscreen();
+    });
 }
 
 - (IBAction)prefs_changed:sender
@@ -757,7 +765,12 @@ extern char *bundle_id_prefix;
         [defaults setBool:XQuartzScrollInDeviceDirection forKey:XQuartzPrefKeyScrollInDeviceDirection];
     }
 
-    DarwinSendDDXEvent(kXquartzReloadPreferences, 0);
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzReloadPreferences\n");
+        AppleWMSendEvent(AppleWMActivationNotify,
+                         AppleWMActivationNotifyMask,
+                         AppleWMReloadPreferences, 0);
+    });
 }
 
 - (IBAction) prefs_show:sender
@@ -779,7 +792,12 @@ extern char *bundle_id_prefix;
     [self.enable_auth setIntValue:![defaults boolForKey:XQuartzPrefKeyNoAuth]];
     [self.enable_tcp setIntValue:![defaults boolForKey:XQuartzPrefKeyNoTCP]];
 
-    [self.depth selectItemAtIndex:[self.depth indexOfItemWithTag:[defaults integerForKey:XQuartzPrefKeyDepth]]];
+    /* Show From Display if the stored depth is not a valid choice. */
+    NSInteger depthIndex = [self.depth indexOfItemWithTag:[defaults integerForKey:XQuartzPrefKeyDepth]];
+    if (depthIndex == -1) {
+        depthIndex = [self.depth indexOfItemWithTag:-1];
+    }
+    [self.depth selectItemAtIndex:depthIndex];
 
     [self.sync_pasteboard setIntValue:pbproxy_active];
     [self.sync_pasteboard_to_clipboard setIntValue:[defaults boolForKey:XQuartzPrefKeySyncPasteboardToClipboard]];
@@ -806,7 +824,9 @@ extern char *bundle_id_prefix;
 
 - (IBAction) quit:sender
 {
-    DarwinSendDDXEvent(kXquartzQuit, 0);
+    XQuartzPerformOnX11Thread(^{
+        GiveUp(0);
+    });
 }
 
 - (IBAction) x11_help:sender
@@ -830,19 +850,31 @@ extern char *bundle_id_prefix;
 
 - (void) applicationDidHide:(NSNotification *)notify
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMHideAll);
+    DarwinSendControllerNotify(AppleWMHideAll, 0);
 
     /* Toggle off fullscreen mode to leave our non-default video
      * mode and hide our guard window.
      */
     if (!XQuartzIsRootless && XQuartzFullscreenVisible) {
-        DarwinSendDDXEvent(kXquartzToggleFullscreen, 0);
+        [self toggle_fullscreen:nil];
     }
 }
 
 - (void) applicationDidUnhide:(NSNotification *)notify
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMShowAll);
+    DarwinSendControllerNotify(AppleWMShowAll, 0);
+}
+
+/* AppKit restores a minimized window on reopen only for its own windows. quartz-wm manages the X11 windows, so
+ * it decides whether to restore one.  Send the event over to quartz-wm.
+ */
+- (OSX_BOOL) applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(OSX_BOOL)flag
+{
+    if ((AppleWMSelectedEvents() & AppleWMControllerNotifyMask) == 0)
+        return YES;
+
+    DarwinSendControllerNotify(AppleWMReopenApplication, 0);
+    return NO;
 }
 
 - (NSApplicationTerminateReply) applicationShouldTerminate:sender
@@ -877,7 +909,9 @@ extern char *bundle_id_prefix;
 - (void) applicationWillTerminate:(NSNotification *)aNotification _X_NORETURN
 {
     /* shutdown the X server, it will exit () for us. */
-    DarwinSendDDXEvent(kXquartzQuit, 0);
+    XQuartzPerformOnX11Thread(^{
+        GiveUp(0);
+    });
 
     /* In case it doesn't, exit anyway after 5s. */
     [NSThread sleepForTimeInterval:5.0];
@@ -915,9 +949,3 @@ extern char *bundle_id_prefix;
 }
 
 @end
-
-void
-X11ControllerMain(int argc, char **argv, char **envp)
-{
-    X11ApplicationMain(argc, argv, envp);
-}

@@ -37,10 +37,12 @@
 #include <unistd.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include "X11Controller.h"
+#include "X11Application.h"
 #include "darwin.h"
 #include "darwinEvents.h"
 #include "quartz.h"
 #include "opaque.h"
+#include "extinit.h"
 #include "micmap.h"
 
 #include <assert.h>
@@ -54,6 +56,7 @@ struct arg {
     int argc;
     char **argv;
     char **envp;
+    dispatch_semaphore_t runloop_ready;
 };
 
 _X_NORETURN
@@ -62,6 +65,8 @@ server_thread(void *arg)
 {
     struct arg args = *((struct arg *)arg);
     free(arg);
+    XQuartzInitRunLoop();
+    dispatch_semaphore_signal(args.runloop_ready);
     exit(dix_main(args.argc, args.argv, args.envp));
 }
 
@@ -74,26 +79,58 @@ create_thread(void *func, void *arg)
     pthread_attr_init(&attr);
     pthread_attr_setscope(&attr, PTHREAD_SCOPE_SYSTEM);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (&pthread_attr_set_qos_class_np) {
+        pthread_attr_set_qos_class_np(&attr, QOS_CLASS_USER_INTERACTIVE, 0);
+    }
     pthread_create(&tid, &attr, func, arg);
     pthread_attr_destroy(&attr);
 
     return tid;
 }
 
+/* Starts the X11 Server thread. */
+/* called from X11ApplicationMain() */
 void
 QuartzInitServer(int argc, char **argv, char **envp)
 {
+    int fd[2];
+
+    /* The server must not run the PanoramiX operations. */
+    noPanoramiXExtension = TRUE;
+
+#ifdef COMPOSITE
+    /* https://gitlab.freedesktop.org/xorg/xserver/-/issues/1409 */
+    noCompositeExtension = TRUE;
+#endif
+
+    // Make a pipe to pass events
+    assert(pipe(fd) == 0);
+    darwinEventReadFD = fd[0];
+    darwinEventWriteFD = fd[1];
+    fcntl(darwinEventReadFD, F_SETFL, O_NONBLOCK);
+
     struct arg *args = (struct arg *)malloc(sizeof(struct arg));
     if (!args)
         FatalError("Could not allocate memory.\n");
 
+    dispatch_semaphore_t runloop_ready = dispatch_semaphore_create(0);
+    if (!runloop_ready)
+        FatalError("Could not allocate semaphore.\n");
+
     args->argc = argc;
     args->argv = argv;
     args->envp = envp;
+    args->runloop_ready = runloop_ready;
 
     if (!create_thread(server_thread, args)) {
+        dispatch_release(runloop_ready);
+        free(args);
         FatalError("can't create secondary thread\n");
     }
+
+    /* Wait only for server_thread to capture its CFRunLoop before returning to AppKit. */
+    dispatch_semaphore_wait(runloop_ready, DISPATCH_TIME_FOREVER);
+    dispatch_release(runloop_ready);
 
     /* Block signals on the AppKit thread that the X11 expects to handle on its thread */
     sigset_t set;
@@ -105,33 +142,9 @@ QuartzInitServer(int argc, char **argv, char **envp)
     pthread_sigmask(SIG_BLOCK, &set, NULL);
 }
 
+/* called from bundle-main.c */
 int
 server_main(int argc, char **argv, char **envp)
 {
-    int i;
-    int fd[2];
-
-    /* Unset CFProcessPath, so our children don't inherit this kludge we need
-     * to load our nib.  If an xterm gets this set, then it fails to
-     * 'open hi.txt' properly.
-     */
-    unsetenv("CFProcessPath");
-
-    // Make a pipe to pass events
-    assert(pipe(fd) == 0);
-    darwinEventReadFD = fd[0];
-    darwinEventWriteFD = fd[1];
-    fcntl(darwinEventReadFD, F_SETFL, O_NONBLOCK);
-
-    for (i = 1; i < argc; i++) {
-        // Display version info without starting Mac OS X UI if requested
-        if (!strcmp(argv[i],
-                    "-showconfig") || !strcmp(argv[i], "-version")) {
-            DarwinPrintBanner();
-            exit(0);
-        }
-    }
-
-    X11ControllerMain(argc, argv, envp);
-    exit(0);
+    return X11ApplicationMain(argc, argv, envp);
 }

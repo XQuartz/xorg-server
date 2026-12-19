@@ -2,16 +2,27 @@
 #include "tests.h"
 #include "tests-common.h"
 
+int verbose = 0;
+
 int
 main(int argc, char **argv)
 {
+#ifdef ADDRESS_SANITIZER_ENABLED
+    /* Some of these tests leak and fail with asan,
+     * let's skip them so it's obvious in the test log */
+    return 77;
+#endif
+
     run_test(list_test);
+    run_test(sha1_test);
     run_test(string_test);
 
 #ifdef XORG_TESTS
     run_test(fixes_test);
     run_test(input_test);
     run_test(misc_test);
+    run_test(checked_math_builtins_test);
+    run_test(checked_math_fallbacks_test);
     run_test(signal_logging_test);
     run_test(touch_test);
     run_test(xfree86_test);
@@ -35,6 +46,7 @@ main(int argc, char **argv)
     run_test(protocol_xiquerypointer_test);
     run_test(protocol_xiwarppointer_test);
     run_test(protocol_eventconvert_test);
+    run_test(protocol_xkbgetkbdbyname_test);
     run_test(xi2_test);
 #endif
 

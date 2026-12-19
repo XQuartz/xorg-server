@@ -7,9 +7,10 @@ XWinrc\- XWin Server Resource Configuration File.
 
 .SH DESCRIPTION
 The X Server for the X Window System on the Cygwin/X environment
-running on Microsoft Windows, \fIXWin\fP can be optionally configured
-with the \fIXWinrc\fP file.  A system-wide configuration file should
-be placed in \fI
+running on Microsoft Windows,
+.BR XWin (1)
+can be optionally configured with the \fIXWinrc\fP file.
+A system-wide configuration file should be placed in \fI
 @sysconfdir@/X11/system.XWinrc\fP, a per-user file
 should be put at \fI$HOME/.XWinrc\fP.  The \fIsystem.XWinrc\fP file is
 read only if no \fI$HOME/.XWinrc\fP exist.
@@ -85,7 +86,7 @@ this may be useful if you want no dialogs.
 .br
 .B }
 .br
-This instruction defines a menu and asigns a \fIMenu_Name\fP to it.
+This instruction defines a menu and assigns a \fIMenu_Name\fP to it.
 \fIMenu_Item_Line\fP are lines  of any of the following types:
 .TP 8
 .B SEPARATOR
@@ -135,7 +136,6 @@ such items should be included at the start or at the end of the menu.
 
 .SH Icon Instructions
 When specifying an \fIicon-specifier\fP in the following commands several different formats are allowed:
-.PP
 .IP \fI"NAME.ICO"\fP 16
 filename of an .ico format file
 .br
@@ -248,7 +248,7 @@ This example makes an oclock window frameless in \fI-multiwindow\fP mode
 
 
 .SH "SEE ALSO"
- XWin(1)
+.BR XWin (1)
 
 
 .SH AUTHOR

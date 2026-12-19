@@ -50,16 +50,16 @@ ephyr_glamor_xv_stop_video(KdScreenInfo *screen, void *data, Bool cleanup)
 
 static int
 ephyr_glamor_xv_set_port_attribute(KdScreenInfo *screen,
-                                   Atom attribute, INT32 value, void *data)
+                                   Atom attribute, int value, void *data)
 {
-    return glamor_xv_set_port_attribute(data, attribute, value);
+    return glamor_xv_set_port_attribute(data, attribute, (INT32)value);
 }
 
 static int
 ephyr_glamor_xv_get_port_attribute(KdScreenInfo *screen,
-                                   Atom attribute, INT32 *value, void *data)
+                                   Atom attribute, int *value, void *data)
 {
-    return glamor_xv_get_port_attribute(data, attribute, value);
+    return glamor_xv_get_port_attribute(data, attribute, (INT32 *)value);
 }
 
 static void
@@ -123,7 +123,7 @@ ephyr_glamor_xv_init(ScreenPtr screen)
 
     glamor_xv_core_init(screen);
 
-    adaptor = xnfcalloc(1, sizeof(*adaptor));
+    adaptor = XNFcallocarray(1, sizeof(*adaptor));
 
     adaptor->name = "glamor textured video";
     adaptor->type = XvWindowMask | XvInputMask | XvImageMask;
@@ -135,9 +135,9 @@ ephyr_glamor_xv_init(ScreenPtr screen)
     adaptor->nFormats = NUM_FORMATS;
 
     adaptor->nPorts = 16; /* Some absurd number */
-    port_privates = xnfcalloc(adaptor->nPorts,
+    port_privates = XNFcallocarray(adaptor->nPorts,
                               sizeof(glamor_port_private));
-    adaptor->pPortPrivates = xnfcalloc(adaptor->nPorts,
+    adaptor->pPortPrivates = XNFcallocarray(adaptor->nPorts,
                                        sizeof(glamor_port_private *));
     for (i = 0; i < adaptor->nPorts; i++) {
         adaptor->pPortPrivates[i].ptr = &port_privates[i];

@@ -74,7 +74,6 @@ int _X_COLD
 SProcXGetSelectedExtensionEvents(ClientPtr client)
 {
     REQUEST(xGetSelectedExtensionEventsReq);
-    swaps(&stuff->length);
     REQUEST_SIZE_MATCH(xGetSelectedExtensionEventsReq);
     swapl(&stuff->window);
     return (ProcXGetSelectedExtensionEvents(client));
@@ -133,6 +132,8 @@ ProcXGetSelectedExtensionEvents(ClientPtr client)
             sizeof(XEventClass);
         rep.length = bytes_to_int32(total_length);
         buf = (XEventClass *) malloc(total_length);
+        if (!buf)
+            return BadAlloc;
 
         tclient = buf;
         aclient = buf + rep.this_client_count;

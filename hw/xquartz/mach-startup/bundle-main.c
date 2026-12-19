@@ -34,7 +34,10 @@
 #include <dix-config.h>
 #endif
 
+#include <errno.h>
 #include <X11/Xlib.h>
+#include <X11/Xfuncproto.h>
+
 #include <assert.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -69,12 +72,6 @@ extern void
 ErrorF(const char *f, ...) _X_ATTRIBUTE_PRINTF(1, 2);
 extern void
 FatalError(const char *f, ...) _X_ATTRIBUTE_PRINTF(1, 2) _X_NORETURN;
-
-extern int noPanoramiXExtension;
-
-#ifdef COMPOSITE
-extern Bool noCompositeExtension;
-#endif
 
 #define DEFAULT_CLIENT X11BINDIR "/xterm"
 #define DEFAULT_STARTX X11BINDIR "/startx -- " X11BINDIR "/Xquartz"
@@ -137,14 +134,15 @@ checkin_or_register(char *bname)
     kr = mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &mp);
     if (kr != KERN_SUCCESS) {
         ErrorF("mach_port_allocate(): %s\n", mach_error_string(kr));
-        exit(EXIT_FAILURE);
+        return MACH_PORT_NULL;
     }
 
     kr = mach_port_insert_right(
         mach_task_self(), mp, mp, MACH_MSG_TYPE_MAKE_SEND);
     if (kr != KERN_SUCCESS) {
         ErrorF("mach_port_insert_right(): %s\n", mach_error_string(kr));
-        exit(EXIT_FAILURE);
+        mach_port_destroy(mach_task_self(), mp);
+        return MACH_PORT_NULL;
     }
 
 #ifdef __clang__
@@ -158,7 +156,8 @@ checkin_or_register(char *bname)
 
     if (kr != KERN_SUCCESS) {
         ErrorF("bootstrap_register(): %s\n", mach_error_string(kr));
-        exit(EXIT_FAILURE);
+        mach_port_destroy(mach_task_self(), mp);
+        return MACH_PORT_NULL;
     }
 
     return mp;
@@ -429,7 +428,7 @@ startup_trigger(int argc, char **argv, char **envp)
 
         if (!newargv || !newenvp) {
             ErrorF("Memory allocation failure\n");
-            exit(EXIT_FAILURE);
+            return EXIT_FAILURE;
         }
 
         for (i = 0; i < argc; i++) {
@@ -444,15 +443,15 @@ startup_trigger(int argc, char **argv, char **envp)
             ErrorF("bootstrap_look_up(%s): %s\n", server_bootstrap_name,
                    bootstrap_strerror(
                        kr));
-            exit(EXIT_FAILURE);
+            return EXIT_FAILURE;
         }
 
         kr = start_x11_server(mp, newargv, argc, newenvp, envpc);
         if (kr != KERN_SUCCESS) {
             ErrorF("start_x11_server: %s\n", mach_error_string(kr));
-            exit(EXIT_FAILURE);
+            return EXIT_FAILURE;
         }
-        exit(EXIT_SUCCESS);
+        return EXIT_SUCCESS;
     }
 
     /* If we have a process serial number and it's our only arg, act as if
@@ -527,7 +526,7 @@ setup_console_redirect(const char *bundle_id)
     asl_log_descriptor(aslc, NULL, ASL_LEVEL_NOTICE, STDERR_FILENO, ASL_LOG_DESCRIPTOR_WRITE);
 }
 
-static void
+static int
 setup_env(void)
 {
     char *temp;
@@ -556,7 +555,7 @@ setup_env(void)
     server_bootstrap_name = strdup(pds);
     if (!server_bootstrap_name) {
         ErrorF("X11.app: Memory allocation error.\n");
-        exit(1);
+        return EXIT_FAILURE;
     }
     setenv("X11_PREFS_DOMAIN", server_bootstrap_name, 1);
 
@@ -564,7 +563,7 @@ setup_env(void)
     bundle_id_prefix = malloc(sizeof(char) * (len - 3));
     if (!bundle_id_prefix) {
         ErrorF("X11.app: Memory allocation error.\n");
-        exit(1);
+        return EXIT_FAILURE;
     }
     strlcpy(bundle_id_prefix, server_bootstrap_name, len - 3);
 
@@ -588,7 +587,7 @@ setup_env(void)
                 if (!temp) {
                     ErrorF(
                         "X11.app: Memory allocation error creating space for socket name test.\n");
-                    exit(1);
+                    return EXIT_FAILURE;
                 }
                 strlcpy(temp, bundle_id_prefix, len);
                 strlcat(temp, ":0", len);
@@ -618,6 +617,8 @@ setup_env(void)
     temp = getenv("HOME");
     if (temp != NULL && temp[0] != '\0')
         chdir(temp);
+
+    return EXIT_SUCCESS;
 }
 
 /*** Main ***/
@@ -634,15 +635,8 @@ main(int argc, char **argv, char **envp)
     signal(SIGPIPE, SIG_IGN);
 
     /* Setup our environment for our children */
-    setup_env();
-
-    /* The server must not run the PanoramiX operations. */
-    noPanoramiXExtension = TRUE;
-
-#ifdef COMPOSITE
-    /* https://gitlab.freedesktop.org/xorg/xserver/-/issues/1409 */
-    noCompositeExtension = TRUE;
-#endif
+    if (setup_env() != EXIT_SUCCESS)
+        return EXIT_FAILURE;
 
     /* Setup the initial crasherporter info */
     strlcpy(__crashreporter_info_buff__, __crashreporter_info__base,

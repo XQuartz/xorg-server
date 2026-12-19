@@ -36,6 +36,8 @@
 #endif
 
 #include <dlfcn.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl.h>     /* Just to prevent glxserver.h from loading mesa's and colliding with OpenGL.h */
@@ -299,15 +301,21 @@ attach(__GLXAquaContext *context, __GLXAquaDrawable *draw)
         //if (!quartzProcs->CreateSurface(pDraw->pScreen, pDraw->id, pDraw,
         if (!DRICreateSurface(pDraw->pScreen, pDraw->id, pDraw,
                               0, &draw->sid, NULL,
-                              surface_notify, draw))
+                              surface_notify, draw)) {
+            ErrorF("%s: DRICreateSurface failed for drawable 0x%x\n",
+                   __func__, (unsigned int)pDraw->id);
             return TRUE;
+        }
         draw->pDraw = pDraw;
     }
 
     if (!context->isAttached || context->sid != draw->sid) {
         x_list *lst;
+        xp_error xp_err = xp_attach_gl_context(context->ctx, draw->sid);
 
-        if (xp_attach_gl_context(context->ctx, draw->sid) != Success) {
+        if (xp_err != Success) {
+            ErrorF("%s: xp_attach_gl_context(ctx %p, sid 0x%x) failed: %d\n",
+                   __func__, context->ctx, (unsigned int)draw->sid, xp_err);
             //quartzProcs->DestroySurface(pDraw->pScreen, pDraw->id, pDraw,
             DRIDestroySurface(pDraw->pScreen, pDraw->id, pDraw,
                               surface_notify, draw);
@@ -343,33 +351,6 @@ attach(__GLXAquaContext *context, __GLXAquaDrawable *draw)
     return FALSE;
 }
 
-#if 0     // unused
-static void
-unattach(__GLXAquaContext *context)
-{
-    x_list *lst;
-    GLAQUA_DEBUG_MSG("unattach\n");
-    if (context == NULL) {
-        ErrorF("Tried to unattach a null context\n");
-        return;
-    }
-    if (context->isAttached) {
-        GLAQUA_DEBUG_MSG("unattaching\n");
-
-        if (surface_hash != NULL) {
-            lst = x_hash_table_lookup(surface_hash, (void *)context->sid,
-                                      NULL);
-            lst = x_list_remove(lst, context);
-            x_hash_table_insert(surface_hash, (void *)context->sid, lst);
-        }
-
-        CGLClearDrawable(context->ctx);
-        context->isAttached = FALSE;
-        context->sid = 0;
-    }
-}
-#endif
-
 static int
 __glXAquaContextMakeCurrent(__GLXcontext *baseContext)
 {
@@ -379,8 +360,12 @@ __glXAquaContextMakeCurrent(__GLXcontext *baseContext)
 
     GLAQUA_DEBUG_MSG("glAquaMakeCurrent (ctx 0x%p)\n", baseContext);
 
-    if (context->base.drawPriv != context->base.readPriv)
+    if (context->base.drawPriv != context->base.readPriv) {
+        ErrorF("%s: separate read/draw drawables are unsupported "
+               "(draw %p, read %p)\n", __func__,
+               context->base.drawPriv, context->base.readPriv);
         return 0;
+    }
 
     if (attach(context, drawPriv))
         return /*error*/ 0;
@@ -538,19 +523,80 @@ __glXAquaScreenProbe(ScreenPtr pScreen)
         &screen->base.numFBConfigs, pScreen->myNum);
 
     __glXInitExtensionEnableBits(screen->base.glx_enable_bits);
+
+    /* Advertise GLX_ARB_create_context so clients can call
+     * glXCreateContextAttribsARB.  XQuartz uses AppleDRI + client-side CGL
+     * (direct rendering), which means the server-side createContext hook
+     * (__glXAquaScreenCreateContext) only fires for indirect requests --
+     * those are still capped at GL 1.4 by createcontext.c:validate_GL_version.
+     * The direct path routes to __glXdirectContextCreate in the core dispatch
+     * and the requested profile/version is honored on the client side.
+     *
+     * GLX_ARB_create_context_robustness is advertised for compatibility with
+     * clients that always ask for it, but CGL has no GPU-reset notification
+     * mechanism: GLX_CONTEXT_ROBUST_ACCESS_BIT_ARB /
+     * GLX_LOSE_CONTEXT_ON_RESET_ARB are silently accepted and never signal
+     * a reset.
+     *
+     * This is needed for OpenGL core profile support.
+     */
+    __glXEnableExtension(screen->base.glx_enable_bits, "GLX_ARB_create_context");
+    __glXEnableExtension(screen->base.glx_enable_bits, "GLX_ARB_create_context_profile");
+    __glXEnableExtension(screen->base.glx_enable_bits, "GLX_ARB_create_context_robustness");
+
     __glXScreenInit(&screen->base, pScreen);
 
     return &screen->base;
 }
 
-#if 0 // unused
+/* GL renders into an Xplugin surface, not into the pixmap's own memory.  Copy the result back, so X requests that read
+ * the pixmap (CopyArea, GetImage) see it.
+ */
 static void
-__glXAquaDrawableCopySubBuffer(__GLXdrawable *drawable,
-                               int x, int y, int w, int h)
+__glXAquaDrawableWaitGL(__GLXdrawable *base)
 {
-    /*TODO finish me*/
+    __GLXAquaDrawable *draw = (__GLXAquaDrawable *)base;
+    PixmapPtr pPix = (PixmapPtr)base->pDraw;
+    GLsizei width, height;
+    size_t stride;
+    uint32_t *rows;
+    int y;
+
+    if (NULL == draw->context || CGLGetCurrentContext() != draw->context->ctx) {
+        return;
+    }
+
+    if (DRAWABLE_PIXMAP != base->pDraw->type || 32 != pPix->drawable.bitsPerPixel ||
+        NULL == pPix->devPrivate.ptr) {
+        return;
+    }
+
+    width = pPix->drawable.width;
+    height = pPix->drawable.height;
+    stride = (size_t)width * sizeof(*rows);
+
+    rows = malloc(stride * height);
+    if (NULL == rows) {
+        return;
+    }
+
+    glPushClientAttrib(GL_CLIENT_PIXEL_STORE_BIT);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+    glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+    glPixelStorei(GL_PACK_SWAP_BYTES, GL_FALSE);
+    glReadPixels(0, 0, width, height, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, rows);
+    glPopClientAttrib();
+
+    /* GL rows run bottom to top. */
+    for (y = 0; y < height; y++) {
+        memcpy((char *)pPix->devPrivate.ptr + (size_t)y * pPix->devKind,
+               (char *)rows + (size_t)(height - 1 - y) * stride, stride);
+    }
+
+    free(rows);
 }
-#endif
 
 static void
 __glXAquaDrawableDestroy(__GLXdrawable *base)
@@ -605,6 +651,10 @@ __glXAquaScreenCreateDrawable(ClientPtr client,
     glxPriv->base.destroy = __glXAquaDrawableDestroy;
     glxPriv->base.swapBuffers = __glXAquaDrawableSwapBuffers;
     glxPriv->base.copySubBuffer = NULL; /* __glXAquaDrawableCopySubBuffer; */
+
+    if (DRAWABLE_PIXMAP == pDraw->type) {
+        glxPriv->base.waitGL = __glXAquaDrawableWaitGL;
+    }
 
     glxPriv->pDraw = pDraw;
     glxPriv->sid = 0;

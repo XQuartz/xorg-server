@@ -67,14 +67,14 @@ mode_refresh(const xRRModeInfo *mode_info)
     double vTotal = mode_info->vTotal;
 
     if (mode_info->modeFlags & RR_DoubleScan)
-	vTotal *= 2.0;
+        vTotal *= 2.0;
 
     if (mode_info->modeFlags & RR_Interlace)
-	vTotal /= 2.0;
+        vTotal /= 2.0;
 
     if (mode_info->hTotal > 0.0 && vTotal > 0.0)
-	rate = ((double) mode_info->dotClock /
-		((double) mode_info->hTotal * (double) vTotal));
+        rate = ((double) mode_info->dotClock /
+                ((double) mode_info->hTotal * (double) vTotal));
     else
         rate = 0.0;
 
@@ -307,7 +307,7 @@ xwlVidModeSetViewPort(ScreenPtr pScreen, int x, int y)
         return FALSE;
 
     /* Support only default viewport */
-    return (x == xwl_output->x && y == xwl_output->y);
+    return (x == xwl_output->logical_x && y == xwl_output->logical_y);
 }
 
 static Bool
@@ -320,8 +320,8 @@ xwlVidModeGetViewPort(ScreenPtr pScreen, int *x, int *y)
     if (xwl_output == NULL)
         return FALSE;
 
-    *x = xwl_output->x;
-    *y = xwl_output->y;
+    *x = xwl_output->logical_x;
+    *y = xwl_output->logical_y;
 
     return TRUE;
 }

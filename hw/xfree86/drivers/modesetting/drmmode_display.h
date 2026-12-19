@@ -79,7 +79,7 @@ typedef struct {
     uint32_t width;
     uint32_t height;
     struct dumb_bo *dumb;
-#ifdef GLAMOR_HAS_GBM
+#ifdef HAVE_GBM
     Bool used_modifiers;
     struct gbm_bo *gbm;
 #endif
@@ -139,6 +139,8 @@ typedef struct {
 
     uint32_t vrr_prop_id;
     Bool use_ctm;
+
+    Bool pending_modeset;
 } drmmode_rec, *drmmode_ptr;
 
 typedef struct {
@@ -176,6 +178,7 @@ typedef struct {
 
 typedef struct {
     drmmode_shadow_fb_rec buf[2];
+    struct xorg_list dri_flip_list;
     uint32_t back_idx;
     uint32_t flip_seq;
 } drmmode_tearfree_rec, *drmmode_tearfree_ptr;
@@ -218,6 +221,8 @@ typedef struct {
     /** @} */
 
     uint64_t next_msc;
+
+    int cursor_width, cursor_height;
 
     Bool need_modeset;
     struct xorg_list mode_list;
@@ -282,8 +287,6 @@ typedef struct _msSpritePriv {
     CursorPtr cursor;
     Bool sprite_visible;
 } msSpritePrivRec, *msSpritePrivPtr;
-
-#define msGetSpritePriv(dev, ms, screen) dixLookupScreenPrivate(&(dev)->devPrivates, &(ms)->drmmode.spritePrivateKeyRec, screen)
 
 extern miPointerSpriteFuncRec drmmode_sprite_funcs;
 

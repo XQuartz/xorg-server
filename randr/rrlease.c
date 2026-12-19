@@ -20,7 +20,7 @@
  * OF THIS SOFTWARE.
  */
 
-#include "randrstr.h"
+#include "randrstr_priv.h"
 #include "swaprep.h"
 #include <unistd.h>
 
@@ -147,7 +147,7 @@ RRLeaseTerminated(RRLeasePtr lease)
         RRLeaseChangeState(lease, RRLeaseTerminating, RRLeaseTerminating);
 
     if (lease->id != None)
-        FreeResource(lease->id, RT_NONE);
+        FreeResource(lease->id, X11_RESTYPE_NONE);
 
     xorg_list_del(&lease->list);
 }
@@ -364,7 +364,7 @@ ProcRRFreeLease(ClientPtr client)
         RRTerminateLease(lease);
     else
         /* Get rid of the resource database entry */
-        FreeResource(stuff->lid, RT_NONE);
+        FreeResource(stuff->lid, X11_RESTYPE_NONE);
 
     return Success;
 }

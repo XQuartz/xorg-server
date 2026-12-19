@@ -55,7 +55,11 @@ from The Open Group.
 typedef struct {
     void *pbits;                /* pointer to framebuffer */
     int width;                  /* delta to add to a framebuffer addr to move one row down */
+    int xsize;
+    int ysize;
 } miScreenInitParmsRec, *miScreenInitParmsPtr;
+
+#define DEFAULTZEROLINEBIAS (OCTANT2 | OCTANT3 | OCTANT4 | OCTANT5)
 
 /* this plugs into pScreen->ModifyPixmapHeader */
 Bool
@@ -166,8 +170,8 @@ miCreateScreenResources(ScreenPtr pScreen)
         if (!pPixmap)
             return FALSE;
 
-        if (!(*pScreen->ModifyPixmapHeader) (pPixmap, pScreen->width,
-                                             pScreen->height,
+        if (!(*pScreen->ModifyPixmapHeader) (pPixmap, pScrInitParms->xsize,
+                                             pScrInitParms->ysize,
                                              pScreen->rootDepth,
                                              BitsPerPixel(pScreen->rootDepth),
                                              PixmapBytePad(pScrInitParms->width,
@@ -184,8 +188,8 @@ miCreateScreenResources(ScreenPtr pScreen)
     return TRUE;
 }
 
-Bool
-miScreenDevPrivateInit(ScreenPtr pScreen, int width, void *pbits)
+static Bool
+miScreenDevPrivateInit(ScreenPtr pScreen, int width, void *pbits, int xsize, int ysize)
 {
     miScreenInitParmsPtr pScrInitParms;
 
@@ -198,6 +202,8 @@ miScreenDevPrivateInit(ScreenPtr pScreen, int width, void *pbits)
         return FALSE;
     pScrInitParms->pbits = pbits;
     pScrInitParms->width = width;
+    pScrInitParms->xsize = xsize;
+    pScrInitParms->ysize = ysize;
     pScreen->devPrivate = (void *) pScrInitParms;
     return TRUE;
 }
@@ -291,7 +297,7 @@ miScreenInit(ScreenPtr pScreen, void *pbits,  /* pointer to screen bits */
 
     miSetZeroLineBias(pScreen, DEFAULTZEROLINEBIAS);
 
-    return miScreenDevPrivateInit(pScreen, width, pbits);
+    return miScreenDevPrivateInit(pScreen, width, pbits, xsize, ysize);
 }
 
 DevPrivateKeyRec miZeroLineScreenKeyRec;

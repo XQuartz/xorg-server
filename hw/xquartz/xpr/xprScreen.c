@@ -41,6 +41,7 @@
 #include "pseudoramiX.h"
 #include "darwinEvents.h"
 #include "rootless.h"
+#include "rootlessWindow.h"
 #include "dri.h"
 #include "globals.h"
 #include <Xplugin.h>
@@ -74,18 +75,25 @@ eventHandler(unsigned int type, const void *arg,
     switch (type) {
     case XP_EVENT_DISPLAY_CHANGED:
         DEBUG_LOG("XP_EVENT_DISPLAY_CHANGED\n");
-        DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+        DarwinSendDisplayChanged();
         break;
 
     case XP_EVENT_WINDOW_STATE_CHANGED:
         if (arg_size >= sizeof(xp_window_state_event)) {
             const xp_window_state_event *ws_arg = arg;
+            xp_window_id id = ws_arg->id;
+            unsigned int state = ws_arg->state;
+            unsigned long expectedGeneration = serverGeneration;
 
             DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: id=%d, state=%d\n",
-                      ws_arg->id,
-                      ws_arg->state);
-            DarwinSendDDXEvent(kXquartzWindowState, 2,
-                               ws_arg->id, ws_arg->state);
+                      id,
+                      state);
+            XQuartzPerformOnX11Thread(^{
+                if (expectedGeneration != serverGeneration)
+                    return;
+                DEBUG_LOG("kXquartzWindowState\n");
+                RootlessNativeWindowStateChanged(xprGetXWindow(id), state);
+            });
         }
         else {
             DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: ignored\n");
@@ -96,7 +104,13 @@ eventHandler(unsigned int type, const void *arg,
         DEBUG_LOG("XP_EVENT_WINDOW_MOVED\n");
         if (arg_size == sizeof(xp_window_id)) {
             xp_window_id id = *(xp_window_id *)arg;
-            DarwinSendDDXEvent(kXquartzWindowMoved, 1, id);
+            unsigned long expectedGeneration = serverGeneration;
+            XQuartzPerformOnX11Thread(^{
+                if (expectedGeneration != serverGeneration)
+                    return;
+                DEBUG_LOG("kXquartzWindowMoved\n");
+                RootlessNativeWindowMoved(xprGetXWindow(id));
+            });
         }
         break;
 
@@ -122,7 +136,9 @@ eventHandler(unsigned int type, const void *arg,
         DEBUG_LOG("XP_EVENT_SPACE_CHANGED\n");
         if (arg_size == sizeof(uint32_t)) {
             uint32_t space_id = *(uint32_t *)arg;
-            DarwinSendDDXEvent(kXquartzSpaceChanged, 1, space_id);
+            XQuartzPerformOnX11Thread(^{
+                QuartzSpaceChanged(space_id);
+            });
         }
         break;
 
@@ -325,6 +341,9 @@ xprAddScreen(int index, ScreenPtr pScreen)
         CGDisplayModeRef modeRef;
         CFStringRef encStrRef;
 
+        /* Use depth 8 for an 8-bit indexed display and depth 24 for any other display. */
+        depth = 24;
+
         modeRef = CGDisplayCopyDisplayMode(kCGDirectMainDisplay);
         if (!modeRef)
             goto have_depth;
@@ -334,19 +353,9 @@ xprAddScreen(int index, ScreenPtr pScreen)
         if (!encStrRef)
             goto have_depth;
 
-        if (CFStringCompare(encStrRef, CFSTR(IO32BitDirectPixels),
+        if (CFStringCompare(encStrRef, CFSTR(IO8BitIndexedPixels),
                             kCFCompareCaseInsensitive) ==
             kCFCompareEqualTo) {
-            depth = 24;
-        }
-        else if (CFStringCompare(encStrRef, CFSTR(IO16BitDirectPixels),
-                                 kCFCompareCaseInsensitive) ==
-                 kCFCompareEqualTo) {
-            depth = 15;
-        }
-        else if (CFStringCompare(encStrRef, CFSTR(IO8BitIndexedPixels),
-                                 kCFCompareCaseInsensitive) ==
-                 kCFCompareEqualTo) {
             depth = 8;
         }
 
@@ -365,22 +374,6 @@ have_depth:
         dfb->greenMask = 0;
         dfb->blueMask = 0;
         break;
-
-#if 0
-    // Removed because Mountain Lion removed support for
-    // 15bit backing stores.  We can possibly re-add
-    // this once libXplugin is updated to work around it.
-    case 15:
-        dfb->visuals = TrueColorMask;     //LARGE_VISUALS;
-        dfb->preferredCVC = TrueColor;
-        dfb->depth = 15;
-        dfb->bitsPerRGB = 5;
-        dfb->bitsPerPixel = 16;
-        dfb->redMask = RM_ARGB(0, 5, 5, 5);
-        dfb->greenMask = GM_ARGB(0, 5, 5, 5);
-        dfb->blueMask = BM_ARGB(0, 5, 5, 5);
-        break;
-#endif
 
     //        case 24:
     default:
@@ -464,7 +457,7 @@ xprUpdateScreen(ScreenPtr pScreen)
 
     AppleWMSetScreenOrigin(pScreen->root);
 
-    RootlessRepositionWindows(pScreen);
+    RootlessMoveWindows(pScreen);
     RootlessUpdateScreenPixmap(pScreen);
 }
 

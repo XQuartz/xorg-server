@@ -31,20 +31,26 @@
 
 #include <glamor.h>
 #include <glamor_context.h>
+#include <glamor_glx_provider.h>
 #ifdef GLXEXT
 #include "glx_extinit.h"
 #endif
 
-#include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "drm-client-protocol.h"
-#include <drm_fourcc.h>
+#include "linux-dmabuf-unstable-v1-client-protocol.h"
+#include "linux-drm-syncobj-v1-client-protocol.h"
 
+#include "xwayland-dmabuf.h"
 #include "xwayland-glamor.h"
-#include "xwayland-glx.h"
+#include "xwayland-glamor-gbm.h"
+#include "xwayland-present.h"
 #include "xwayland-screen.h"
 #include "xwayland-window.h"
+#include "xwayland-window-buffers.h"
 
 #include <sys/mman.h>
+
+#include <scrnintstr.h>
 
 static void
 glamor_egl_make_current(struct glamor_context *glamor_ctx)
@@ -61,7 +67,7 @@ void
 xwl_glamor_egl_make_current(struct xwl_screen *xwl_screen)
 {
     EGLContext ctx = xwl_screen->glamor_ctx->ctx;
-    
+
     if (lastGLContext == ctx)
         return;
 
@@ -74,6 +80,7 @@ glamor_egl_screen_init(ScreenPtr screen, struct glamor_context *glamor_ctx)
 {
     struct xwl_screen *xwl_screen = xwl_screen_get(screen);
 
+    glamor_set_glvnd_vendor(screen, xwl_screen->glvnd_vendor);
     glamor_enable_dri3(screen);
     glamor_ctx->ctx = xwl_screen->egl_context;
     glamor_ctx->display = xwl_screen->egl_display;
@@ -84,611 +91,24 @@ glamor_egl_screen_init(ScreenPtr screen, struct glamor_context *glamor_ctx)
 }
 
 Bool
-xwl_glamor_check_flip(PixmapPtr pixmap)
+xwl_glamor_check_flip(WindowPtr present_window, PixmapPtr pixmap)
 {
-    struct xwl_screen *xwl_screen = xwl_screen_get(pixmap->drawable.pScreen);
-
-    if (!xwl_glamor_pixmap_get_wl_buffer(pixmap))
-        return FALSE;
-
-    if (xwl_screen->egl_backend->check_flip)
-        return xwl_screen->egl_backend->check_flip(pixmap);
-
-    return TRUE;
-}
-
-static Bool
-xwl_glamor_is_modifier_supported_in_formats(struct xwl_format *formats, int num_formats,
-                                            uint32_t format, uint64_t modifier)
-{
-    struct xwl_format *xwl_format = NULL;
-    int i;
-
-    for (i = 0; i < num_formats; i++) {
-        if (formats[i].format == format) {
-            xwl_format = &formats[i];
-            break;
-        }
-    }
-
-    if (xwl_format) {
-        for (i = 0; i < xwl_format->num_modifiers; i++) {
-            if (xwl_format->modifiers[i] == modifier) {
-                return TRUE;
-            }
-        }
-    }
-
-    return FALSE;
-}
-
-static Bool
-xwl_feedback_is_modifier_supported(struct xwl_dmabuf_feedback *xwl_feedback,
-                                   uint32_t format, uint64_t modifier)
-{
-    for (int i = 0; i < xwl_feedback->dev_formats_len; i++) {
-        struct xwl_device_formats *dev_formats = &xwl_feedback->dev_formats[i];
-
-        if (xwl_glamor_is_modifier_supported_in_formats(dev_formats->formats,
-                                                        dev_formats->num_formats,
-                                                        format, modifier))
-            return TRUE;
-    }
-
-    return FALSE;
-}
-
-
-Bool
-xwl_glamor_is_modifier_supported(struct xwl_screen *xwl_screen,
-                                 uint32_t format, uint64_t modifier)
-{
-    struct xwl_window *xwl_window;
-
-    /*
-     * If we are using dmabuf v4, then we need to check in the main
-     * device and per-window format lists. For older protocol
-     * versions we can just check the list returned by the dmabuf.modifier
-     * events in xwl_screen
-     */
-    if (xwl_screen->dmabuf_protocol_version < 4) {
-        return xwl_glamor_is_modifier_supported_in_formats(xwl_screen->formats,
-                                                           xwl_screen->num_formats,
-                                                           format, modifier);
-    }
-
-    if (xwl_feedback_is_modifier_supported(&xwl_screen->default_feedback, format, modifier))
-        return TRUE;
-
-    xorg_list_for_each_entry(xwl_window, &xwl_screen->window_list, link_window) {
-        if (xwl_feedback_is_modifier_supported(&xwl_window->feedback, format, modifier))
-            return TRUE;
-    }
-
-    return FALSE;
-}
-
-uint32_t
-wl_drm_format_for_depth(int depth)
-{
-    switch (depth) {
-    case 15:
-        return WL_DRM_FORMAT_XRGB1555;
-    case 16:
-        return WL_DRM_FORMAT_RGB565;
-    case 24:
-        return WL_DRM_FORMAT_XRGB8888;
-    case 30:
-        return WL_DRM_FORMAT_ARGB2101010;
-    default:
-        ErrorF("unexpected depth: %d\n", depth);
-    case 32:
-        return WL_DRM_FORMAT_ARGB8888;
-    }
-}
-
-static dev_t
-xwl_screen_get_main_dev(struct xwl_screen *xwl_screen)
-{
-    /*
-     * If we have gbm then get our main device from it. Otherwise use what
-     * the compositor told us.
-     */
-    if (xwl_screen->gbm_backend.is_available)
-        return xwl_screen->gbm_backend.get_main_device(xwl_screen);
-    else
-        return xwl_screen->default_feedback.main_dev;
-}
-
-static Bool
-xwl_get_formats(struct xwl_format *format_array, int format_array_len,
-               uint32_t *num_formats, uint32_t **formats)
-{
-    *num_formats = 0;
-    *formats = NULL;
-
-    if (format_array_len == 0)
-       return TRUE;
-
-    *formats = calloc(format_array_len, sizeof(CARD32));
-    if (*formats == NULL)
-        return FALSE;
-
-    for (int i = 0; i < format_array_len; i++)
-       (*formats)[i] = format_array[i].format;
-    *num_formats = format_array_len;
-
-    return TRUE;
-}
-
-static Bool
-xwl_get_formats_for_device(struct xwl_dmabuf_feedback *xwl_feedback, dev_t device,
-                           uint32_t *num_formats, uint32_t **formats)
-{
-    uint32_t *ret = NULL;
-    uint32_t count = 0;
-
-    /* go through all matching sets of tranches for the window's device */
-    for (int i = 0; i < xwl_feedback->dev_formats_len; i++) {
-        if (xwl_feedback->dev_formats[i].drm_dev == device) {
-            struct xwl_device_formats *dev_formats = &xwl_feedback->dev_formats[i];
-
-            /* Append the formats from this tranche to the list */
-            ret = xnfreallocarray(ret, count + dev_formats->num_formats, sizeof(CARD32));
-
-            for (int j = 0; j < dev_formats->num_formats; j++) {
-                bool found = false;
-
-                /* Check if this format is already present in the list */
-                for (int k = 0; k < count; k++) {
-                    if (ret[k] == dev_formats->formats[j].format) {
-                        found = true;
-                        break;
-                    }
-                }
-
-                /* If this format has not yet been added, do so now */
-                if (!found)
-                    ret[count++] = dev_formats->formats[j].format;
-            }
-        }
-    }
-
-    *num_formats = count;
-    *formats = ret;
-
-    return TRUE;
-}
-
-Bool
-xwl_glamor_get_formats(ScreenPtr screen,
-                       CARD32 *num_formats, CARD32 **formats)
-{
-    struct xwl_screen *xwl_screen = xwl_screen_get(screen);
-
-    /* Explicitly zero the count as the caller may ignore the return value */
-    *num_formats = 0;
-
-    if (!xwl_screen->dmabuf)
-        return FALSE;
-
-    if (xwl_screen->dmabuf_protocol_version >= 4) {
-        dev_t main_dev = xwl_screen_get_main_dev(xwl_screen);
-
-        return xwl_get_formats_for_device(&xwl_screen->default_feedback, main_dev,
-                                          num_formats, formats);
-    }
-
-    return xwl_get_formats(xwl_screen->formats, xwl_screen->num_formats,
-                           num_formats, formats);
-}
-
-static Bool
-xwl_get_modifiers_for_format(struct xwl_format *format_array, int num_formats,
-                             uint32_t format, uint32_t *num_modifiers, uint64_t **modifiers)
-{
-    struct xwl_format *xwl_format = NULL;
-    int i;
-
-    *num_modifiers = 0;
-    *modifiers = NULL;
-
-    if (num_formats == 0)
-       return TRUE;
-
-    for (i = 0; i < num_formats; i++) {
-       if (format_array[i].format == format) {
-          xwl_format = &format_array[i];
-          break;
-       }
-    }
-
-    if (!xwl_format ||
-        (xwl_format->num_modifiers == 1 &&
-         xwl_format->modifiers[0] == DRM_FORMAT_MOD_INVALID))
-        return FALSE;
-
-    *modifiers = calloc(xwl_format->num_modifiers, sizeof(uint64_t));
-    if (*modifiers == NULL)
-        return FALSE;
-
-    for (i = 0; i < xwl_format->num_modifiers; i++)
-       (*modifiers)[i] = xwl_format->modifiers[i];
-    *num_modifiers = xwl_format->num_modifiers;
-
-    return TRUE;
-}
-
-static Bool
-xwl_get_modifiers_for_device(struct xwl_dmabuf_feedback *feedback, dev_t device,
-                             uint32_t format, uint32_t *num_modifiers,
-                             uint64_t **modifiers)
-{
-    /* Now try to find a matching set of tranches for the window's device */
-    for (int i = 0; i < feedback->dev_formats_len; i++) {
-        struct xwl_device_formats *dev_formats = &feedback->dev_formats[i];
-
-        if (dev_formats->drm_dev == device &&
-            xwl_get_modifiers_for_format(dev_formats->formats, dev_formats->num_formats,
-                                         format, num_modifiers, modifiers))
-            return TRUE;
-    }
-
-    return FALSE;
-}
-
-Bool
-xwl_glamor_get_modifiers(ScreenPtr screen, uint32_t format,
-                         uint32_t *num_modifiers, uint64_t **modifiers)
-{
-    struct xwl_screen *xwl_screen = xwl_screen_get(screen);
-    dev_t main_dev;
-
-    /* Explicitly zero the count as the caller may ignore the return value */
-    *num_modifiers = 0;
-    *modifiers = NULL;
-
-    if (!xwl_screen->dmabuf)
-        return FALSE;
-
-    if (xwl_screen->dmabuf_protocol_version >= 4) {
-        main_dev = xwl_screen_get_main_dev(xwl_screen);
-
-        return xwl_get_modifiers_for_device(&xwl_screen->default_feedback, main_dev,
-                                            format, num_modifiers, modifiers);
-    } else {
-        return xwl_get_modifiers_for_format(xwl_screen->formats, xwl_screen->num_formats,
-                                            format, num_modifiers, modifiers);
-    }
-}
-
-Bool
-xwl_glamor_get_drawable_modifiers(DrawablePtr drawable, uint32_t format,
-                                  uint32_t *num_modifiers, uint64_t **modifiers)
-{
-    struct xwl_screen *xwl_screen = xwl_screen_get(drawable->pScreen);
-    struct xwl_window *xwl_window;
-    dev_t main_dev;
-
-    *num_modifiers = 0;
-    *modifiers = NULL;
-
-    /* We can only return per-drawable modifiers if the compositor supports feedback */
-    if (xwl_screen->dmabuf_protocol_version < 4)
-        return TRUE;
-
-    if (drawable->type != DRAWABLE_WINDOW || !xwl_screen->dmabuf)
-        return FALSE;
-
-    xwl_window = xwl_window_from_window((WindowPtr)drawable);
-
-    /* couldn't find drawable for window */
-    if (!xwl_window)
-        return FALSE;
-
-    main_dev = xwl_screen_get_main_dev(xwl_screen);
-
-    return xwl_get_modifiers_for_device(&xwl_window->feedback, main_dev,
-                                        format, num_modifiers, modifiers);
-
-}
-
-static void
-xwl_dmabuf_handle_format(void *data, struct zwp_linux_dmabuf_v1 *dmabuf,
-                         uint32_t format)
-{
-}
-
-static void
-xwl_add_format_and_mod_to_list(struct xwl_format **formats,
-                               uint32_t *num_formats,
-                               uint32_t format,
-                               uint64_t modifier)
-{
-    struct xwl_format *xwl_format = NULL;
-    int i;
-
-    for (i = 0; i < *num_formats; i++) {
-        if ((*formats)[i].format == format) {
-            xwl_format = &(*formats)[i];
-            break;
-        }
-    }
-
-    if (xwl_format == NULL) {
-        (*num_formats)++;
-        *formats = xnfrealloc(*formats, *num_formats * sizeof(*xwl_format));
-        xwl_format = &(*formats)[*num_formats - 1];
-        xwl_format->format = format;
-        xwl_format->num_modifiers = 0;
-        xwl_format->modifiers = NULL;
-    }
-
-    for (i = 0; i < xwl_format->num_modifiers; i++) {
-        /* don't add it if the modifier already exists */
-        if (xwl_format->modifiers[i] == modifier)
-            return;
-    }
-
-    xwl_format->num_modifiers++;
-    xwl_format->modifiers = xnfrealloc(xwl_format->modifiers,
-                                       xwl_format->num_modifiers * sizeof(uint64_t));
-    xwl_format->modifiers[xwl_format->num_modifiers - 1]  = modifier;
-}
-
-static void
-xwl_dmabuf_handle_modifier(void *data, struct zwp_linux_dmabuf_v1 *dmabuf,
-                           uint32_t format, uint32_t modifier_hi,
-                           uint32_t modifier_lo)
-{
-    struct xwl_screen *xwl_screen = data;
-
-    xwl_add_format_and_mod_to_list(&xwl_screen->formats, &xwl_screen->num_formats,
-                                   format,
-                                   ((uint64_t)modifier_hi << 32 | (uint64_t)modifier_lo));
-}
-
-static const struct zwp_linux_dmabuf_v1_listener xwl_dmabuf_listener = {
-    .format = xwl_dmabuf_handle_format,
-    .modifier = xwl_dmabuf_handle_modifier
-};
-
-/*
- * We need to check if the compositor is resending all of the tranche
- * information. Each tranche event will call this method to see
- * if the existing format info should be cleared before refilling.
- */
-static void
-xwl_check_reset_tranche_info(struct xwl_dmabuf_feedback *xwl_feedback)
-{
-    if (!xwl_feedback->feedback_done)
-        return;
-
-    xwl_feedback->feedback_done = false;
-
-    xwl_dmabuf_feedback_clear_dev_formats(xwl_feedback);
-}
-
-static void
-xwl_dmabuf_feedback_main_device(void *data,
-                                struct zwp_linux_dmabuf_feedback_v1 *dmabuf_feedback,
-                                struct wl_array *dev)
-{
-    struct xwl_dmabuf_feedback *xwl_feedback = data;
-
-    xwl_check_reset_tranche_info(xwl_feedback);
-
-    assert(dev->size == sizeof(dev_t));
-    memcpy(&xwl_feedback->main_dev, dev->data, sizeof(dev_t));
-}
-
-static void
-xwl_dmabuf_feedback_tranche_target_device(void *data,
-                                          struct zwp_linux_dmabuf_feedback_v1 *dmabuf_feedback,
-                                          struct wl_array *dev)
-{
-    struct xwl_dmabuf_feedback *xwl_feedback = data;
-
-    xwl_check_reset_tranche_info(xwl_feedback);
-
-    assert(dev->size == sizeof(dev_t));
-    memcpy(&xwl_feedback->tmp_tranche.drm_dev, dev->data, sizeof(dev_t));
-}
-
-static void
-xwl_dmabuf_feedback_tranche_flags(void *data,
-                                  struct zwp_linux_dmabuf_feedback_v1 *dmabuf_feedback,
-                                  uint32_t flags)
-{
-    struct xwl_dmabuf_feedback *xwl_feedback = data;
-
-    xwl_check_reset_tranche_info(xwl_feedback);
-
-    if (flags & ZWP_LINUX_DMABUF_FEEDBACK_V1_TRANCHE_FLAGS_SCANOUT)
-        xwl_feedback->tmp_tranche.supports_scanout = true;
-}
-
-static void
-xwl_dmabuf_feedback_tranche_formats(void *data,
-                                    struct zwp_linux_dmabuf_feedback_v1 *dmabuf_feedback,
-                                    struct wl_array *indices)
-{
-    struct xwl_dmabuf_feedback *xwl_feedback = data;
-    struct xwl_device_formats *tranche = &xwl_feedback->tmp_tranche;
-    uint16_t *index;
-
-    xwl_check_reset_tranche_info(xwl_feedback);
-
-    wl_array_for_each(index, indices) {
-        if (*index >= xwl_feedback->format_table.len) {
-            ErrorF("linux_dmabuf_feedback.tranche_formats: Index given to us by the compositor"
-                   " is too large to fit in the format table\n");
-            continue;
-        }
-
-        /* Look up this format/mod in the format table */
-        struct xwl_format_table_entry *entry = &xwl_feedback->format_table.entry[*index];
-
-        /* Add it to the in-progress tranche */
-        xwl_add_format_and_mod_to_list(&tranche->formats, &tranche->num_formats,
-                                       entry->format,
-                                       entry->modifier);
-    }
-}
-
-static void
-xwl_append_to_tranche(struct xwl_device_formats *dst, struct xwl_device_formats *src)
-{
-    struct xwl_format *format;
-
-    for (int i = 0; i < src->num_formats; i++) {
-        format = &src->formats[i];
-
-        for (int j = 0; j < format->num_modifiers; j++)
-            xwl_add_format_and_mod_to_list(&dst->formats, &dst->num_formats,
-                                           format->format,
-                                           format->modifiers[j]);
-    }
-}
-
-static void
-xwl_dmabuf_feedback_tranche_done(void *data,
-                                 struct zwp_linux_dmabuf_feedback_v1 *dmabuf_feedback)
-{
-    struct xwl_dmabuf_feedback *xwl_feedback = data;
-    struct xwl_device_formats *tranche;
-    int appended = false;
-
-    /*
-     * No need to call xwl_check_reset_tranche_info, the other events should have been
-     * triggered first
-     */
-
-    /*
-     * First check if there is an existing tranche for this device+flags combo. We
-     * will combine it with this tranche, since we can only send one modifier list
-     * in DRI3 but the compositor may report multiple tranches per device (KDE
-     * does this)
-     */
-    for (int i = 0; i < xwl_feedback->dev_formats_len; i++) {
-        tranche = &xwl_feedback->dev_formats[i];
-        if (tranche->drm_dev == xwl_feedback->tmp_tranche.drm_dev &&
-            tranche->supports_scanout == xwl_feedback->tmp_tranche.supports_scanout) {
-            appended = true;
-
-            /* Add all format/mods to this tranche */
-            xwl_append_to_tranche(tranche, &xwl_feedback->tmp_tranche);
-
-            /* Now free our temp tranche's allocations */
-            xwl_device_formats_destroy(&xwl_feedback->tmp_tranche);
-
-            break;
-        }
-    }
-
-    if (!appended) {
-        xwl_feedback->dev_formats_len++;
-        xwl_feedback->dev_formats = xnfrealloc(xwl_feedback->dev_formats,
-                                               sizeof(struct xwl_device_formats) *
-                                               xwl_feedback->dev_formats_len);
-
-        /* copy the temporary tranche into the official array */
-        memcpy(&xwl_feedback->dev_formats[xwl_feedback->dev_formats_len - 1],
-               &xwl_feedback->tmp_tranche,
-               sizeof(struct xwl_device_formats));
-    }
-
-    /* reset the tranche */
-    memset(&xwl_feedback->tmp_tranche, 0, sizeof(struct xwl_device_formats));
-}
-
-static void
-xwl_dmabuf_feedback_done(void *data, struct zwp_linux_dmabuf_feedback_v1 *dmabuf_feedback)
-{
-    struct xwl_dmabuf_feedback *xwl_feedback = data;
-
-    xwl_feedback->feedback_done = true;
-    xwl_feedback->unprocessed_feedback_pending = true;
-}
-
-static void
-xwl_dmabuf_feedback_format_table(void *data,
-                                 struct zwp_linux_dmabuf_feedback_v1 *zwp_linux_dmabuf_feedback_v1,
-                                 int32_t fd, uint32_t size)
-{
-    struct xwl_dmabuf_feedback *xwl_feedback = data;
-    /* Unmap the old table */
-    if (xwl_feedback->format_table.entry) {
-        munmap(xwl_feedback->format_table.entry,
-               xwl_feedback->format_table.len * sizeof(struct xwl_format_table_entry));
-    }
-
-    assert(size % sizeof(struct xwl_format_table_entry) == 0);
-    xwl_feedback->format_table.len = size / sizeof(struct xwl_format_table_entry);
-    xwl_feedback->format_table.entry = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
-
-    if (xwl_feedback->format_table.entry == MAP_FAILED) {
-        ErrorF("linux_dmabuf_feedback.format_table: Could not map the format"
-               " table: Compositor bug or out of resources\n");
-        xwl_feedback->format_table.len = 0;
-    }
-}
-
-static const struct zwp_linux_dmabuf_feedback_v1_listener xwl_dmabuf_feedback_listener = {
-    .done = xwl_dmabuf_feedback_done,
-    .format_table = xwl_dmabuf_feedback_format_table,
-    .main_device = xwl_dmabuf_feedback_main_device,
-    .tranche_done = xwl_dmabuf_feedback_tranche_done,
-    .tranche_target_device = xwl_dmabuf_feedback_tranche_target_device,
-    .tranche_formats = xwl_dmabuf_feedback_tranche_formats,
-    .tranche_flags = xwl_dmabuf_feedback_tranche_flags,
-};
-
-Bool
-xwl_dmabuf_setup_feedback_for_window(struct xwl_window *xwl_window)
-{
-    struct xwl_screen *xwl_screen = xwl_window->xwl_screen;
-
-    xwl_window->feedback.dmabuf_feedback =
-        zwp_linux_dmabuf_v1_get_surface_feedback(xwl_screen->dmabuf, xwl_window->surface);
-
-    if (!xwl_window->feedback.dmabuf_feedback)
-        return FALSE;
-
-    zwp_linux_dmabuf_feedback_v1_add_listener(xwl_window->feedback.dmabuf_feedback,
-                                              &xwl_dmabuf_feedback_listener,
-                                              &xwl_window->feedback);
-
-    return TRUE;
-}
-
-Bool
-xwl_screen_set_dmabuf_interface(struct xwl_screen *xwl_screen,
-                                uint32_t id, uint32_t version)
-{
-    /* We either support versions 3 or 4. 4 is needed for dmabuf feedback */
-    int supported_version = version >= 4 ? 4 : 3;
-
-    if (version < 3)
-        return FALSE;
-
-    xwl_screen->dmabuf =
-        wl_registry_bind(xwl_screen->registry, id, &zwp_linux_dmabuf_v1_interface, supported_version);
-    xwl_screen->dmabuf_protocol_version = supported_version;
-    zwp_linux_dmabuf_v1_add_listener(xwl_screen->dmabuf, &xwl_dmabuf_listener, xwl_screen);
-
-    /* If the compositor supports it, request the default feedback hints */
-    if (version >= 4) {
-        xwl_screen->default_feedback.dmabuf_feedback =
-            zwp_linux_dmabuf_v1_get_default_feedback(xwl_screen->dmabuf);
-        if (!xwl_screen->default_feedback.dmabuf_feedback)
+    ScreenPtr screen = pixmap->drawable.pScreen;
+    PixmapPtr backing_pixmap = screen->GetWindowPixmap(present_window);
+    struct xwl_window *xwl_window = xwl_window_from_window(present_window);
+    WindowPtr surface_window = xwl_window->surface_window;
+
+    if (pixmap->drawable.depth != backing_pixmap->drawable.depth) {
+        if (pixmap->drawable.depth == 32)
             return FALSE;
 
-        zwp_linux_dmabuf_feedback_v1_add_listener(xwl_screen->default_feedback.dmabuf_feedback,
-                                                  &xwl_dmabuf_feedback_listener,
-                                                  &xwl_screen->default_feedback);
+        return xwl_present_maybe_redirect_window(present_window);
     }
+
+    if (surface_window->redirectDraw == RedirectDrawAutomatic &&
+        surface_window->drawable.depth != 32 &&
+        surface_window->parent->drawable.depth == 32)
+        xwl_present_maybe_redirect_window(surface_window);
 
     return TRUE;
 }
@@ -699,62 +119,24 @@ xwl_glamor_init_wl_registry(struct xwl_screen *xwl_screen,
                             uint32_t id, const char *interface,
                             uint32_t version)
 {
-    if (xwl_screen->gbm_backend.is_available &&
-        xwl_screen->gbm_backend.init_wl_registry(xwl_screen,
-                                                 registry,
-                                                 id,
-                                                 interface,
-                                                 version)) {
-        /* no-op */
-    } else if (xwl_screen->eglstream_backend.is_available &&
-               xwl_screen->eglstream_backend.init_wl_registry(xwl_screen,
-                                                              registry,
-                                                              id,
-                                                              interface,
-                                                              version)) {
-        /* no-op */
+    if (strcmp(interface, wl_drm_interface.name) == 0)
+        xwl_screen_set_drm_interface(xwl_screen, id, version);
+    else if (strcmp(interface, zwp_linux_dmabuf_v1_interface.name) == 0)
+        xwl_screen_set_dmabuf_interface(xwl_screen, id, version);
+    else if (strcmp(interface, wp_linux_drm_syncobj_manager_v1_interface.name) == 0)
+        xwl_screen_set_syncobj_interface(xwl_screen, id, version);
+}
+
+static Bool
+xwl_glamor_has_wl_interfaces(struct xwl_screen *xwl_screen)
+{
+    if (!xwl_glamor_has_wl_drm(xwl_screen) &&
+        xwl_screen->dmabuf_protocol_version < 4) {
+        LogMessageVerb(X_INFO, 3, "glamor: 'wl_drm' not supported and linux-dmabuf v4 not supported\n");
+        return FALSE;
     }
-}
-
-Bool
-xwl_glamor_has_wl_interfaces(struct xwl_screen *xwl_screen,
-                            struct xwl_egl_backend *xwl_egl_backend)
-{
-    return xwl_egl_backend->has_wl_interfaces(xwl_screen);
-}
-
-struct wl_buffer *
-xwl_glamor_pixmap_get_wl_buffer(PixmapPtr pixmap)
-{
-    struct xwl_screen *xwl_screen = xwl_screen_get(pixmap->drawable.pScreen);
-
-    if (xwl_screen->egl_backend->get_wl_buffer_for_pixmap)
-        return xwl_screen->egl_backend->get_wl_buffer_for_pixmap(pixmap);
-
-    return NULL;
-}
-
-Bool
-xwl_glamor_post_damage(struct xwl_window *xwl_window,
-                       PixmapPtr pixmap, RegionPtr region)
-{
-    struct xwl_screen *xwl_screen = xwl_window->xwl_screen;
-
-    if (xwl_screen->egl_backend->post_damage)
-        return xwl_screen->egl_backend->post_damage(xwl_window, pixmap, region);
 
     return TRUE;
-}
-
-Bool
-xwl_glamor_allow_commits(struct xwl_window *xwl_window)
-{
-    struct xwl_screen *xwl_screen = xwl_window->xwl_screen;
-
-    if (xwl_screen->egl_backend->allow_commits)
-        return xwl_screen->egl_backend->allow_commits(xwl_window);
-    else
-        return TRUE;
 }
 
 static Bool
@@ -794,84 +176,51 @@ glamor_egl_fd_name_from_pixmap(ScreenPtr screen,
     return 0;
 }
 
-Bool
-xwl_glamor_needs_buffer_flush(struct xwl_screen *xwl_screen)
+int
+xwl_glamor_get_fence(struct xwl_screen *xwl_screen)
 {
-    if (!xwl_screen->glamor || !xwl_screen->egl_backend)
-        return FALSE;
+    EGLint attribs[3];
+    EGLSyncKHR sync;
+    int fence_fd = -1;
 
-    return (xwl_screen->egl_backend->backend_flags &
-                XWL_EGL_BACKEND_NEEDS_BUFFER_FLUSH);
-}
+    if (!xwl_screen->glamor)
+        return -1;
 
-Bool
-xwl_glamor_needs_n_buffering(struct xwl_screen *xwl_screen)
-{
-    /* wl_shm benefits from n-buffering */
-    if (!xwl_screen->glamor || !xwl_screen->egl_backend)
-        return TRUE;
+    xwl_glamor_egl_make_current(xwl_screen);
 
-    return (xwl_screen->egl_backend->backend_flags &
-                XWL_EGL_BACKEND_NEEDS_N_BUFFERING);
-}
-
-void
-xwl_glamor_init_backends(struct xwl_screen *xwl_screen, Bool use_eglstream)
-{
-#ifdef GLAMOR_HAS_GBM
-    xwl_glamor_init_gbm(xwl_screen);
-    if (!xwl_screen->gbm_backend.is_available && !use_eglstream)
-        ErrorF("xwayland glamor: GBM backend (default) is not available\n");
-#endif
-#ifdef XWL_HAS_EGLSTREAM
-    xwl_glamor_init_eglstream(xwl_screen);
-    if (!xwl_screen->eglstream_backend.is_available && use_eglstream)
-        ErrorF("xwayland glamor: EGLStream backend requested but not available\n");
-#endif
-}
-
-static Bool
-xwl_glamor_select_gbm_backend(struct xwl_screen *xwl_screen)
-{
-#ifdef GLAMOR_HAS_GBM
-    if (xwl_screen->gbm_backend.is_available &&
-        xwl_glamor_has_wl_interfaces(xwl_screen, &xwl_screen->gbm_backend)) {
-        xwl_screen->egl_backend = &xwl_screen->gbm_backend;
-        LogMessageVerb(X_INFO, 3, "glamor: Using GBM backend\n");
-        return TRUE;
+    attribs[0] = EGL_SYNC_NATIVE_FENCE_FD_ANDROID;
+    attribs[1] = EGL_NO_NATIVE_FENCE_FD_ANDROID;
+    attribs[2] = EGL_NONE;
+    sync = eglCreateSyncKHR(xwl_screen->egl_display, EGL_SYNC_NATIVE_FENCE_ANDROID, attribs);
+    if (sync != EGL_NO_SYNC_KHR) {
+        fence_fd = eglDupNativeFenceFDANDROID(xwl_screen->egl_display, sync);
+        eglDestroySyncKHR(xwl_screen->egl_display, sync);
     }
-    else
-        LogMessageVerb(X_INFO, 3,
-                       "Missing Wayland requirements for glamor GBM backend\n");
-#endif
 
-    return FALSE;
+    return fence_fd;
 }
 
-static Bool
-xwl_glamor_select_eglstream_backend(struct xwl_screen *xwl_screen)
-{
-#ifdef XWL_HAS_EGLSTREAM
-    if (xwl_screen->eglstream_backend.is_available &&
-        xwl_glamor_has_wl_interfaces(xwl_screen, &xwl_screen->eglstream_backend)) {
-        xwl_screen->egl_backend = &xwl_screen->eglstream_backend;
-        LogMessageVerb(X_INFO, 3, "glamor: Using EGLStream backend\n");
-        return TRUE;
-    }
-    else
-        LogMessageVerb(X_INFO, 3,
-                       "Missing Wayland requirements for glamor EGLStream backend\n");
-#endif
-
-    return FALSE;
-}
-
+/* Takes ownership of fence_fd, specifically eglCreateSyncKHR does */
 void
-xwl_glamor_select_backend(struct xwl_screen *xwl_screen, Bool use_eglstream)
+xwl_glamor_wait_fence(struct xwl_screen *xwl_screen, int fence_fd)
 {
-    if (!xwl_glamor_select_eglstream_backend(xwl_screen)) {
-        if (!use_eglstream)
-            xwl_glamor_select_gbm_backend(xwl_screen);
+    EGLint attribs[3];
+    EGLSyncKHR sync;
+
+    if (!xwl_screen->glamor) {
+        close(fence_fd);
+        return;
+    }
+
+    xwl_glamor_egl_make_current(xwl_screen);
+
+    attribs[0] = EGL_SYNC_NATIVE_FENCE_FD_ANDROID;
+    attribs[1] = fence_fd;
+    attribs[2] = EGL_NONE;
+    sync = eglCreateSyncKHR(xwl_screen->egl_display, EGL_SYNC_NATIVE_FENCE_ANDROID, attribs);
+    if (sync != EGL_NO_SYNC_KHR) {
+        eglWaitSyncKHR(xwl_screen->egl_display, sync, 0);
+        eglDestroySyncKHR(xwl_screen->egl_display, sync);
     }
 }
 
@@ -887,7 +236,12 @@ xwl_glamor_init(struct xwl_screen *xwl_screen)
         return FALSE;
     }
 
-    if (!xwl_screen->egl_backend->init_egl(xwl_screen)) {
+    if (!xwl_glamor_has_wl_interfaces(xwl_screen)) {
+        ErrorF("Xwayland glamor: GBM Wayland interfaces not available\n");
+        return FALSE;
+    }
+
+    if (!xwl_glamor_gbm_init_egl(xwl_screen)) {
         ErrorF("EGL setup failed, disabling glamor\n");
         return FALSE;
     }
@@ -897,7 +251,7 @@ xwl_glamor_init(struct xwl_screen *xwl_screen)
         return FALSE;
     }
 
-    if (!xwl_screen->egl_backend->init_screen(xwl_screen)) {
+    if (!xwl_glamor_gbm_init_screen(xwl_screen)) {
         ErrorF("EGL backend init_screen() failed, disabling glamor\n");
         return FALSE;
     }
@@ -915,4 +269,24 @@ xwl_glamor_init(struct xwl_screen *xwl_screen)
 #endif
 
     return TRUE;
+}
+
+void
+xwl_glamor_cleanup_all_screens(void)
+{
+    int i;
+
+    for (i = 0; i < screenInfo.numScreens; i++) {
+        ScreenPtr screen = screenInfo.screens[i];
+        struct xwl_screen *xwl_screen;
+
+        if (!screen)
+            continue;
+
+        xwl_screen = xwl_screen_get(screen);
+        if (!xwl_screen)
+            continue;
+
+        xwl_glamor_gbm_cleanup(xwl_screen);
+    }
 }

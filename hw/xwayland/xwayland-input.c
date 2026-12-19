@@ -24,9 +24,10 @@
  * SOFTWARE.
  */
 
+#include <math.h>
 #include <xwayland-config.h>
 
-#include <linux/input.h>
+#include "xwayland-linux-input-event-codes.h"
 #include <sys/mman.h>
 
 #include <inputstr.h>
@@ -43,6 +44,13 @@
 #include "xwayland-input.h"
 #include "xwayland-window.h"
 #include "xwayland-screen.h"
+#include "xwayland-selection.h"
+
+#define DELAYED_POINTER_LEAVE_TIMEOUT 5 /* ms */
+
+#ifdef XWL_HAS_EI
+#include "xwayland-xtest.h"
+#endif
 
 #include "pointer-constraints-unstable-v1-client-protocol.h"
 #include "relative-pointer-unstable-v1-client-protocol.h"
@@ -50,6 +58,7 @@
 #include "pointer-gestures-unstable-v1-client-protocol.h"
 #include "xwayland-keyboard-grab-unstable-v1-client-protocol.h"
 #include "keyboard-shortcuts-inhibit-unstable-v1-client-protocol.h"
+#include "xdg-system-bell-v1-client-protocol.h"
 
 #define SCROLL_AXIS_HORIZ 2
 #define SCROLL_AXIS_VERT 3
@@ -83,7 +92,7 @@ static void
 init_tablet_manager_seat(struct xwl_screen *xwl_screen,
                          struct xwl_seat *xwl_seat);
 static void
-release_tablet_manager_seat(struct xwl_seat *xwl_seat);
+release_tablet_manager_seat(struct xwl_seat *xwl_seat, Bool remove_devices);
 
 static void
 xwl_pointer_control(DeviceIntPtr device, PtrCtrl *ctrl)
@@ -309,6 +318,13 @@ xwl_pointer_proc_pointer_gestures(DeviceIntPtr device, int what)
         axes_labels[0] = XIGetKnownProperty(AXIS_LABEL_PROP_REL_X);
         axes_labels[1] = XIGetKnownProperty(AXIS_LABEL_PROP_REL_Y);
 
+        /*
+         * We'll never send buttons, but XGetPointerMapping might in certain
+         * situations make the client think we have no buttons.
+         */
+        if (!init_pointer_buttons(device))
+            return BadValue;
+
         if (!InitValuatorClassDeviceStruct(device, NAXES, axes_labels,
                                            GetMotionHistorySize(), Relative))
             return BadValue;
@@ -498,20 +514,96 @@ xwl_tablet_proc(DeviceIntPtr device, int what)
 #undef NBUTTONS
 }
 
+static Bool
+xwl_seat_is_tablet_tool_device(struct xwl_seat *xwl_seat, DeviceIntPtr dev)
+{
+    return dev != NULL &&
+           (dev == xwl_seat->stylus ||
+            dev == xwl_seat->eraser ||
+            dev == xwl_seat->puck);
+}
+
+static Bool
+xwl_seat_last_slave_is_tablet_tool(struct xwl_seat *xwl_seat)
+{
+    DeviceIntPtr dev, master;
+
+    dev = get_pointer_device(xwl_seat);
+    if (!dev)
+        return FALSE;
+
+    master = GetMaster(dev, POINTER_OR_FLOAT);
+    return master && xwl_seat_is_tablet_tool_device(xwl_seat, master->lastSlave);
+}
+
+static void
+xwl_seat_update_pointer(struct xwl_seat *xwl_seat)
+{
+    DeviceIntPtr dev;
+
+    /* The pointer may still be focused on one of our surfaces when the
+     * delayed leave comes from a tablet tool, sprite_check_lost_focus()
+     * checks the last device that was actually used.
+     */
+    if (xwl_seat->focus_window && !xwl_seat_last_slave_is_tablet_tool(xwl_seat))
+        return;
+
+    dev = get_pointer_device(xwl_seat);
+    if (dev)
+        CheckMotion(NULL, GetMaster(dev, POINTER_OR_FLOAT));
+}
+
+static void
+xwl_seat_free_pointer_leave_timer(struct xwl_seat *xwl_seat)
+{
+    if (xwl_seat->pointer_leave_timer) {
+        TimerFree(xwl_seat->pointer_leave_timer);
+        xwl_seat->pointer_leave_timer = NULL;
+    }
+}
+
+static CARD32
+xwl_seat_pointer_leave_timer_callback(OsTimerPtr timer,
+                                      CARD32 time,
+                                      void *arg)
+{
+    struct xwl_seat *xwl_seat = arg;
+
+    xwl_seat_free_pointer_leave_timer(xwl_seat);
+    xwl_seat_update_pointer(xwl_seat);
+
+    /* Don't re-arm the timer */
+    return 0;
+}
+
+static void
+xwl_seat_delay_pointer_leave(struct xwl_seat *xwl_seat)
+{
+    if (xwl_seat->pointer_leave_timer == NULL) {
+        xwl_seat->pointer_leave_timer =
+            TimerSet(xwl_seat->pointer_leave_timer,
+                     0, DELAYED_POINTER_LEAVE_TIMEOUT,
+                     xwl_seat_pointer_leave_timer_callback,
+                     xwl_seat);
+    }
+}
+
 static void
 pointer_handle_enter(void *data, struct wl_pointer *pointer,
                      uint32_t serial, struct wl_surface *surface,
                      wl_fixed_t sx_w, wl_fixed_t sy_w)
 {
     struct xwl_seat *xwl_seat = data;
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
     DeviceIntPtr dev = get_pointer_device(xwl_seat);
     DeviceIntPtr master;
     int i;
-    int sx = wl_fixed_to_int(sx_w);
-    int sy = wl_fixed_to_int(sy_w);
+    int sx, sy;
     int dx, dy;
-    ScreenPtr pScreen = xwl_seat->xwl_screen->screen;
+    ScreenPtr pScreen = xwl_screen->screen;
+    xwl_seat->pointer_enter_count++;
     ValuatorMask mask;
+    DeviceEvent enter;
 
     /* There's a race here where if we create and then immediately
      * destroy a surface, we might end up in a state where the Wayland
@@ -525,22 +617,29 @@ pointer_handle_enter(void *data, struct wl_pointer *pointer,
     if (!is_surface_from_xwl_window(surface))
         return;
 
+    sx = wl_fixed_to_int(sx_w) * xwl_screen->global_surface_scale;
+    sy = wl_fixed_to_int(sy_w) * xwl_screen->global_surface_scale;
+
     xwl_seat->xwl_screen->serial = serial;
     xwl_seat->pointer_enter_serial = serial;
 
+    xwl_seat_free_pointer_leave_timer(xwl_seat);
+
     xwl_seat->focus_window = wl_surface_get_user_data(surface);
-    dx = xwl_seat->focus_window->window->drawable.x;
-    dy = xwl_seat->focus_window->window->drawable.y;
+    dx = xwl_seat->focus_window->toplevel->drawable.x;
+    dy = xwl_seat->focus_window->toplevel->drawable.y;
 
     /* We just entered a new xwindow, forget about the old last xwindow */
-    xwl_seat->last_xwindow = NullWindow;
+    xwl_seat->last_focus_window = NULL;
 
     master = GetMaster(dev, POINTER_OR_FLOAT);
     (*pScreen->SetCursorPosition) (dev, pScreen, dx + sx, dy + sy, TRUE);
 
     miPointerInvalidateSprite(master);
+    init_device_event(&enter, dev, currentTime.milliseconds, EVENT_SOURCE_FOCUS);
+    enter.type = ET_Enter;
 
-    CheckMotion(NULL, master);
+    CheckMotion(&enter, master);
 
     /* Ideally, X clients shouldn't see these button releases.  When
      * the pointer leaves a window with buttons down, it means that
@@ -576,30 +675,55 @@ pointer_handle_enter(void *data, struct wl_pointer *pointer,
     maybe_fake_grab_devices(xwl_seat);
 }
 
-static void
-pointer_handle_leave(void *data, struct wl_pointer *pointer,
-                     uint32_t serial, struct wl_surface *surface)
+void
+xwl_seat_leave_ptr(struct xwl_seat *xwl_seat, Bool focus_lost)
 {
-    struct xwl_seat *xwl_seat = data;
     DeviceIntPtr dev = get_pointer_device(xwl_seat);
 
-    xwl_seat->xwl_screen->serial = serial;
+    if (!dev)
+        return;
 
-    /* The pointer has left a known xwindow, save it for a possible match
-     * in sprite_check_lost_focus()
-     */
-    if (xwl_seat->focus_window) {
-        xwl_seat->last_xwindow = xwl_seat->focus_window->window;
-        xwl_seat->focus_window = NULL;
+    if (focus_lost)
         CheckMotion(NULL, GetMaster(dev, POINTER_OR_FLOAT));
-    }
 
     maybe_fake_ungrab_devices(xwl_seat);
 }
 
 static void
+pointer_handle_leave(void *data, struct wl_pointer *pointer,
+                     uint32_t serial, struct wl_surface *surface)
+{
+    struct xwl_seat *xwl_seat = data;
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
+    Bool focus_lost = FALSE;
+
+    xwl_screen->serial = serial;
+    BUG_WARN(xwl_seat->pointer_enter_count == 0);
+    if (xwl_seat->pointer_enter_count > 0)
+        xwl_seat->pointer_enter_count--;
+
+    /* The pointer has left a known xwindow, save it for a possible match
+     * in sprite_check_lost_focus()
+     */
+    if (xwl_seat->focus_window) {
+        xwl_seat->last_focus_window = xwl_seat->focus_window;
+        xwl_seat->focus_window = NULL;
+        focus_lost = TRUE;
+    }
+
+    if (!xwl_screen->rootless)
+        return;
+
+    if (focus_lost)
+        xwl_seat_delay_pointer_leave(xwl_seat);
+
+    xwl_seat_leave_ptr(xwl_seat, FALSE);
+}
+
+static void
 dispatch_relative_motion_with_warp(struct xwl_seat *xwl_seat)
 {
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
     double dx, dx_unaccel;
     double dy, dy_unaccel;
 
@@ -607,6 +731,16 @@ dispatch_relative_motion_with_warp(struct xwl_seat *xwl_seat)
     dy = xwl_seat->pending_pointer_event.dy;
     dx_unaccel = xwl_seat->pending_pointer_event.dx_unaccel;
     dy_unaccel = xwl_seat->pending_pointer_event.dy_unaccel;
+
+    dx *= xwl_screen->global_surface_scale;
+    dy *= xwl_screen->global_surface_scale;
+    dx_unaccel *= xwl_screen->global_surface_scale;
+    dy_unaccel *= xwl_screen->global_surface_scale;
+
+    dx *= xwl_seat->focus_window->viewport_scale_x;
+    dy *= xwl_seat->focus_window->viewport_scale_y;
+    dx_unaccel *= xwl_seat->focus_window->viewport_scale_x;
+    dy_unaccel *= xwl_seat->focus_window->viewport_scale_y;
 
     xwl_pointer_warp_emulator_handle_motion(xwl_seat->pointer_warp_emulator,
                                             dx, dy,
@@ -616,20 +750,22 @@ dispatch_relative_motion_with_warp(struct xwl_seat *xwl_seat)
 static void
 dispatch_absolute_motion(struct xwl_seat *xwl_seat)
 {
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
     ValuatorMask mask;
     DeviceIntPtr device;
     int flags;
     int event_x = wl_fixed_to_int(xwl_seat->pending_pointer_event.x);
     int event_y = wl_fixed_to_int(xwl_seat->pending_pointer_event.y);
-    int drawable_x = xwl_seat->focus_window->window->drawable.x;
-    int drawable_y = xwl_seat->focus_window->window->drawable.y;
+    int drawable_x = xwl_seat->focus_window->toplevel->drawable.x;
+    int drawable_y = xwl_seat->focus_window->toplevel->drawable.y;
     int x;
     int y;
 
-    if (xwl_window_has_viewport_enabled(xwl_seat->focus_window)) {
-        event_x *= xwl_seat->focus_window->scale_x;
-        event_y *= xwl_seat->focus_window->scale_y;
-    }
+    event_x *= xwl_screen->global_surface_scale;
+    event_y *= xwl_screen->global_surface_scale;
+
+    event_x *= xwl_seat->focus_window->viewport_scale_x;
+    event_y *= xwl_seat->focus_window->viewport_scale_y;
 
     x = drawable_x + event_x;
     y = drawable_y + event_y;
@@ -652,11 +788,22 @@ dispatch_absolute_motion(struct xwl_seat *xwl_seat)
 static void
 dispatch_relative_motion(struct xwl_seat *xwl_seat)
 {
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
     ValuatorMask mask;
     double event_dx = xwl_seat->pending_pointer_event.dx;
     double event_dy = xwl_seat->pending_pointer_event.dy;
     double event_dx_unaccel = xwl_seat->pending_pointer_event.dx_unaccel;
     double event_dy_unaccel = xwl_seat->pending_pointer_event.dy_unaccel;
+
+    event_dx *= xwl_screen->global_surface_scale;
+    event_dy *= xwl_screen->global_surface_scale;
+    event_dx_unaccel *= xwl_screen->global_surface_scale;
+    event_dy_unaccel *= xwl_screen->global_surface_scale;
+
+    event_dx *= xwl_seat->focus_window->viewport_scale_x;
+    event_dy *= xwl_seat->focus_window->viewport_scale_y;
+    event_dx_unaccel *= xwl_seat->focus_window->viewport_scale_x;
+    event_dy_unaccel *= xwl_seat->focus_window->viewport_scale_y;
 
     valuator_mask_zero(&mask);
     valuator_mask_set_unaccelerated(&mask, 0, event_dx, event_dx_unaccel);
@@ -694,7 +841,6 @@ dispatch_scroll_motion(struct xwl_seat *xwl_seat)
     QueuePointerEvents(get_pointer_device(xwl_seat),
                        MotionNotify, 0, POINTER_RELATIVE, &mask);
 }
-
 
 static void
 dispatch_pointer_motion_event(struct xwl_seat *xwl_seat)
@@ -845,7 +991,6 @@ pointer_handle_axis_discrete(void *data, struct wl_pointer *wl_pointer,
     }
 }
 
-#ifdef XWL_HAS_WL_POINTER_AXIS_V120
 static void
 pointer_handle_axis_v120(void *data, struct wl_pointer *pointer,
                          uint32_t axis, int32_t v120)
@@ -863,7 +1008,6 @@ pointer_handle_axis_v120(void *data, struct wl_pointer *pointer,
         break;
     }
 }
-#endif
 
 static const struct wl_pointer_listener pointer_listener = {
     pointer_handle_enter,
@@ -875,9 +1019,7 @@ static const struct wl_pointer_listener pointer_listener = {
     pointer_handle_axis_source,
     pointer_handle_axis_stop,
     pointer_handle_axis_discrete,
-#ifdef XWL_HAS_WL_POINTER_AXIS_V120
     pointer_handle_axis_v120,
-#endif
 };
 
 static void
@@ -1091,6 +1233,8 @@ keyboard_handle_key(void *data, struct wl_keyboard *keyboard, uint32_t serial,
     xwl_seat->keys.size = (char *) end - (char *) xwl_seat->keys.data;
     if (state) {
         k = wl_array_add(&xwl_seat->keys, sizeof *k);
+        if (!k)
+            return;
         *k = key;
     }
 
@@ -1106,15 +1250,19 @@ keyboard_handle_keymap(void *data, struct wl_keyboard *keyboard,
                        uint32_t format, int fd, uint32_t size)
 {
     struct xwl_seat *xwl_seat = data;
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
     DeviceIntPtr master;
     XkbDescPtr xkb;
     XkbChangesRec changes = { 0 };
+
+    if (xwl_screen->nokeymap)
+        return;
 
     if (xwl_seat->keymap)
         munmap(xwl_seat->keymap, xwl_seat->keymap_size);
 
     xwl_seat->keymap_size = size;
-    xwl_seat->keymap = mmap(NULL, size, PROT_READ, MAP_SHARED, fd, 0);
+    xwl_seat->keymap = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
     if (xwl_seat->keymap == MAP_FAILED) {
         xwl_seat->keymap_size = 0;
         xwl_seat->keymap = NULL;
@@ -1129,15 +1277,29 @@ keyboard_handle_keymap(void *data, struct wl_keyboard *keyboard,
 
     XkbUpdateDescActions(xkb, xkb->min_key_code, XkbNumKeys(xkb), &changes);
 
-    if (xwl_seat->keyboard->key)
+    memcpy(
+        xwl_seat->keyboard->kbdfeed->ctrl.autoRepeats,
+        xkb->ctrls->per_key_repeat,
+        XkbPerKeyBitArraySize
+    );
+    if (xwl_seat->keyboard->key) {
         /* Keep the current controls */
         XkbCopyControls(xkb, xwl_seat->keyboard->key->xkbInfo->desc);
+        memcpy(
+            xkb->ctrls->per_key_repeat,
+            xwl_seat->keyboard->kbdfeed->ctrl.autoRepeats,
+            XkbPerKeyBitArraySize
+        );
+    }
 
     XkbDeviceApplyKeymap(xwl_seat->keyboard, xkb);
+    xwl_seat->keyboard->hasDdxKeymap = TRUE;
 
     master = GetMaster(xwl_seat->keyboard, MASTER_KEYBOARD);
-    if (master)
+    if (master) {
         XkbDeviceApplyKeymap(master, xkb);
+        master->hasDdxKeymap = TRUE;
+    }
 
     XkbFreeKeyboard(xkb, XkbAllComponentsMask, TRUE);
 
@@ -1159,6 +1321,10 @@ keyboard_handle_enter(void *data, struct wl_keyboard *keyboard,
     xwl_seat->xwl_screen->serial = serial;
     xwl_seat->keyboard_focus = surface;
 
+    /* If `leave` wasn't sent (for a destroyed surface), release keys here. */
+    wl_array_for_each(k, &xwl_seat->keys)
+        QueueKeyboardEvents(xwl_seat->keyboard, LeaveNotify, *k + 8);
+
     wl_array_copy(&xwl_seat->keys, keys);
     wl_array_for_each(k, &xwl_seat->keys)
         QueueKeyboardEvents(xwl_seat->keyboard, EnterNotify, *k + 8);
@@ -1166,21 +1332,31 @@ keyboard_handle_enter(void *data, struct wl_keyboard *keyboard,
     maybe_fake_grab_devices(xwl_seat);
 }
 
+void
+xwl_seat_leave_kbd(struct xwl_seat *xwl_seat)
+{
+    uint32_t *k;
+
+    wl_array_for_each(k, &xwl_seat->keys)
+        QueueKeyboardEvents(xwl_seat->keyboard, LeaveNotify, *k + 8);
+    xwl_seat->keys.size = 0;
+
+    xwl_seat->keyboard_focus = NULL;
+
+    maybe_fake_ungrab_devices(xwl_seat);
+}
+
 static void
 keyboard_handle_leave(void *data, struct wl_keyboard *keyboard,
                       uint32_t serial, struct wl_surface *surface)
 {
     struct xwl_seat *xwl_seat = data;
-    uint32_t *k;
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
 
-    xwl_seat->xwl_screen->serial = serial;
+    xwl_screen->serial = serial;
 
-    wl_array_for_each(k, &xwl_seat->keys)
-        QueueKeyboardEvents(xwl_seat->keyboard, LeaveNotify, *k + 8);
-
-    xwl_seat->keyboard_focus = NULL;
-
-    maybe_fake_ungrab_devices(xwl_seat);
+    if (xwl_screen->rootless)
+        xwl_seat_leave_kbd(xwl_seat);
 }
 
 static void
@@ -1205,11 +1381,12 @@ keyboard_handle_modifiers(void *data, struct wl_keyboard *keyboard,
         old_state = dev->key->xkbInfo->state;
         new_state = &dev->key->xkbInfo->state;
 
+        new_state->base_group = 0;
+        new_state->latched_group = 0;
         new_state->locked_group = group & XkbAllGroupsMask;
         new_state->base_mods = mods_depressed & XkbAllModifiersMask;
+        new_state->latched_mods = mods_latched & XkbAllModifiersMask;
         new_state->locked_mods = mods_locked & XkbAllModifiersMask;
-        XkbLatchModifiers(dev, XkbAllModifiersMask,
-                          mods_latched & XkbAllModifiersMask);
 
         XkbComputeDerivedState(dev->key->xkbInfo);
 
@@ -1281,7 +1458,7 @@ keyboard_check_repeat (DeviceIntPtr dev, XkbSrvInfoPtr xkbi, unsigned key)
         }
     }
 
-    p = xnfalloc(sizeof(struct sync_pending));
+    p = XNFalloc(sizeof(struct sync_pending));
     p->pending_dev = dev;
     callback = wl_display_sync (xwl_screen->display);
     xorg_list_add(&p->l, &xwl_seat->sync_pending);
@@ -1351,11 +1528,11 @@ xwl_touch_send_event(struct xwl_touch *xwl_touch,
     double dx, dy, x, y;
     ValuatorMask mask;
 
-    dx = xwl_touch->window->window->drawable.x;
-    dy = xwl_touch->window->window->drawable.y;
+    dx = xwl_touch->window->toplevel->drawable.x;
+    dy = xwl_touch->window->toplevel->drawable.y;
 
-    x = (dx + xwl_touch->x) * 0xFFFF / xwl_seat->xwl_screen->width;
-    y = (dy + xwl_touch->y) * 0xFFFF / xwl_seat->xwl_screen->height;
+    x = (dx + xwl_touch->x) * 0xFFFF / xwl_screen_get_width(xwl_seat->xwl_screen);
+    y = (dy + xwl_touch->y) * 0xFFFF / xwl_screen_get_height(xwl_seat->xwl_screen);
 
     valuator_mask_zero(&mask);
     valuator_mask_set_double(&mask, 0, x);
@@ -1370,6 +1547,7 @@ touch_handle_down(void *data, struct wl_touch *wl_touch,
                   int32_t id, wl_fixed_t sx_w, wl_fixed_t sy_w)
 {
     struct xwl_seat *xwl_seat = data;
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
     struct xwl_touch *xwl_touch;
 
     if (surface == NULL)
@@ -1389,6 +1567,12 @@ touch_handle_down(void *data, struct wl_touch *wl_touch,
     xwl_touch->x = wl_fixed_to_int(sx_w);
     xwl_touch->y = wl_fixed_to_int(sy_w);
     xorg_list_add(&xwl_touch->link_touch, &xwl_seat->touches);
+
+    xwl_touch->x *= xwl_screen->global_surface_scale;
+    xwl_touch->y *= xwl_screen->global_surface_scale;
+
+    xwl_touch->x *= xwl_touch->window->viewport_scale_x;
+    xwl_touch->y *= xwl_touch->window->viewport_scale_y;
 
     xwl_touch_send_event(xwl_touch, xwl_seat, XI_TouchBegin);
 }
@@ -1416,6 +1600,7 @@ touch_handle_motion(void *data, struct wl_touch *wl_touch,
                     wl_fixed_t sx_w, wl_fixed_t sy_w)
 {
     struct xwl_seat *xwl_seat = data;
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
     struct xwl_touch *xwl_touch;
 
     xwl_touch = xwl_seat_lookup_touch(xwl_seat, id);
@@ -1425,6 +1610,13 @@ touch_handle_motion(void *data, struct wl_touch *wl_touch,
 
     xwl_touch->x = wl_fixed_to_int(sx_w);
     xwl_touch->y = wl_fixed_to_int(sy_w);
+
+    xwl_touch->x *= xwl_screen->global_surface_scale;
+    xwl_touch->y *= xwl_screen->global_surface_scale;
+
+    xwl_touch->x *= xwl_touch->window->viewport_scale_x;
+    xwl_touch->y *= xwl_touch->window->viewport_scale_y;
+
     xwl_touch_send_event(xwl_touch, xwl_seat, XI_TouchUpdate);
 }
 
@@ -1505,9 +1697,13 @@ find_toplevel_callback(void *resource, XID id, void *user_data)
     WindowPtr window = resource;
     WindowPtr *toplevel = user_data;
 
-    /* Pick the first realized toplevel we find */
-    if (*toplevel == NullWindow && window->realized && xwl_window_is_toplevel(window))
-        *toplevel = window;
+    while (*toplevel == NullWindow && window) {
+        /* Pick the first realized toplevel we find */
+        if (window->realized && xwl_window_is_toplevel(window))
+            *toplevel = window;
+        else
+            window = window->parent;
+    }
 }
 
 static WindowPtr
@@ -1515,7 +1711,7 @@ xwl_keyboard_search_window(ClientPtr client)
 {
     WindowPtr window = NullWindow;
 
-    FindClientResourcesByType(client, RT_WINDOW, find_toplevel_callback, &window);
+    FindClientResourcesByType(client, X11_RESTYPE_WINDOW, find_toplevel_callback, &window);
 
     return window;
 }
@@ -1582,6 +1778,7 @@ add_device(struct xwl_seat *xwl_seat,
     dev->public.devicePrivate = xwl_seat;
     dev->type = SLAVE;
     dev->spriteInfo->spriteOwner = FALSE;
+    dev->ignoreXkbActionsBehaviors = TRUE;
 
     return dev;
 }
@@ -1594,12 +1791,195 @@ disable_device(DeviceIntPtr dev)
 }
 
 static void
+remove_device(DeviceIntPtr *dev)
+{
+    if (!*dev)
+        return;
+
+    RemoveDevice(*dev, TRUE);
+    *dev = NULL;
+}
+
+static void
+xwl_seat_remove_slave_devices(struct xwl_seat *xwl_seat)
+{
+    remove_device(&xwl_seat->pointer);
+    remove_device(&xwl_seat->relative_pointer);
+    remove_device(&xwl_seat->pointer_gestures);
+
+    if (xwl_seat->keyboard) {
+        remove_sync_pending(xwl_seat->keyboard);
+        remove_device(&xwl_seat->keyboard);
+    }
+
+    remove_device(&xwl_seat->touch);
+    remove_device(&xwl_seat->stylus);
+    remove_device(&xwl_seat->eraser);
+    remove_device(&xwl_seat->puck);
+}
+
+static Bool
+xwl_seat_uses_core_devices(struct xwl_seat *xwl_seat)
+{
+    struct xwl_seat *default_seat = xwl_screen_get_default_seat(xwl_seat->xwl_screen);
+
+    return default_seat == xwl_seat;
+}
+
+static void
+xwl_seat_cleanup_master_devices(struct xwl_seat *xwl_seat, Bool remove_devices)
+{
+    DeviceIntPtr xtest_ptr, xtest_kbd;
+
+    if (!xwl_seat->master_pointer)
+        return;
+
+    if (remove_devices) {
+        xtest_ptr = GetXTestDevice(xwl_seat->master_pointer);
+        xtest_kbd = GetXTestDevice(xwl_seat->master_keyboard);
+
+        if (xtest_ptr)
+            RemoveDevice(xtest_ptr, TRUE);
+
+        if (xtest_kbd)
+            RemoveDevice(xtest_kbd, TRUE);
+
+        RemoveDevice(xwl_seat->master_pointer, TRUE);
+        RemoveDevice(xwl_seat->master_keyboard, TRUE);
+    }
+
+    xwl_seat->master_pointer = NULL;
+    xwl_seat->master_keyboard = NULL;
+}
+
+static int
+xwl_seat_create_xtest_slave_devices(struct xwl_seat *xwl_seat)
+{
+    DeviceIntPtr xtest_ptr, xtest_kbd;
+    int rc;
+
+    rc = AllocXTestDevice(serverClient, xwl_seat->seat_name,
+                          &xtest_ptr, &xtest_kbd,
+                          xwl_seat->master_pointer,
+                          xwl_seat->master_keyboard);
+    if (rc != Success) {
+        ErrorF("XWAYLAND: failed to allocate XTest devices for seat \"%s\"\n",
+               xwl_seat->seat_name);
+        return rc;
+    }
+
+    ActivateDevice(xtest_ptr, TRUE);
+    ActivateDevice(xtest_kbd, TRUE);
+
+    EnableDevice(xtest_ptr, TRUE);
+    EnableDevice(xtest_kbd, TRUE);
+
+    AttachDevice(NULL, xtest_ptr, xwl_seat->master_pointer);
+    AttachDevice(NULL, xtest_kbd, xwl_seat->master_keyboard);
+
+    return Success;
+}
+
+static void
+xwl_seat_create_master_devices(struct xwl_seat *xwl_seat)
+{
+    int rc;
+
+    if (xwl_seat->master_pointer || xwl_seat_uses_core_devices(xwl_seat))
+        return;
+
+    if (!xwl_seat->seat_name)
+        return;
+
+    rc = AllocDevicePair(serverClient, xwl_seat->seat_name,
+                         &xwl_seat->master_pointer,
+                         &xwl_seat->master_keyboard,
+                         CorePointerProc, CoreKeyboardProc, TRUE);
+
+    if (rc != Success) {
+        ErrorF("XWAYLAND: failed to allocate master devices for seat \"%s\"\n",
+               xwl_seat->seat_name);
+        return;
+    }
+
+    ActivateDevice(xwl_seat->master_pointer, TRUE);
+    ActivateDevice(xwl_seat->master_keyboard, TRUE);
+
+    EnableDevice(xwl_seat->master_pointer, TRUE);
+    EnableDevice(xwl_seat->master_keyboard, TRUE);
+
+    rc = xwl_seat_create_xtest_slave_devices(xwl_seat);
+    if (rc != Success)
+        goto fail;
+
+    return;
+
+ fail:
+    RemoveDevice(xwl_seat->master_pointer, FALSE);
+    xwl_seat->master_pointer = NULL;
+
+    RemoveDevice(xwl_seat->master_keyboard, FALSE);
+    xwl_seat->master_keyboard = NULL;
+}
+
+static DeviceIntPtr
+xwl_seat_get_master_device(struct xwl_seat *xwl_seat, DeviceIntPtr dev)
+{
+    if (dev->deviceProc == xwl_keyboard_proc) {
+        if (xwl_seat->master_keyboard)
+            return xwl_seat->master_keyboard;
+
+        return inputInfo.keyboard;
+    }
+
+    if (xwl_seat->master_pointer)
+        return xwl_seat->master_pointer;
+
+    return inputInfo.pointer;
+}
+
+static void
+xwl_seat_attach_slave_device(struct xwl_seat *xwl_seat, DeviceIntPtr dev)
+{
+    DeviceIntPtr master;
+
+    if (!dev || !dev->enabled)
+        return;
+
+    master = xwl_seat_get_master_device(xwl_seat, dev);
+    if (master != GetMaster(dev, MASTER_ATTACHED))
+        AttachDevice(NULL, dev, master);
+}
+
+static void
+xwl_seat_maybe_attach_slave_device(struct xwl_seat *xwl_seat)
+{
+    struct xwl_tablet_pad *pad;
+
+    xwl_seat_attach_slave_device(xwl_seat, xwl_seat->pointer);
+    xwl_seat_attach_slave_device(xwl_seat, xwl_seat->relative_pointer);
+    xwl_seat_attach_slave_device(xwl_seat, xwl_seat->pointer_gestures);
+
+    xwl_seat_attach_slave_device(xwl_seat, xwl_seat->keyboard);
+
+    xwl_seat_attach_slave_device(xwl_seat, xwl_seat->touch);
+    xwl_seat_attach_slave_device(xwl_seat, xwl_seat->stylus);
+    xwl_seat_attach_slave_device(xwl_seat, xwl_seat->eraser);
+    xwl_seat_attach_slave_device(xwl_seat, xwl_seat->puck);
+
+    xorg_list_for_each_entry(pad, &xwl_seat->tablet_pads, link) {
+        xwl_seat_attach_slave_device(xwl_seat, pad->xdevice);
+    }
+}
+
+static void
 enable_device(struct xwl_seat *xwl_seat, DeviceIntPtr dev)
 {
     dev->public.devicePrivate = xwl_seat;
+    xwl_seat_create_master_devices(xwl_seat);
     EnableDevice(dev, TRUE);
+    xwl_seat_attach_slave_device(xwl_seat, dev);
 }
-
 
 static void
 init_pointer(struct xwl_seat *xwl_seat)
@@ -1618,13 +1998,13 @@ init_pointer(struct xwl_seat *xwl_seat)
 }
 
 static void
-release_pointer(struct xwl_seat *xwl_seat)
+release_pointer(struct xwl_seat *xwl_seat, Bool should_disable_device)
 {
     wl_pointer_release(xwl_seat->wl_pointer);
     xwl_seat->wl_pointer = NULL;
 
-    if (xwl_seat->pointer)
-        disable_device(xwl_seat->pointer);
+    if (should_disable_device)
+        remove_device(&xwl_seat->pointer);
 }
 
 static void
@@ -1656,15 +2036,15 @@ init_relative_pointer_listener(struct xwl_seat *xwl_seat)
 }
 
 static void
-release_relative_pointer(struct xwl_seat *xwl_seat)
+release_relative_pointer(struct xwl_seat *xwl_seat, Bool should_disable_device)
 {
     if (xwl_seat->wp_relative_pointer) {
         zwp_relative_pointer_v1_destroy(xwl_seat->wp_relative_pointer);
         xwl_seat->wp_relative_pointer = NULL;
     }
 
-    if (xwl_seat->relative_pointer)
-        disable_device(xwl_seat->relative_pointer);
+    if (should_disable_device)
+        remove_device(&xwl_seat->relative_pointer);
 }
 
 static void
@@ -1709,7 +2089,7 @@ init_pointer_gestures_listener(struct xwl_seat *xwl_seat)
 }
 
 static void
-release_pointer_gestures_device(struct xwl_seat *xwl_seat)
+release_pointer_gestures_device(struct xwl_seat *xwl_seat, Bool should_disable_device)
 {
     if (xwl_seat->wp_pointer_gesture_swipe) {
         zwp_pointer_gesture_swipe_v1_destroy(xwl_seat->wp_pointer_gesture_swipe);
@@ -1721,8 +2101,8 @@ release_pointer_gestures_device(struct xwl_seat *xwl_seat)
         xwl_seat->wp_pointer_gesture_pinch = NULL;
     }
 
-    if (xwl_seat->pointer_gestures)
-        disable_device(xwl_seat->pointer_gestures);
+    if (should_disable_device)
+        remove_device(&xwl_seat->pointer_gestures);
 }
 
 static void
@@ -1751,15 +2131,15 @@ init_keyboard(struct xwl_seat *xwl_seat)
 }
 
 static void
-release_keyboard(struct xwl_seat *xwl_seat)
+release_keyboard(struct xwl_seat *xwl_seat, Bool should_disable_device)
 {
     release_grab(xwl_seat);
     wl_keyboard_release(xwl_seat->wl_keyboard);
     xwl_seat->wl_keyboard = NULL;
 
-    if (xwl_seat->keyboard) {
+    if (should_disable_device && xwl_seat->keyboard) {
         remove_sync_pending(xwl_seat->keyboard);
-        disable_device(xwl_seat->keyboard);
+        remove_device(&xwl_seat->keyboard);
     }
 }
 
@@ -1779,13 +2159,13 @@ init_touch(struct xwl_seat *xwl_seat)
 }
 
 static void
-release_touch(struct xwl_seat *xwl_seat)
+release_touch(struct xwl_seat *xwl_seat, Bool should_disable_device)
 {
     wl_touch_release(xwl_seat->wl_touch);
     xwl_seat->wl_touch = NULL;
 
-    if (xwl_seat->touch)
-        disable_device(xwl_seat->touch);
+    if (should_disable_device)
+        remove_device(&xwl_seat->touch);
 }
 
 static void
@@ -1801,31 +2181,42 @@ seat_handle_capabilities(void *data, struct wl_seat *seat,
         init_pointer_gestures_device(xwl_seat);
         init_pointer_gestures_listener(xwl_seat);
     } else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && xwl_seat->wl_pointer) {
-        release_pointer(xwl_seat);
-        release_relative_pointer(xwl_seat);
-        release_pointer_gestures_device(xwl_seat);
+        release_pointer(xwl_seat, TRUE);
+        release_relative_pointer(xwl_seat, TRUE);
+        release_pointer_gestures_device(xwl_seat, TRUE);
     }
 
     if (caps & WL_SEAT_CAPABILITY_KEYBOARD && xwl_seat->wl_keyboard == NULL) {
         init_keyboard(xwl_seat);
     } else if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && xwl_seat->wl_keyboard) {
-        release_keyboard(xwl_seat);
+        release_keyboard(xwl_seat, TRUE);
     }
 
     if (caps & WL_SEAT_CAPABILITY_TOUCH && xwl_seat->wl_touch == NULL) {
         init_touch(xwl_seat);
     } else if (!(caps & WL_SEAT_CAPABILITY_TOUCH) && xwl_seat->wl_touch) {
-        release_touch(xwl_seat);
+        release_touch(xwl_seat, TRUE);
     }
 
-    xwl_seat->xwl_screen->expecting_event--;
+    if (xwl_seat->caps_initialized == FALSE) {
+        xwl_seat->caps_initialized = TRUE;
+        xwl_seat->xwl_screen->expecting_event--;
+    }
 }
 
 static void
 seat_handle_name(void *data, struct wl_seat *seat,
                  const char *name)
 {
+    struct xwl_seat *xwl_seat = data;
 
+    free(xwl_seat->seat_name);
+    xwl_seat->seat_name = XNFstrdup(name);
+
+    if (!xwl_seat_uses_core_devices(xwl_seat)) {
+        xwl_seat_create_master_devices(xwl_seat);
+        xwl_seat_maybe_attach_slave_device(xwl_seat);
+    }
 }
 
 static const struct wl_seat_listener seat_listener = {
@@ -1841,6 +2232,7 @@ xwl_cursor_init(struct xwl_cursor *xwl_cursor, struct xwl_screen *xwl_screen,
     xwl_cursor->update_proc = update_proc;
     xwl_cursor->frame_cb = NULL;
     xwl_cursor->needs_update = FALSE;
+    xorg_list_init(&xwl_cursor->pending_pixmaps);
 }
 
 static void
@@ -1850,15 +2242,27 @@ xwl_seat_update_cursor(struct xwl_cursor *xwl_cursor)
     xwl_seat_set_cursor(xwl_seat);
 }
 
+static struct xwl_seat *
+xwl_screen_get_seat_by_id(struct xwl_screen *xwl_screen, uint32_t id)
+{
+    struct xwl_seat *xwl_seat;
+
+    xorg_list_for_each_entry(xwl_seat, &xwl_screen->seat_list, link) {
+        if (xwl_seat->id == id)
+            return xwl_seat;
+    }
+
+    return NULL;
+}
+
 static void
 create_input_device(struct xwl_screen *xwl_screen, uint32_t id, uint32_t version)
 {
     struct xwl_seat *xwl_seat;
-    int seat_version = 5;
+    int seat_version = 8;
 
-#ifdef XWL_HAS_WL_POINTER_AXIS_V120
-    seat_version = 8;
-#endif
+    if (xwl_screen_get_seat_by_id(xwl_screen, id))
+        return;
 
     xwl_seat = calloc(1, sizeof *xwl_seat);
     if (xwl_seat == NULL) {
@@ -1873,6 +2277,7 @@ create_input_device(struct xwl_screen *xwl_screen, uint32_t id, uint32_t version
         wl_registry_bind(xwl_screen->registry, id,
                          &wl_seat_interface, min(version, seat_version));
     xwl_seat->id = id;
+    xwl_seat->caps_initialized = FALSE;
 
     xwl_cursor_init(&xwl_seat->cursor, xwl_seat->xwl_screen,
                     xwl_seat_update_cursor);
@@ -1884,13 +2289,20 @@ create_input_device(struct xwl_screen *xwl_screen, uint32_t id, uint32_t version
 
     xorg_list_init(&xwl_seat->touches);
     xorg_list_init(&xwl_seat->sync_pending);
+
+    if (xwl_screen->clipboard)
+        xwl_selection_init(xwl_seat);
 }
 
 void
 xwl_seat_destroy(struct xwl_seat *xwl_seat)
 {
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
     struct xwl_touch *xwl_touch, *next_xwl_touch;
     struct sync_pending *p, *npd;
+    Bool disable_x_devices = inputInfo.devices != NULL;
+
+    xorg_list_del(&xwl_seat->link);
 
     xorg_list_for_each_entry_safe(xwl_touch, next_xwl_touch,
                                   &xwl_seat->touches, link_touch) {
@@ -1903,12 +2315,36 @@ xwl_seat_destroy(struct xwl_seat *xwl_seat)
         free (p);
     }
 
-    release_tablet_manager_seat(xwl_seat);
+    if (!xwl_seat->caps_initialized)
+        xwl_screen->expecting_event--;
+
+    if (xwl_seat->wl_pointer) {
+        release_pointer(xwl_seat, disable_x_devices);
+        release_relative_pointer(xwl_seat, disable_x_devices);
+        release_pointer_gestures_device(xwl_seat, disable_x_devices);
+    }
+
+    if (xwl_seat->wl_keyboard)
+        release_keyboard(xwl_seat, disable_x_devices);
+
+    if (xwl_seat->wl_touch)
+        release_touch(xwl_seat, disable_x_devices);
+
+    if (disable_x_devices)
+        xwl_seat_remove_slave_devices(xwl_seat);
+
+    release_tablet_manager_seat(xwl_seat, disable_x_devices);
+
+    xwl_seat_cleanup_master_devices(xwl_seat, disable_x_devices);
 
     release_grab(xwl_seat);
+    if (xwl_screen->clipboard)
+        xwl_selection_fini(xwl_seat);
     wl_seat_destroy(xwl_seat->seat);
     xwl_cursor_release(&xwl_seat->cursor);
+    xwl_seat_free_pointer_leave_timer(xwl_seat);
     wl_array_release(&xwl_seat->keys);
+    free(xwl_seat->seat_name);
     free(xwl_seat);
 }
 
@@ -2065,6 +2501,11 @@ tablet_tool_proximity_in(void *data, struct zwp_tablet_tool_v2 *tool,
     xwl_tablet_tool->proximity_in_serial = serial;
     xwl_seat->tablet_focus_window = wl_surface_get_user_data(wl_surface);
 
+    /* The tool moved straight from one of our surfaces to another one (or
+     * the stylus was flipped to the eraser), see tablet_tool_proximity_out().
+     */
+    xwl_seat_free_pointer_leave_timer(xwl_seat);
+
     /* If there is a cursor surface frame callback pending, we need to clear it
      * so that we can continue submitting new cursor frames.
      */
@@ -2079,6 +2520,14 @@ tablet_tool_proximity_out(void *data, struct zwp_tablet_tool_v2 *tool)
     struct xwl_seat *xwl_seat = xwl_tablet_tool->seat;
 
     xwl_tablet_tool->proximity_in_serial = 0;
+
+    /* Like for the pointer, move the sprite to the root window if the tool
+     * does not come back to one of our surfaces shortly, so that X11 clients
+     * get a LeaveNotify when the tool moves to a native Wayland surface.
+     */
+    if (xwl_seat->tablet_focus_window && xwl_seat->xwl_screen->rootless)
+        xwl_seat_delay_pointer_leave(xwl_seat);
+
     xwl_seat->tablet_focus_window = NULL;
 
     xwl_tablet_tool->pressure = 0;
@@ -2093,22 +2542,17 @@ tablet_tool_down(void *data, struct zwp_tablet_tool_v2 *tool, uint32_t serial)
 {
     struct xwl_tablet_tool *xwl_tablet_tool = data;
     struct xwl_seat *xwl_seat = xwl_tablet_tool->seat;
-    ValuatorMask mask;
 
+    xwl_tablet_tool->tip = TRUE;
     xwl_seat->xwl_screen->serial = serial;
-
-    valuator_mask_zero(&mask);
-    QueuePointerEvents(xwl_tablet_tool->xdevice, ButtonPress, 1, 0, &mask);
 }
 
 static void
 tablet_tool_up(void *data, struct zwp_tablet_tool_v2 *tool)
 {
     struct xwl_tablet_tool *xwl_tablet_tool = data;
-    ValuatorMask mask;
 
-    valuator_mask_zero(&mask);
-    QueuePointerEvents(xwl_tablet_tool->xdevice, ButtonRelease, 1, 0, &mask);
+    xwl_tablet_tool->tip = FALSE;
 }
 
 static void
@@ -2117,6 +2561,7 @@ tablet_tool_motion(void *data, struct zwp_tablet_tool_v2 *tool,
 {
     struct xwl_tablet_tool *xwl_tablet_tool = data;
     struct xwl_seat *xwl_seat = xwl_tablet_tool->seat;
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
     int32_t dx, dy;
     double sx = wl_fixed_to_double(x);
     double sy = wl_fixed_to_double(y);
@@ -2124,8 +2569,14 @@ tablet_tool_motion(void *data, struct zwp_tablet_tool_v2 *tool,
     if (!xwl_seat->tablet_focus_window)
         return;
 
-    dx = xwl_seat->tablet_focus_window->window->drawable.x;
-    dy = xwl_seat->tablet_focus_window->window->drawable.y;
+    sx *= xwl_screen->global_surface_scale;
+    sy *= xwl_screen->global_surface_scale;
+
+    sx *= xwl_seat->tablet_focus_window->viewport_scale_x;
+    sy *= xwl_seat->tablet_focus_window->viewport_scale_y;
+
+    dx = xwl_seat->tablet_focus_window->toplevel->drawable.x;
+    dy = xwl_seat->tablet_focus_window->toplevel->drawable.y;
 
     xwl_tablet_tool->x = (double) dx + sx;
     xwl_tablet_tool->y = (double) dy + sy;
@@ -2157,12 +2608,19 @@ tablet_tool_tilt(void *data, struct zwp_tablet_tool_v2 *tool,
 {
     struct xwl_tablet_tool *xwl_tablet_tool = data;
     struct xwl_seat *xwl_seat = xwl_tablet_tool->seat;
+    struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
 
     if (!xwl_seat->tablet_focus_window)
         return;
 
     xwl_tablet_tool->tilt_x = wl_fixed_to_double(tilt_x);
     xwl_tablet_tool->tilt_y = wl_fixed_to_double(tilt_y);
+
+    xwl_tablet_tool->tilt_x *= xwl_screen->global_surface_scale;
+    xwl_tablet_tool->tilt_y *= xwl_screen->global_surface_scale;
+
+    xwl_tablet_tool->tilt_x *= xwl_seat->tablet_focus_window->viewport_scale_x;
+    xwl_tablet_tool->tilt_y *= xwl_seat->tablet_focus_window->viewport_scale_y;
 }
 
 static void
@@ -2217,7 +2675,7 @@ tablet_tool_button_state(void *data, struct zwp_tablet_tool_v2 *tool,
 {
     struct xwl_tablet_tool *xwl_tablet_tool = data;
     struct xwl_seat *xwl_seat = xwl_tablet_tool->seat;
-    uint32_t *mask = &xwl_tablet_tool->buttons_now;
+    uint32_t *mask = &xwl_tablet_tool->buttons;
     int xbtn = 0;
 
     /* BTN_0 .. BTN_9 */
@@ -2282,7 +2740,7 @@ tablet_tool_frame(void *data, struct zwp_tablet_tool_v2 *tool, uint32_t time)
 {
     struct xwl_tablet_tool *xwl_tablet_tool = data;
     ValuatorMask mask;
-    uint32_t released, pressed, diff;
+    uint32_t effective_buttons, released, pressed, diff;
     int button;
 
     valuator_mask_zero(&mask);
@@ -2298,9 +2756,14 @@ tablet_tool_frame(void *data, struct zwp_tablet_tool_v2 *tool, uint32_t time)
 
     valuator_mask_zero(&mask);
 
-    diff = xwl_tablet_tool->buttons_prev ^ xwl_tablet_tool->buttons_now;
-    released = diff & ~xwl_tablet_tool->buttons_now;
-    pressed = diff & xwl_tablet_tool->buttons_now;
+    effective_buttons = xwl_tablet_tool->buttons;
+    if (xwl_tablet_tool->tip) {
+        SetBit(&effective_buttons, 0);
+    }
+
+    diff = effective_buttons ^ xwl_tablet_tool->effective_buttons;
+    released = diff & ~effective_buttons;
+    pressed = diff & effective_buttons;
 
     button = 1;
     while (released) {
@@ -2320,7 +2783,7 @@ tablet_tool_frame(void *data, struct zwp_tablet_tool_v2 *tool, uint32_t time)
         pressed >>= 1;
     }
 
-    xwl_tablet_tool->buttons_prev = xwl_tablet_tool->buttons_now;
+    xwl_tablet_tool->effective_buttons = effective_buttons;
 
     while (xwl_tablet_tool->wheel_clicks) {
             if (xwl_tablet_tool->wheel_clicks < 0) {
@@ -2411,7 +2874,6 @@ static const struct zwp_tablet_pad_ring_v2_listener tablet_pad_ring_listener = {
     tablet_pad_ring_stop,
     tablet_pad_ring_frame,
 };
-
 
 static void
 tablet_pad_strip_destroy(struct xwl_tablet_pad_strip *strip)
@@ -2705,7 +3167,7 @@ tablet_pad_done(void *data,
                               xwl_tablet_pad_proc);
     dixSetPrivate(&pad->xdevice->devPrivates, &xwl_tablet_private_key, pad);
     ActivateDevice(pad->xdevice, TRUE);
-    EnableDevice(pad->xdevice, TRUE);
+    enable_device(pad->seat, pad->xdevice);
 }
 
 static void
@@ -2782,7 +3244,7 @@ tablet_seat_handle_add_tablet(void *data, struct zwp_tablet_seat_v2 *tablet_seat
     struct xwl_seat *xwl_seat = data;
     struct xwl_tablet *xwl_tablet;
 
-    xwl_tablet = calloc(sizeof *xwl_tablet, 1);
+    xwl_tablet = calloc(1, sizeof *xwl_tablet);
     if (xwl_tablet == NULL) {
         ErrorF("%s ENOMEM\n", __func__);
         return;
@@ -2813,7 +3275,7 @@ tablet_seat_handle_add_tool(void *data, struct zwp_tablet_seat_v2 *tablet_seat,
     struct xwl_screen *xwl_screen = xwl_seat->xwl_screen;
     struct xwl_tablet_tool *xwl_tablet_tool;
 
-    xwl_tablet_tool = calloc(sizeof *xwl_tablet_tool, 1);
+    xwl_tablet_tool = calloc(1, sizeof *xwl_tablet_tool);
     if (xwl_tablet_tool == NULL) {
         ErrorF("%s ENOMEM\n", __func__);
         return;
@@ -2836,7 +3298,7 @@ tablet_seat_handle_add_pad(void *data, struct zwp_tablet_seat_v2 *tablet_seat,
     struct xwl_seat *xwl_seat = data;
     struct xwl_tablet_pad *xwl_tablet_pad;
 
-    xwl_tablet_pad = calloc(sizeof *xwl_tablet_pad, 1);
+    xwl_tablet_pad = calloc(1, sizeof *xwl_tablet_pad);
     if (xwl_tablet_pad == NULL) {
         ErrorF("%s ENOMEM\n", __func__);
         return;
@@ -2877,7 +3339,7 @@ init_tablet_manager_seat(struct xwl_screen *xwl_screen,
 }
 
 static void
-release_tablet_manager_seat(struct xwl_seat *xwl_seat)
+release_tablet_manager_seat(struct xwl_seat *xwl_seat, Bool remove_devices)
 {
     struct xwl_tablet *xwl_tablet, *next_xwl_tablet;
     struct xwl_tablet_tool *xwl_tablet_tool, *next_xwl_tablet_tool;
@@ -2886,6 +3348,8 @@ release_tablet_manager_seat(struct xwl_seat *xwl_seat)
     xorg_list_for_each_entry_safe(xwl_tablet_pad, next_xwl_tablet_pad,
                                   &xwl_seat->tablet_pads, link) {
         xorg_list_del(&xwl_tablet_pad->link);
+        if (remove_devices)
+            RemoveDevice(xwl_tablet_pad->xdevice, TRUE);
         zwp_tablet_pad_v2_destroy(xwl_tablet_pad->pad);
         free(xwl_tablet_pad);
     }
@@ -2931,6 +3395,39 @@ xwl_screen_release_tablet_manager(struct xwl_screen *xwl_screen)
     if (xwl_screen->tablet_manager) {
         zwp_tablet_manager_v2_destroy(xwl_screen->tablet_manager);
         xwl_screen->tablet_manager = NULL;
+    }
+}
+
+void
+xwl_screen_release_input_extensions(struct xwl_screen *xwl_screen)
+{
+    if (xwl_screen->shortcuts_inhibit) {
+        zwp_keyboard_shortcuts_inhibitor_v1_destroy(xwl_screen->shortcuts_inhibit);
+        xwl_screen->shortcuts_inhibit = NULL;
+    }
+    if (xwl_screen->shortcuts_inhibit_manager) {
+        zwp_keyboard_shortcuts_inhibit_manager_v1_destroy(xwl_screen->shortcuts_inhibit_manager);
+        xwl_screen->shortcuts_inhibit_manager = NULL;
+    }
+    if (xwl_screen->relative_pointer_manager) {
+        zwp_relative_pointer_manager_v1_destroy(xwl_screen->relative_pointer_manager);
+        xwl_screen->relative_pointer_manager = NULL;
+    }
+    if (xwl_screen->pointer_constraints) {
+        zwp_pointer_constraints_v1_destroy(xwl_screen->pointer_constraints);
+        xwl_screen->pointer_constraints = NULL;
+    }
+    if (xwl_screen->pointer_gestures) {
+        zwp_pointer_gestures_v1_destroy(xwl_screen->pointer_gestures);
+        xwl_screen->pointer_gestures = NULL;
+    }
+    if (xwl_screen->wp_grab) {
+        zwp_xwayland_keyboard_grab_manager_v1_destroy(xwl_screen->wp_grab);
+        xwl_screen->wp_grab = NULL;
+    }
+    if (xwl_screen->system_bell) {
+        xdg_system_bell_v1_destroy(xwl_screen->system_bell);
+        xwl_screen->system_bell = NULL;
     }
 }
 
@@ -2995,6 +3492,15 @@ init_keyboard_shortcuts_inhibit(struct xwl_screen *xwl_screen,
                           1);
 }
 
+static void
+init_system_bell(struct xwl_screen *xwl_screen, uint32_t id, uint32_t version)
+{
+     xwl_screen->system_bell =
+         wl_registry_bind(xwl_screen->registry, id,
+                          &xdg_system_bell_v1_interface,
+                          1);
+}
+
 /* The compositor may send us wl_seat and its capabilities before sending e.g.
    relative_pointer_manager or pointer_gesture interfaces. This would result in
    devices being created in capabilities handler, but listeners not, because
@@ -3029,29 +3535,43 @@ input_handler(void *data, struct wl_registry *registry, uint32_t id,
 {
     struct xwl_screen *xwl_screen = data;
 
-    if (strcmp(interface, "wl_seat") == 0 && version >= 3) {
+    if (strcmp(interface, wl_seat_interface.name) == 0 && version >= 3) {
         create_input_device(xwl_screen, id, version);
         xwl_screen->expecting_event++;
-    } else if (strcmp(interface, "zwp_relative_pointer_manager_v1") == 0) {
+    } else if (strcmp(interface, zwp_relative_pointer_manager_v1_interface.name) == 0) {
         init_relative_pointer_manager(xwl_screen, id, version);
         maybe_init_relative_pointer_listeners_after_capabilities(xwl_screen);
-    } else if (strcmp(interface, "zwp_pointer_constraints_v1") == 0) {
+    } else if (strcmp(interface, zwp_pointer_constraints_v1_interface.name) == 0) {
         init_pointer_constraints(xwl_screen, id, version);
-    } else if (strcmp(interface, "zwp_pointer_gestures_v1") == 0) {
+    } else if (strcmp(interface, zwp_pointer_gestures_v1_interface.name) == 0) {
         init_pointer_gestures(xwl_screen, id, version);
         maybe_init_pointer_gesture_listeners_after_capabilities(xwl_screen);
-    } else if (strcmp(interface, "zwp_tablet_manager_v2") == 0) {
+    } else if (strcmp(interface, zwp_tablet_manager_v2_interface.name) == 0) {
         init_tablet_manager(xwl_screen, id, version);
-    } else if (strcmp(interface, "zwp_xwayland_keyboard_grab_manager_v1") == 0) {
+    } else if (strcmp(interface, zwp_xwayland_keyboard_grab_manager_v1_interface.name) == 0) {
         init_keyboard_grab(xwl_screen, id, version);
-    } else if (strcmp(interface, "zwp_keyboard_shortcuts_inhibit_manager_v1") == 0) {
+    } else if (strcmp(interface, zwp_keyboard_shortcuts_inhibit_manager_v1_interface.name) == 0) {
         init_keyboard_shortcuts_inhibit(xwl_screen, id, version);
+    } else if (strcmp(interface, xdg_system_bell_v1_interface.name) == 0) {
+        init_system_bell(xwl_screen, id, version);
+    } else if (strcmp(interface, wl_fixes_interface.name) == 0) {
+        xwl_screen->input_fixes =
+            wl_registry_bind(registry, id, &wl_fixes_interface, min(version, 2));
     }
 }
 
 static void
 global_remove(void *data, struct wl_registry *registry, uint32_t name)
 {
+    struct xwl_screen *xwl_screen = data;
+    struct xwl_seat *xwl_seat;
+
+    xwl_seat = xwl_screen_get_seat_by_id(xwl_screen, name);
+    if (xwl_seat)
+        xwl_seat_destroy(xwl_seat);
+
+    if (xwl_screen->input_fixes && wl_fixes_get_version(xwl_screen->input_fixes) >= WL_FIXES_ACK_GLOBAL_REMOVE_SINCE_VERSION)
+        wl_fixes_ack_global_remove(xwl_screen->input_fixes, xwl_screen->input_registry, name);
 }
 
 static const struct wl_registry_listener input_listener = {
@@ -3068,6 +3588,28 @@ ProcessInputEvents(void)
 void
 DDXRingBell(int volume, int pitch, int duration)
 {
+    ScreenPtr screen = screenInfo.screens[0];
+    struct xwl_screen *xwl_screen;
+    struct xwl_seat *xwl_seat;
+
+    xwl_screen = xwl_screen_get(screen);
+    if (!xwl_screen->system_bell)
+        return;
+
+    xorg_list_for_each_entry(xwl_seat, &xwl_screen->seat_list, link) {
+        if (!xwl_seat->keyboard)
+            continue;
+
+        if (!xwl_seat->keyboard->coreEvents)
+            continue;
+
+        if (!xwl_seat->keyboard_focus)
+            continue;
+
+        DebugF("XWAYLAND: Ringing the bell\n");
+        xdg_system_bell_v1_ring (xwl_screen->system_bell, xwl_seat->keyboard_focus);
+        return;
+    }
 }
 
 static Bool
@@ -3075,6 +3617,7 @@ sprite_check_lost_focus(SpritePtr sprite, WindowPtr window)
 {
     DeviceIntPtr device, master;
     struct xwl_seat *xwl_seat;
+    Bool pointer_crossing;
 
     for (device = inputInfo.devices; device; device = device->next) {
         /* Ignore non-wayland devices */
@@ -3090,15 +3633,30 @@ sprite_check_lost_focus(SpritePtr sprite, WindowPtr window)
     if (!xwl_seat)
         return FALSE;
 
+    /* A leave is still being resolved against a possible matching enter.
+     * Do not force the sprite to the root window yet; the timer callback
+     * will decide once the delay has elapsed.
+     */
+    if (xwl_seat->pointer_leave_timer)
+        return FALSE;
+
+    pointer_crossing = (xwl_seat->pointer_enter_count > 0);
     master = GetMaster(device, POINTER_OR_FLOAT);
     if (!master || !master->lastSlave)
         return FALSE;
+
+    /* The tablet tool went out of proximity of our surfaces, either to a
+     * native Wayland surface or away from the tablet.
+     */
+    if (xwl_seat_is_tablet_tool_device(xwl_seat, master->lastSlave))
+        return xwl_seat->tablet_focus_window == NULL;
 
     /* We do want the last active slave, we only check on slave xwayland
      * devices so we can find out the xwl_seat, but those don't actually own
      * their sprite, so the match doesn't mean a lot.
      */
-    if (master->lastSlave != get_pointer_device(xwl_seat))
+    if (master->lastSlave != xwl_seat->pointer &&
+        master->lastSlave != xwl_seat->relative_pointer)
         return FALSE;
 
     if (xwl_seat->focus_window != NULL &&
@@ -3107,11 +3665,12 @@ sprite_check_lost_focus(SpritePtr sprite, WindowPtr window)
         return TRUE;
 
     if (xwl_seat->focus_window == NULL &&
-        xwl_seat->last_xwindow != NullWindow &&
-        (IsParent(xwl_seat->last_xwindow, window) || xwl_seat->last_xwindow == window))
+        xwl_seat->last_focus_window != NULL &&
+        (xwl_seat->last_focus_window->toplevel == window ||
+         IsParent(xwl_seat->last_focus_window->toplevel, window)))
         return TRUE;
 
-    return FALSE;
+    return !pointer_crossing;
 }
 
 static WindowPtr
@@ -3142,13 +3701,17 @@ xwl_xy_to_window(ScreenPtr screen, SpritePtr sprite, int x, int y)
 }
 
 void
-xwl_seat_clear_touch(struct xwl_seat *xwl_seat, WindowPtr window)
+xwl_seat_clear_touch(struct xwl_seat *xwl_seat, struct xwl_window *xwl_window)
 {
     struct xwl_touch *xwl_touch, *next_xwl_touch;
 
     xorg_list_for_each_entry_safe(xwl_touch, next_xwl_touch,
                                   &xwl_seat->touches, link_touch) {
-        if (xwl_touch->window->window == window) {
+        if (xwl_touch->window == xwl_window) {
+            /* End the DIX/DDX touch sequence so a later touch that reuses
+             * the same Wayland id does not hit a stale active touchpoint.
+             */
+            xwl_touch_send_event(xwl_touch, xwl_seat, XI_TouchEnd);
             xorg_list_del(&xwl_touch->link_touch);
             free(xwl_touch);
         }
@@ -3162,26 +3725,30 @@ xwl_pointer_warp_emulator_set_fake_pos(struct xwl_pointer_warp_emulator *warp_em
 {
     struct zwp_locked_pointer_v1 *locked_pointer =
         warp_emulator->locked_pointer;
+    struct xwl_window *focus_window;
     WindowPtr window;
     int sx, sy;
 
     if (!warp_emulator->locked_pointer)
         return;
 
-    if (!warp_emulator->xwl_seat->focus_window)
+    focus_window = warp_emulator->xwl_seat->focus_window;
+    if (!focus_window)
         return;
 
-    window = warp_emulator->xwl_seat->focus_window->window;
+    window = focus_window->toplevel;
     if (x >= window->drawable.x ||
         y >= window->drawable.y ||
         x < (window->drawable.x + window->drawable.width) ||
         y < (window->drawable.y + window->drawable.height)) {
-        sx = x - window->drawable.x;
-        sy = y - window->drawable.y;
+        sx = round((double) (x - window->drawable.x) /
+                             focus_window->viewport_scale_x);
+        sy = round((double) (y - window->drawable.y) /
+                             focus_window->viewport_scale_y);
         zwp_locked_pointer_v1_set_cursor_position_hint(locked_pointer,
                                                        wl_fixed_from_int(sx),
                                                        wl_fixed_from_int(sy));
-        wl_surface_commit(warp_emulator->xwl_seat->focus_window->surface);
+        wl_surface_commit(focus_window->surface);
     }
 }
 
@@ -3240,7 +3807,7 @@ xwl_pointer_warp_emulator_maybe_lock(struct xwl_pointer_warp_emulator *warp_emul
     if (pointer_grab &&
         !pointer_grab->ownerEvents &&
         sprite &&
-        XYToWindow(sprite, x, y) != xwl_seat->focus_window->window)
+        XYToWindow(sprite, x, y) != xwl_seat->focus_window->toplevel)
         return;
 
     xwl_pointer_warp_emulator_lock(warp_emulator);
@@ -3278,7 +3845,7 @@ xwl_pointer_warp_emulator_handle_motion(struct xwl_pointer_warp_emulator *warp_e
     QueuePointerEvents(xwl_seat->relative_pointer, MotionNotify, 0,
                        POINTER_RELATIVE, &mask);
 
-    window = xwl_seat->focus_window->window;
+    window = xwl_seat->focus_window->toplevel;
     miPointerGetPosition(xwl_seat->pointer, &x, &y);
 
     if (xwl_pointer_warp_emulator_is_locked(warp_emulator) &&
@@ -3492,6 +4059,7 @@ InitInput(int argc, char *argv[])
 
     mieqInit();
 
+    inputInfo.keyboard->ignoreXkbActionsBehaviors = TRUE;
     xwl_screen->input_registry = wl_display_get_registry(xwl_screen->display);
     wl_registry_add_listener(xwl_screen->input_registry, &input_listener,
                              xwl_screen);
@@ -3500,10 +4068,17 @@ InitInput(int argc, char *argv[])
     pScreen->XYToWindow = xwl_xy_to_window;
 
     xwl_screen_roundtrip(xwl_screen);
+#ifdef XWL_HAS_EI
+    if (xwl_screen->rootless)
+        xwayland_override_xtest();
+#endif
 }
 
 void
 CloseInput(void)
 {
+#ifdef XWL_HAS_EI
+    xwayland_restore_xtest();
+#endif
     mieqFini();
 }

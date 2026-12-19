@@ -34,7 +34,10 @@
 #include <dix-config.h>
 #endif
 
+#include <errno.h>
+
 #include "quartz.h"
+#include "quartzProperty.h"
 
 #include "misc.h"
 #include "dixstruct.h"
@@ -51,6 +54,7 @@
 #include "darwin.h"
 #define _APPLEWM_SERVER_
 #include <X11/extensions/applewmproto.h>
+#include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"
 #include "X11Application.h"
 #include "protocol-versions.h"
@@ -128,17 +132,9 @@ AppleWMSetScreenOrigin(WindowPtr pWin)
 Bool
 AppleWMDoReorderWindow(WindowPtr pWin)
 {
-    Atom atom;
-    PropertyPtr prop;
-    int rc;
+    Atom atom = xa_apple_no_order_in();
 
-    atom = xa_apple_no_order_in();
-    rc = dixLookupProperty(&prop, pWin, atom, serverClient, DixReadAccess);
-
-    if (Success == rc && prop->type == atom)
-        return 0;
-
-    return 1;
+    return QuartzReadProperty(pWin, atom, atom, 32) == NULL;
 }
 
 static int
@@ -269,7 +265,7 @@ ProcAppleWMSelectInput(register ClientPtr client)
             pHead = (WMEventPtr *)malloc(sizeof(WMEventPtr));
             if (!pHead ||
                 !AddResource(eventResource, EventType, (void *)pHead)) {
-                FreeResource(clientResource, RT_NONE);
+                FreeResource(clientResource, X11_RESTYPE_NONE);
                 return BadAlloc;
             }
             *pHead = 0;
@@ -385,7 +381,7 @@ ProcAppleWMSetWindowMenu(register ClientPtr client)
         return BadAlloc;
     }
 
-    max_len = (stuff->length << 2) - sizeof(xAppleWMSetWindowMenuReq);
+    max_len = (client->req_len << 2) - sizeof(xAppleWMSetWindowMenuReq);
     bytes = (char *)&stuff[1];
 
     for (i = j = 0; i < max_len && j < nitems;) {
@@ -521,6 +517,88 @@ ProcAppleWMSetCanQuit(register ClientPtr client)
     return Success;
 }
 
+/* The index of the client that sent the last level above 0, or -1. A client that exits cannot end its own request. */
+static int attention_client = -1;
+
+static int
+ProcAppleWMSetUserAttention(register ClientPtr client)
+{
+    REQUEST(xAppleWMSetUserAttentionReq);
+
+    REQUEST_SIZE_MATCH(xAppleWMSetUserAttentionReq);
+
+    if (stuff->level > AppleWMAttentionCritical) {
+        client->errorValue = stuff->level;
+        return BadValue;
+    }
+
+    attention_client = stuff->level != AppleWMAttentionNone ? client->index : -1;
+    X11ApplicationSetUserAttention(stuff->level);
+    return Success;
+}
+
+static void
+attention_client_state(CallbackListPtr *pcbl, void *unused, void *calldata)
+{
+    ClientPtr client = ((NewClientInfoRec *)calldata)->client;
+
+    if (client->clientState != ClientStateGone || client->index != attention_client)
+        return;
+    attention_client = -1;
+    X11ApplicationSetUserAttention(AppleWMAttentionNone);
+}
+
+static int
+ProcAppleWMOfferForceQuit(register ClientPtr client)
+{
+    REQUEST(xAppleWMOfferForceQuitReq);
+    WindowPtr pWin;
+    int err;
+
+    REQUEST_AT_LEAST_SIZE(xAppleWMOfferForceQuitReq);
+
+    if (stuff->flags & ~(CARD32)AppleWMForceQuitLocal) {
+        client->errorValue = stuff->flags;
+        return BadValue;
+    }
+    if (stuff->title_length > AppleWMForceQuitTitleMaxLength) {
+        client->errorValue = stuff->title_length;
+        return BadValue;
+    }
+    /* The cap above bounds title_length, so the sum cannot overflow. */
+    if (client->req_len != bytes_to_int32(sizeof(xAppleWMOfferForceQuitReq) + stuff->title_length))
+        return BadLength;
+
+    err = dixLookupWindow(&pWin, stuff->window, client, DixGetAttrAccess);
+    if (err != Success)
+        return err;
+
+    X11ApplicationOfferForceQuit(stuff->window, stuff->flags, (const char *)&stuff[1], stuff->title_length,
+                                 client->index);
+    return Success;
+}
+
+static int
+ProcAppleWMCancelForceQuit(register ClientPtr client)
+{
+    REQUEST(xAppleWMCancelForceQuitReq);
+
+    REQUEST_SIZE_MATCH(xAppleWMCancelForceQuitReq);
+
+    X11ApplicationCancelForceQuit(stuff->window, client->index);
+    return Success;
+}
+
+static void
+force_quit_client_state(CallbackListPtr *pcbl, void *unused, void *calldata)
+{
+    ClientPtr client = ((NewClientInfoRec *)calldata)->client;
+
+    if (client->clientState != ClientStateGone)
+        return;
+    X11ApplicationCancelForceQuit(0, client->index);
+}
+
 /* frame functions */
 
 static int
@@ -599,7 +677,7 @@ ProcAppleWMFrameDraw(register ClientPtr client)
     or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
 
     title_length = stuff->title_length;
-    title_max = (stuff->length << 2) - sizeof(xAppleWMFrameDrawReq);
+    title_max = (client->req_len << 2) - sizeof(xAppleWMFrameDrawReq);
 
     if (title_max < title_length)
         return BadValue;
@@ -608,12 +686,62 @@ ProcAppleWMFrameDraw(register ClientPtr client)
 
     errno = appleWMProcs->FrameDraw(pWin, stuff->frame_class,
                                     stuff->frame_attr, &or, &ir,
-                                    title_length, title_bytes);
+                                    title_length, title_bytes,
+                                    FALSE, 0, 0, NULL);
     if (errno != Success) {
         return errno;
     }
 
     return Success;
+}
+
+static int
+ProcAppleWMFrameDrawWithIcon(register ClientPtr client)
+{
+    BoxRec ir, or;
+    unsigned int icon_bytes;
+    const uint32_t *icon_argb = NULL;
+    unsigned char *title_bytes;
+    int err;
+    REQUEST(xAppleWMFrameDrawWithIconReq);
+    WindowPtr pWin;
+
+    REQUEST_AT_LEAST_SIZE(xAppleWMFrameDrawWithIconReq);
+
+    if (Success != dixLookupWindow(&pWin, stuff->window, client,
+                                   DixReadAccess))
+        return BadValue;
+
+    if (stuff->icon_width > AppleWMFrameIconMaxSize ||
+        stuff->icon_height > AppleWMFrameIconMaxSize ||
+        (stuff->icon_width == 0) != (stuff->icon_height == 0)) {
+        client->errorValue = stuff->icon_width;
+        return BadValue;
+    }
+    if (stuff->title_length > AppleWMFrameTitleMaxLength) {
+        client->errorValue = stuff->title_length;
+        return BadValue;
+    }
+
+    /* The caps above bound both terms, so the sum cannot overflow. */
+    icon_bytes = stuff->icon_width * stuff->icon_height * 4;
+    if (client->req_len != bytes_to_int32(sizeof(xAppleWMFrameDrawWithIconReq) +
+                                          icon_bytes + stuff->title_length))
+        return BadLength;
+
+    if (icon_bytes != 0)
+        icon_argb = (const uint32_t *)&stuff[1];
+    title_bytes = (unsigned char *)&stuff[1] + icon_bytes;
+
+    ir = make_box(stuff->ix, stuff->iy, stuff->iw, stuff->ih);
+    or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
+
+    err = appleWMProcs->FrameDraw(pWin, stuff->frame_class,
+                                  stuff->frame_attr, &or, &ir,
+                                  stuff->title_length, title_bytes,
+                                  TRUE, stuff->icon_width, stuff->icon_height,
+                                  icon_argb);
+    return err;
 }
 
 /* dispatch */
@@ -656,6 +784,15 @@ ProcAppleWMDispatch(register ClientPtr client)
     case X_AppleWMSetCanQuit:
         return ProcAppleWMSetCanQuit(client);
 
+    case X_AppleWMSetUserAttention:
+        return ProcAppleWMSetUserAttention(client);
+
+    case X_AppleWMOfferForceQuit:
+        return ProcAppleWMOfferForceQuit(client);
+
+    case X_AppleWMCancelForceQuit:
+        return ProcAppleWMCancelForceQuit(client);
+
     case X_AppleWMFrameGetRect:
         return ProcAppleWMFrameGetRect(client);
 
@@ -664,6 +801,9 @@ ProcAppleWMDispatch(register ClientPtr client)
 
     case X_AppleWMFrameDraw:
         return ProcAppleWMFrameDraw(client);
+
+    case X_AppleWMFrameDrawWithIcon:
+        return ProcAppleWMFrameDrawWithIcon(client);
 
     case X_AppleWMSendPSN:
         return ProcAppleWMSendPSN(client);
@@ -690,7 +830,6 @@ static int
 SProcAppleWMQueryVersion(register ClientPtr client)
 {
     REQUEST(xAppleWMQueryVersionReq);
-    swaps(&stuff->length);
     return ProcAppleWMQueryVersion(client);
 }
 
@@ -717,6 +856,11 @@ void
 AppleWMExtensionInit(AppleWMProcsPtr procsPtr)
 {
     ExtensionEntry* extEntry;
+
+    /* dix frees the callback lists at each server reset, and the reset closes the owner of the request. */
+    AddCallback(&ClientStateCallback, attention_client_state, NULL);
+    attention_client = -1;
+    AddCallback(&ClientStateCallback, force_quit_client_state, NULL);
 
     ClientType = CreateNewResourceType(WMFreeClient, "WMClient");
     EventType = CreateNewResourceType(WMFreeEvents, "WMEvent");

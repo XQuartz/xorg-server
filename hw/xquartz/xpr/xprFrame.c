@@ -42,6 +42,7 @@
 #include <X11/Xatom.h>
 #include "windowstr.h"
 #include "quartz.h"
+#include "quartzAccessibility.h"
 
 #include <dispatch/dispatch.h>
 
@@ -61,7 +62,9 @@ DEFINE_ATOM_HELPER(xa_native_window_id, "_NATIVE_WINDOW_ID")
 /* Maps xp_window_id -> RootlessWindowRec */
 static x_hash_table * window_hash;
 
-/* Need to guard window_hash since xprIsX11Window can be called from any thread. */
+/* Guards window_hash, because xprIsX11Window() runs on other threads. Only the server thread frees and changes frame
+ * records, so other threads must not dereference a record that they find in the hash.
+ */
 static dispatch_queue_t window_hash_serial_q;
 
 /* Prototypes for static functions */
@@ -106,11 +109,15 @@ xprCopyWindow(RootlessFrameID wid, int dstNrects, const BoxRec *dstRects,
               int dx,
               int dy);
 
-static inline xp_error
+static inline void
 xprConfigureWindow(xp_window_id id, unsigned int mask,
                    const xp_window_changes *values)
 {
-    return xp_configure_window(id, mask, values);
+    xp_error err = xp_configure_window(id, mask, values);
+
+    /* The implementation rejects every reconfigure of a frame that is locked for drawing. */
+    if (err != Success)
+        ErrorF("Could not configure window %d, mask 0x%x (%d).\n", (int)id, mask, (int)err);
 }
 
 static void
@@ -197,11 +204,12 @@ xprCreateFrame(RootlessWindowPtr pFrame, ScreenPtr pScreen,
         return FALSE;
     }
 
-    dispatch_async(window_hash_serial_q, ^ {
-                       x_hash_table_insert(window_hash, pFrame->wid, pFrame);
-                   });
+    dispatch_sync(window_hash_serial_q, ^ {
+                      x_hash_table_insert(window_hash, pFrame->wid, pFrame);
+                  });
 
     xprSetNativeProperty(pFrame);
+    QuartzAccessibilityWindowsChanged();
 
     return TRUE;
 }
@@ -214,15 +222,15 @@ xprDestroyFrame(RootlessFrameID wid)
 {
     xp_error err;
 
-    dispatch_async(window_hash_serial_q, ^ {
-                       x_hash_table_remove(window_hash, wid);
-                   });
+    dispatch_sync(window_hash_serial_q, ^ {
+                      x_hash_table_remove(window_hash, wid);
+                  });
+    QuartzAccessibilityWindowsChanged();
 
     err = xp_destroy_window(x_cvt_vptr_to_uint(wid));
+    /* Leak the window rather than end every client session. */
     if (err != Success)
-        FatalError("Could not destroy window %d (%d).",
-                   (int)x_cvt_vptr_to_uint(
-                       wid), (int)err);
+        ErrorF("Could not destroy window %d (%d).\n", (int)x_cvt_vptr_to_uint(wid), (int)err);
 }
 
 /*
@@ -237,6 +245,7 @@ xprMoveFrame(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY)
     wc.y = newY;
     //    ErrorF("xprMoveFrame(%d, %p, %d, %d)\n", wid, pScreen, newX, newY);
     xprConfigureWindow(x_cvt_vptr_to_uint(wid), XP_ORIGIN, &wc);
+    QuartzAccessibilityWindowsChanged();
 }
 
 /*
@@ -259,6 +268,7 @@ xprResizeFrame(RootlessFrameID wid, ScreenPtr pScreen,
        But it can't hurt. */
 
     xprConfigureWindow(x_cvt_vptr_to_uint(wid), XP_BOUNDS, &wc);
+    QuartzAccessibilityWindowsChanged();
 }
 
 /*
@@ -299,6 +309,7 @@ xprRestackFrame(RootlessFrameID wid, RootlessFrameID nextWid)
     }
 
     xprConfigureWindow(x_cvt_vptr_to_uint(wid), mask, &wc);
+    QuartzAccessibilityWindowsChanged();
 }
 
 /*
@@ -335,6 +346,7 @@ xprUnmapFrame(RootlessFrameID wid)
     wc.sibling = 0;
 
     xprConfigureWindow(x_cvt_vptr_to_uint(wid), XP_STACKING, &wc);
+    QuartzAccessibilityWindowsChanged();
 }
 
 /*
@@ -355,6 +367,9 @@ xprStartDrawing(RootlessFrameID wid, char **pixelData, int *bytesPerRow)
 
     err = xp_lock_window(x_cvt_vptr_to_uint(
                              wid), NULL, NULL, data, rowbytes, NULL);
+    /* Keep this fatal: on failure the implementation leaves data[] unset, and RootlessStartDrawing() cannot report an
+     * error, so fb would draw through an uninitialized pointer.
+     */
     if (err != Success)
         FatalError("Could not lock window %d for drawing (%d).",
                    (int)x_cvt_vptr_to_uint(
@@ -386,7 +401,7 @@ xprStopDrawing(RootlessFrameID wid, Bool flush)
      * FatalError after http://xquartz.macosforge.org/trac/ticket/482 is fixed.
      */
     if (err != Success)
-        ErrorF("Could not unlock window %d after drawing (%d).",
+        ErrorF("Could not unlock window %d after drawing (%d).\n",
                (int)x_cvt_vptr_to_uint(
                    wid), (int)err);
 }
@@ -420,6 +435,7 @@ xprSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin)
     DeleteProperty(serverClient, oldWin, xa_native_window_id());
 
     xprSetNativeProperty(pFrame);
+    QuartzAccessibilityWindowsChanged();
 }
 
 /*
@@ -476,17 +492,23 @@ xprInit(ScreenPtr pScreen)
     rootless_CopyBytes_threshold = xp_copy_bytes_threshold;
     rootless_CopyWindow_threshold = xp_scroll_area_threshold;
 
-    assert((window_hash = x_hash_table_new(NULL, NULL, NULL, NULL)));
-    assert((window_hash_serial_q =
-                dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.xpr_window_hash",
-                                      NULL)));
+    /* Create these once. This runs for each screen and each server generation, and other threads read them. */
+    if (window_hash == NULL) {
+        window_hash = x_hash_table_new(NULL, NULL, NULL, NULL);
+        if (window_hash == NULL)
+            FatalError("Could not allocate window hash.");
+
+        window_hash_serial_q = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.xpr_window_hash", NULL);
+        if (window_hash_serial_q == NULL)
+            FatalError("Could not create window hash queue.");
+    }
 
     return TRUE;
 }
 
 /*
  * Given the id of a physical window, try to find the top-level (or root)
- * X window that it represents.
+ * X window that it represents. Call this only on the server thread.
  */
 WindowPtr
 xprGetXWindow(xp_window_id wid)
@@ -508,13 +530,15 @@ xprGetXWindow(xp_window_id wid)
 Bool
 xprIsX11Window(int windowNumber)
 {
-    Bool ret;
+    __block Bool ret = FALSE;
     xp_window_id wid;
 
-    if (xp_lookup_native_window(windowNumber, &wid))
-        ret = xprGetXWindow(wid) != NULL;
-    else
-        ret = FALSE;
+    if (!xp_lookup_native_window(windowNumber, &wid))
+        return FALSE;
+
+    dispatch_sync(window_hash_serial_q, ^ {
+                      ret = x_hash_table_lookup(window_hash, x_cvt_uint_to_vptr(wid), NULL) != NULL;
+                  });
 
     return ret;
 }
@@ -545,6 +569,8 @@ xprHideWindows(Bool hide)
                 else {
                     BoxRec box;
 
+                    // xprDamageRects below needs the real frame size.
+                    RootlessFlushPendingResize(winRec);
                     xprRestackFrame(winRec->wid, prevWid);
                     prevWid = winRec->wid;
 
@@ -566,14 +592,15 @@ xprHideWindows(Bool hide)
 
 Bool no_configure_window;
 
-static inline int
+/* As xprConfigureWindow(), but honors no_configure_window, so that a response to a native window change does not echo
+ * back to the implementation.
+ */
+static inline void
 configure_window(xp_window_id id, unsigned int mask,
                  const xp_window_changes *values)
 {
     if (!no_configure_window)
-        return xp_configure_window(id, mask, values);
-    else
-        return XP_Success;
+        xprConfigureWindow(id, mask, values);
 }
 
 static

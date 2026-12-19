@@ -242,7 +242,7 @@ ephyrMapFramebuffer(KdScreenInfo * screen)
         /* Rotated/Reflected so we need to use shadow fb */
         scrpriv->shadow = TRUE;
 
-        EPHYR_LOG("allocing shadow");
+        EPHYR_LOG("allocating shadow");
 
         KdShadowFbAlloc(screen,
                         scrpriv->randr & (RR_Rotate_90 | RR_Rotate_270));
@@ -410,6 +410,9 @@ ephyrRandRGetInfo(ScreenPtr pScreen, Rotation * rotations)
     Rotation randr;
     int n = 0;
 
+    /* Dummy refresh rate so that new proton (>= 8) works */
+    int rate = screen->rate ? screen->rate : 60;
+
     struct {
         int width, height;
     } sizes[] = {
@@ -438,12 +441,13 @@ ephyrRandRGetInfo(ScreenPtr pScreen, Rotation * rotations)
     if (!hostx_want_preexisting_window(screen)
         && !hostx_want_fullscreen()) {  /* only if no -parent switch */
         while (sizes[n].width != 0 && sizes[n].height != 0) {
-            RRRegisterSize(pScreen,
-                           sizes[n].width,
-                           sizes[n].height,
-                           (sizes[n].width * screen->width_mm) / screen->width,
-                           (sizes[n].height * screen->height_mm) /
-                           screen->height);
+            pSize = RRRegisterSize(pScreen,
+                                   sizes[n].width,
+                                   sizes[n].height,
+                                   (sizes[n].width * screen->width_mm) / screen->width,
+                                   (sizes[n].height * screen->height_mm) /
+                                   screen->height);
+            RRRegisterRate(pScreen, pSize, rate);
             n++;
         }
     }
@@ -452,9 +456,18 @@ ephyrRandRGetInfo(ScreenPtr pScreen, Rotation * rotations)
                            screen->width,
                            screen->height, screen->width_mm, screen->height_mm);
 
+    if (hostx_want_fullscreen()) {
+        RROutputPtr pOutput = RRFirstOutput(pScreen);
+        if (pOutput)
+            RROutputSetPhysicalSize(pOutput,
+                                    scrpriv->win_width_mm,
+                                    scrpriv->win_height_mm);
+    }
+
     randr = KdSubRotation(scrpriv->randr, screen->randr);
 
-    RRSetCurrentConfig(pScreen, randr, 0, pSize);
+    RRRegisterRate(pScreen, pSize, rate);
+    RRSetCurrentConfig(pScreen, randr, rate, pSize);
 
     return TRUE;
 }
@@ -552,7 +565,7 @@ ephyrRandRSetConfig(ScreenPtr pScreen,
     /*
      * Set frame buffer mapping
      */
-    (*pScreen->ModifyPixmapHeader) (fbGetScreenPixmap(pScreen),
+    (*pScreen->ModifyPixmapHeader) ((*pScreen->GetScreenPixmap)(pScreen),
                                     pScreen->width,
                                     pScreen->height,
                                     screen->fb.depth,
@@ -567,6 +580,7 @@ ephyrRandRSetConfig(ScreenPtr pScreen,
     if (wasEnabled)
         KdEnableScreen(pScreen);
 
+    RRGetInfo(pScreen, TRUE);
     RRScreenSizeNotify(pScreen);
 
     return TRUE;
@@ -1263,7 +1277,7 @@ static Status
 MouseInit(KdPointerInfo * pi)
 {
     pi->driverPrivate = (EphyrPointerPrivate *)
-        calloc(sizeof(EphyrPointerPrivate), 1);
+        calloc(1, sizeof(EphyrPointerPrivate));
     ((EphyrPointerPrivate *) pi->driverPrivate)->enabled = FALSE;
     pi->nAxes = 3;
     pi->nButtons = 32;
@@ -1306,12 +1320,11 @@ MouseFini(KdPointerInfo * pi)
 }
 
 KdPointerDriver EphyrMouseDriver = {
-    "ephyr",
-    MouseInit,
-    MouseEnable,
-    MouseDisable,
-    MouseFini,
-    NULL,
+    .name    = "ephyr",
+    .Init    = MouseInit,
+    .Enable  = MouseEnable,
+    .Disable = MouseDisable,
+    .Fini    = MouseFini,
 };
 
 /* Keyboard */
@@ -1324,7 +1337,7 @@ EphyrKeyboardInit(KdKeyboardInfo * ki)
     XkbControlsRec controls;
 
     ki->driverPrivate = (EphyrKbdPrivate *)
-        calloc(sizeof(EphyrKbdPrivate), 1);
+        calloc(1, sizeof(EphyrKbdPrivate));
 
     if (hostx_load_keymap(&keySyms, modmap, &controls)) {
         XkbApplyMappingChange(ki->dixdev, &keySyms,
@@ -1380,12 +1393,11 @@ EphyrKeyboardBell(KdKeyboardInfo * ki, int volume, int frequency, int duration)
 }
 
 KdKeyboardDriver EphyrKeyboardDriver = {
-    "ephyr",
-    EphyrKeyboardInit,
-    EphyrKeyboardEnable,
-    EphyrKeyboardLeds,
-    EphyrKeyboardBell,
-    EphyrKeyboardDisable,
-    EphyrKeyboardFini,
-    NULL,
+    .name    = "ephyr",
+    .Init    = EphyrKeyboardInit,
+    .Enable  = EphyrKeyboardEnable,
+    .Leds    = EphyrKeyboardLeds,
+    .Bell    = EphyrKeyboardBell,
+    .Disable = EphyrKeyboardDisable,
+    .Fini    = EphyrKeyboardFini,
 };

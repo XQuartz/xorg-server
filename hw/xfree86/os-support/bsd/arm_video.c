@@ -60,7 +60,10 @@
 #include <xorg-config.h>
 #endif
 
+#include <errno.h>
+#include <sys/mman.h>
 #include <X11/X.h>
+
 #include "xf86.h"
 #include "xf86Priv.h"
 #include "xf86_OSlib.h"

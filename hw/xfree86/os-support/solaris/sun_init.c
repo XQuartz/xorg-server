@@ -26,11 +26,19 @@
 #include <xorg-config.h>
 #endif
 
+#include <errno.h>
+#include <sys/stat.h>
+
 #include "xf86.h"
 #include "xf86Priv.h"
 #include "xf86_OSlib.h"
 #ifdef HAVE_SYS_KD_H
 #include <sys/kd.h>
+#endif
+
+#if !defined(__i386__) && !defined(__i386) && !defined(__x86)
+#include <sys/fbio.h>
+#include <sys/mman.h>
 #endif
 
 /*

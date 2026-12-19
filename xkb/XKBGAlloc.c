@@ -555,6 +555,8 @@ XkbAddGeomProperty(XkbGeometryPtr geom, char *name, char *value)
         if ((prop->name) && (strcmp(name, prop->name) == 0)) {
             free(prop->value);
             prop->value = strdup(value);
+            if (!prop->value)
+                return NULL;
             return prop;
         }
     }
@@ -769,7 +771,7 @@ XkbAddGeomDoodad(XkbGeometryPtr geom, XkbSectionPtr section, Atom name)
             return doodad;
     }
     if (section) {
-        if ((section->num_doodads >= geom->sz_doodads) &&
+        if ((section->num_doodads >= section->sz_doodads) &&
             (_XkbAllocDoodads(section, 1) != Success)) {
             return NULL;
         }

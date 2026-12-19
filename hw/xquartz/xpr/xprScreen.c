@@ -83,11 +83,14 @@ eventHandler(unsigned int type, const void *arg,
             const xp_window_state_event *ws_arg = arg;
             xp_window_id id = ws_arg->id;
             unsigned int state = ws_arg->state;
+            unsigned long expectedGeneration = serverGeneration;
 
             DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: id=%d, state=%d\n",
                       id,
                       state);
             XQuartzPerformOnX11Thread(^{
+                if (expectedGeneration != serverGeneration)
+                    return;
                 DEBUG_LOG("kXquartzWindowState\n");
                 RootlessNativeWindowStateChanged(xprGetXWindow(id), state);
             });
@@ -101,7 +104,10 @@ eventHandler(unsigned int type, const void *arg,
         DEBUG_LOG("XP_EVENT_WINDOW_MOVED\n");
         if (arg_size == sizeof(xp_window_id)) {
             xp_window_id id = *(xp_window_id *)arg;
+            unsigned long expectedGeneration = serverGeneration;
             XQuartzPerformOnX11Thread(^{
+                if (expectedGeneration != serverGeneration)
+                    return;
                 DEBUG_LOG("kXquartzWindowMoved\n");
                 RootlessNativeWindowMoved(xprGetXWindow(id));
             });

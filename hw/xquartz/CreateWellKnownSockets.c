@@ -93,6 +93,28 @@ StartListeningWithDynamicDisplay(void)
             count = 0;
         }
 
+        if (!found && PartialNetwork) {
+            for (int d = 0; d < 1024; d++) {
+                snprintf(port, sizeof(port), "%d", d);
+                partial = 0;
+                count = 0;
+                conns = NULL;
+
+                if (_XSERVTransMakeAllCOTSServerListeners(port, &partial, &count, &conns) >= 0 &&
+                    count > 0) {
+                    snprintf(dynamic_display_buf, sizeof(dynamic_display_buf), "%d", d);
+                    display = dynamic_display_buf;
+                    LogSetDisplay();
+
+                    found = TRUE;
+                    break;
+                }
+                CloseTempXtransConns(conns, count);
+                conns = NULL;
+                count = 0;
+            }
+        }
+
         if (!found) {
             ErrorF("Failed to find an available display for -displayfd\n");
             return FALSE;

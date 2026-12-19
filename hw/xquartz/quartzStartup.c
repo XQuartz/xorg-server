@@ -105,6 +105,7 @@ QuartzInitServer(int argc, char **argv, char **envp)
 
     /* Defer socket creation until the X11 runloop is up via StartListeningWithDynamicDisplay() */
     NoListenAll = TRUE;
+    PartialNetwork = TRUE;
     if (displayfd < 0) {
         int dummy_fd = open("/dev/null", O_WRONLY | O_CLOEXEC);
         if (dummy_fd >= 0) {

@@ -247,6 +247,9 @@ __glXError(int error)
 __GLXclientState *
 glxGetClient(ClientPtr pClient)
 {
+    if (!dixPrivateKeyRegistered(glxClientPrivateKey))
+        return NULL;
+
     return dixLookupPrivate(&pClient->devPrivates, glxClientPrivateKey);
 }
 
@@ -255,10 +258,13 @@ glxClientCallback(CallbackListPtr *list, void *closure, void *data)
 {
     NewClientInfoRec *clientinfo = (NewClientInfoRec *) data;
     ClientPtr pClient = clientinfo->client;
-    __GLXclientState *cl = glxGetClient(pClient);
+    __GLXclientState *cl;
 
     switch (pClient->clientState) {
     case ClientStateGone:
+        cl = glxGetClient(pClient);
+        if (!cl)
+            break;
         free(cl->returnBuf);
         free(cl->GLClientextensions);
         cl->returnBuf = NULL;
@@ -659,7 +665,8 @@ glxSuspendClients(void)
     int i;
 
     for (i = 1; i < currentMaxClients; i++) {
-        if (clients[i] && glxGetClient(clients[i])->client)
+        __GLXclientState *cl = clients[i] ? glxGetClient(clients[i]) : NULL;
+        if (cl && cl->client)
             IgnoreClient(clients[i]);
     }
 
@@ -675,7 +682,8 @@ glxResumeClients(void)
     glxBlockClients = FALSE;
 
     for (i = 1; i < currentMaxClients; i++) {
-        if (clients[i] && glxGetClient(clients[i])->client)
+        __GLXclientState *cl = clients[i] ? glxGetClient(clients[i]) : NULL;
+        if (cl && cl->client)
             AttendClient(clients[i]);
     }
 
@@ -716,6 +724,8 @@ __glXDispatch(ClientPtr client)
 
     opcode = stuff->glxCode;
     cl = glxGetClient(client);
+    if (!cl)
+        return BadRequest;
 
 
     if (!cl->client)

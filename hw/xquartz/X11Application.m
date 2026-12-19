@@ -1333,7 +1333,16 @@ xpbproxy_x_thread(void *args)
     return NULL;
 }
 
-/* called from quartzStartup.c via server_main() */
+void
+X11ApplicationStartPBProxy(void)
+{
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        create_thread(xpbproxy_x_thread, NULL);
+    });
+}
+
+/* called from bundle-main.c via do_start_x11_server() */
 int
 X11ApplicationMain(int argc, char **argv, char **envp)
 {
@@ -1412,8 +1421,6 @@ X11ApplicationMain(int argc, char **argv, char **envp)
          * an mieqEnqueue() - <rdar://problem/6300249>
          */
         check_xinitrc();
-
-        create_thread(xpbproxy_x_thread, NULL);
 
 #if XQUARTZ_SPARKLE
         [[X11App controller] setup_sparkle];

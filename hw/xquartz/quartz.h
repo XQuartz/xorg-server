@@ -149,9 +149,11 @@ QuartzInitInput(int argc, char **argv);
 void
 QuartzInitServer(int argc, char **argv, char **envp);
 void
-QuartzGiveUp(void);
+QuartzSetDummyDisplayFD(int fd);
+Bool
+StartListeningWithDynamicDisplay(void);
 void
-QuartzProcessEvent(xEvent *xe);
+QuartzGiveUp(void);
 void
 QuartzUpdateScreens(void);
 
@@ -160,15 +162,10 @@ QuartzShow(void);
 void
 QuartzHide(void);
 void
-QuartzSetRootClip(int mode);
-void
 QuartzSpaceChanged(uint32_t space_id);
 
 void
 QuartzSetRootless(Bool state);
 void
 QuartzShowFullscreen(Bool state);
-
-int
-server_main(int argc, char **argv, char **envp);
 #endif

@@ -25,12 +25,16 @@
 #include <X11/Xtrans/Xtransint.h>
 
 #include "darwinEvents.h"
-
-extern const char *display;
-extern int displayfd;
-extern Bool NoListenAll;
+#include "quartz.h"
 
 static char dynamic_display_buf[16];
+static int quartz_dummy_displayfd = -1;
+
+void
+QuartzSetDummyDisplayFD(int fd)
+{
+    quartz_dummy_displayfd = fd;
+}
 
 static void
 FreeTempXtransConn(XtransConnInfo ci)
@@ -43,32 +47,50 @@ FreeTempXtransConn(XtransConnInfo ci)
     free(ci);
 }
 
+static void
+CloseTempXtransConns(XtransConnInfo *conns, int count)
+{
+    if (!conns)
+        return;
+    for (int i = 0; i < count; i++) {
+        if (conns[i])
+            _XSERVTransClose(conns[i]);
+    }
+    free(conns);
+}
+
 Bool
 StartListeningWithDynamicDisplay(void)
 {
+    int partial = 0;
     int count = 0;
     XtransConnInfo *conns = NULL;
     char port[20];
 
-    if(NoListenAll == FALSE)
+    if (NoListenAll == FALSE)
         return FALSE;
 
-    if (displayfd >= 0) {
+    if (displayfd >= 0 && !explicit_display) {
         /* Replicate CreateWellKnownSockets() dynamic display search */
         Bool found = FALSE;
-        for (int d = 0; d < 65535; d++) {
+        for (int d = 0; d < 65536 - X_TCP_PORT; d++) {
             snprintf(port, sizeof(port), "%d", d);
+            partial = 0;
             count = 0;
             conns = NULL;
 
-            if (_XSERVTransMakeAllCOTSServerListeners(port, &count, &count, &conns) >= 0 && count > 0) {
-                /* Verify all requested transports bound cleanly; if partial, close and try next */
+            if (_XSERVTransMakeAllCOTSServerListeners(port, &partial, &count, &conns) >= 0 &&
+                !partial && count > 0) {
                 snprintf(dynamic_display_buf, sizeof(dynamic_display_buf), "%d", d);
                 display = dynamic_display_buf;
+                LogSetDisplay();
 
                 found = TRUE;
                 break;
             }
+            CloseTempXtransConns(conns, count);
+            conns = NULL;
+            count = 0;
         }
 
         if (!found) {
@@ -76,27 +98,50 @@ StartListeningWithDynamicDisplay(void)
             return FALSE;
         }
     } else {
-        /* Fixed display number (already locked in OsInit) */
-        snprintf(port, sizeof(port), "%s", display);
-        if (_XSERVTransMakeAllCOTSServerListeners(port, &count, &count, &conns) < 0 || count <= 0) {
+        /* Fixed display number (explicit :N or no displayfd) */
+        snprintf(port, sizeof(port), "%d", atoi(display));
+        if (_XSERVTransMakeAllCOTSServerListeners(port, &partial, &count, &conns) < 0 ||
+            count <= 0 || (!PartialNetwork && partial)) {
+            CloseTempXtransConns(conns, count);
             ErrorF("Failed to bind listening sockets for display %s\n", display);
             return FALSE;
         }
     }
 
     /* Acquire /tmp/.X<d>-lock now that display is chosen */
+    NoListenAll = FALSE;
     LockServer();
 
-    /* Register all created listening FDs with DIX/OS */
+    /* Register all created listening FDs synchronously on the X11 thread */
     for (int i = 0; i < count; i++) {
         int fd = _XSERVTransGetConnectionNumber(conns[i]);
-        //ListenOnOpenFD(fd, 0);
-        DarwinListenOnOpenFD(fd);
+        _XSERVTransSetOption(conns[i], TRANS_CLOSEONEXEC, 0);
+        ListenOnOpenFD(fd, 0);
+        if (!_XSERVTransIsLocal(conns[i]))
+            DefineSelf(fd);
         FreeTempXtransConn(conns[i]);
     }
     free(conns);
 
-    /* Notify parent waiting on -displayfd */
+    /* Record display in environment unless launchd already provided a socket path */
+    if (!getenv("DISPLAY")) {
+        char env_display[32];
+        snprintf(env_display, sizeof(env_display), ":%s", display);
+        setenv("DISPLAY", env_display, FALSE);
+    }
+
+    /* Close dummy /dev/null displayfd without writing if CLI did not supply -displayfd */
+    if (quartz_dummy_displayfd >= 0) {
+        if (displayfd == quartz_dummy_displayfd) {
+            close(displayfd);
+            displayfd = -1;
+        } else {
+            close(quartz_dummy_displayfd);
+        }
+        quartz_dummy_displayfd = -1;
+    }
+
+    /* Notify parent waiting on real -displayfd and/or SIGUSR1 */
     if (displayfd >= 0) {
         char out[16];
         int len = snprintf(out, sizeof(out), "%s\n", display);
@@ -106,9 +151,9 @@ StartListeningWithDynamicDisplay(void)
         close(displayfd);
         displayfd = -1;
     }
-    NoListenAll = FALSE;
 
     /* Apply host access rules for the active display */
     ResetHosts(display);
+    NotifyParentProcess();
     return TRUE;
 }

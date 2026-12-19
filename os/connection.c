@@ -190,6 +190,9 @@ void
 NotifyParentProcess(void)
 {
 #if !defined(WIN32)
+    if (NoListenAll && ListenTransCount == 0)
+        return;
+
     if (displayfd >= 0) {
         if (write(displayfd, display, strlen(display)) != strlen(display))
             FatalError("Cannot write display number to fd %d\n", displayfd);

@@ -103,11 +103,25 @@ QuartzInitServer(int argc, char **argv, char **envp)
     noCompositeExtension = TRUE;
 #endif
 
+    /* Defer socket creation until the X11 runloop is up via StartListeningWithDynamicDisplay() */
+    NoListenAll = TRUE;
+    if (displayfd < 0) {
+        int dummy_fd = open("/dev/null", O_WRONLY | O_CLOEXEC);
+        if (dummy_fd >= 0) {
+            displayfd = dummy_fd;
+            QuartzSetDummyDisplayFD(dummy_fd);
+        }
+    }
+
     // Make a pipe to pass events
     assert(pipe(fd) == 0);
     darwinEventReadFD = fd[0];
     darwinEventWriteFD = fd[1];
     fcntl(darwinEventReadFD, F_SETFL, O_NONBLOCK);
+    fcntl(darwinEventWriteFD, F_SETFL, O_NONBLOCK);
+
+    /* Ensure the FD handoff queue exists (suspended) before any handoffs can arrive */
+    DarwinInitFDAddQueue();
 
     struct arg *args = (struct arg *)malloc(sizeof(struct arg));
     if (!args)
@@ -132,6 +146,11 @@ QuartzInitServer(int argc, char **argv, char **envp)
     dispatch_semaphore_wait(runloop_ready, DISPATCH_TIME_FOREVER);
     dispatch_release(runloop_ready);
 
+    XQuartzPerformOnX11Thread(^{
+        StartListeningWithDynamicDisplay();
+        X11ApplicationStartPBProxy();
+    });
+
     /* Block signals on the AppKit thread that the X11 expects to handle on its thread */
     sigset_t set;
     sigemptyset(&set);
@@ -140,11 +159,4 @@ QuartzInitServer(int argc, char **argv, char **envp)
     sigaddset(&set, SIGBUS);
 #endif
     pthread_sigmask(SIG_BLOCK, &set, NULL);
-}
-
-/* called from bundle-main.c */
-int
-server_main(int argc, char **argv, char **envp)
-{
-    return X11ApplicationMain(argc, argv, envp);
 }

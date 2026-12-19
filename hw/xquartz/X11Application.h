@@ -113,6 +113,9 @@ X11ApplicationLaunchClient(const char *cmd);
 Bool
 X11ApplicationCanEnterRandR(void);
 
+void
+X11ApplicationStartPBProxy(void);
+
 int
 X11ApplicationMain(int argc, char **argv, char **envp);
 

@@ -254,6 +254,12 @@ DarwinFDAddQueue(void)
 }
 
 void
+DarwinInitFDAddQueue(void)
+{
+    (void)DarwinFDAddQueue();
+}
+
+void
 DarwinListenOnOpenFD(int fd)
 {
     ErrorF("DarwinListenOnOpenFD: %d\n", fd);

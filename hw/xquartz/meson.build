@@ -42,6 +42,7 @@ endif
 # libxquartz
 srcs_libxquartz = [
     'NSUserDefaults+XQuartzDefaults.m',
+    'CreateWellKnownSockets.c',
     'X11AccessibilityWindow.m',
     'X11Application.m',
     'X11Controller.m',

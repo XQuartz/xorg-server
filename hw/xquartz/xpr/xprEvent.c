@@ -78,14 +78,6 @@ QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
         QuartzAccessibilityPerformAction(e->data[0], e->data[1], (int32_t)e->data[2], (int32_t)e->data[3]);
         return TRUE;
 
-    case kXquartzBringAllToFront:
-        DEBUG_LOG("kXquartzBringAllToFront\n");
-        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            xp_window_bring_all_to_front();
-        });
-
-        return TRUE;
-
     default:
         return FALSE;
     }

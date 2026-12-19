@@ -314,8 +314,11 @@ RRMonitorMakeList(ScreenPtr screen, Bool get_active, RRMonitorPtr *monitors_ret,
     RRMonitorPtr        mon, monitors;
     Bool                has_primary = FALSE;
 
-    if (!pScrPriv)
-        return FALSE;
+    if (!pScrPriv) {
+        *monitors_ret = NULL;
+        *nmon_ret = 0;
+        return TRUE;
+    }
 
     if (!RRMonitorInitList(screen, &list, get_active))
         return FALSE;
@@ -389,6 +392,9 @@ RRMonitorCountList(ScreenPtr screen)
 {
     RRMonitorListRec    list;
     int                 nmon;
+
+    if (!rrGetScrPriv(screen))
+        return 0;
 
     if (!RRMonitorInitList(screen, &list, FALSE))
         return -1;
@@ -571,7 +577,7 @@ RRMonitorTimestamp(ScreenPtr screen)
     rrScrPrivPtr        pScrPriv = rrGetScrPriv(screen);
 
     /* XXX should take client monitor changes into account */
-    return pScrPriv->lastConfigTime.milliseconds;
+    return pScrPriv ? pScrPriv->lastConfigTime.milliseconds : currentTime.milliseconds;
 }
 
 int

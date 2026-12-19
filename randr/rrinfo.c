@@ -181,6 +181,9 @@ RRGetInfo(ScreenPtr pScreen, Bool force_query)
     Rotation rotations;
     int i;
 
+    if (!pScrPriv)
+        return TRUE;
+
     /* Return immediately if we don't need to re-query and we already have the
      * information.
      */

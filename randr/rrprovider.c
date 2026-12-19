@@ -41,7 +41,7 @@ RRProviderInitErrorValue(void)
 
 #define ADD_PROVIDER(_pScreen) do {                                 \
     pScrPriv = rrGetScrPriv((_pScreen));                            \
-    if (pScrPriv->provider) {                                   \
+    if (pScrPriv && pScrPriv->provider) {                           \
         providers[count_providers] = pScrPriv->provider->id;    \
         if (client->swapped)                                    \
             swapl(&providers[count_providers]);                 \
@@ -73,15 +73,6 @@ ProcRRGetProviders (ClientPtr client)
 
     pScrPriv = rrGetScrPriv(pScreen);
 
-    if (pScrPriv->provider)
-        total_providers++;
-    xorg_list_for_each_entry(iter, &pScreen->secondary_list, secondary_head) {
-        pScrPriv = rrGetScrPriv(iter);
-        total_providers += pScrPriv->provider ? 1 : 0;
-    }
-
-    pScrPriv = rrGetScrPriv(pScreen);
-
     if (!pScrPriv)
     {
         rep = (xRRGetProvidersReply) {
@@ -94,6 +85,13 @@ ProcRRGetProviders (ClientPtr client)
         extra = NULL;
         extraLen = 0;
     } else {
+        if (pScrPriv->provider)
+            total_providers++;
+        xorg_list_for_each_entry(iter, &pScreen->secondary_list, secondary_head) {
+            rrScrPrivPtr pSecondaryScrPriv = rrGetScrPriv(iter);
+            total_providers += (pSecondaryScrPriv && pSecondaryScrPriv->provider) ? 1 : 0;
+        }
+
         rep = (xRRGetProvidersReply) {
             .type = X_Reply,
             .sequenceNumber = client->sequence,

@@ -33,6 +33,7 @@
  *       -framework Foundation -framework QuartzCore -framework CoreGraphics -framework SkyLight -framework Metal
  * Run (an agent must serve the Mach service name that the server was built with):
  *   DISPLAY=:53 ./appledri-layerhost-present <service-name> [seconds of animation]
+ * The test expects the pixel scale in XQUARTZ_APPLEDRI_PIXEL_SCALE, the value that the server runs with, or 1 if unset.
  *
  * The program exits with 0 when every check passes, and with 77 when the server does not advertise layer hosting.
  */
@@ -43,6 +44,7 @@
 #import <QuartzCore/CAContext.h>
 #import <QuartzCore/CAHostingToken.h>
 #import <SkyLight/SLSLegacy.h>
+#import <CoreGraphics/CoreGraphics.h>
 
 #include <stdatomic.h>
 #include <stdint.h>
@@ -237,6 +239,9 @@ sync_server(void)
     free(xcb_get_input_focus_reply(conn, xcb_get_input_focus(conn), NULL));
 }
 
+/* The display and the pixel scale of the last Changed event that wait_for_changed() or drain_changed() took. */
+static unsigned int last_display, last_scale;
+
 /*
  * Wait up to the given time for a Changed event of surface uid.  Return 1 and the window size when it comes.  If want_w
  * is not 0, wait for an event with that size.
@@ -258,12 +263,15 @@ wait_for_changed(uint32_t uid, unsigned int want_w, unsigned int *w, unsigned in
                 memcpy(&arg, raw + 12, 4);
                 memcpy(&width, raw + 16, 2);
                 memcpy(&height, raw + 18, 2);
-                free(ev);
                 if (arg == uid && (want_w == 0 || width == want_w)) {
+                    memcpy(&last_display, raw + 20, 4);
+                    memcpy(&last_scale, raw + 24, 2);
                     *w = width;
                     *h = height;
+                    free(ev);
                     return 1;
                 }
+                free(ev);
                 continue;
             }
             free(ev);
@@ -272,6 +280,33 @@ wait_for_changed(uint32_t uid, unsigned int want_w, unsigned int *w, unsigned in
     } while (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) < end);
 
     return 0;
+}
+
+/* Take the events in the queue after a round trip.  Return 1 if a Changed event of surface uid was among them, and set
+ * last_display and last_scale from the last one.
+ */
+static int
+drain_changed(uint32_t uid)
+{
+    xcb_generic_event_t *ev;
+    int got = 0;
+
+    sync_server();
+    usleep(100000);
+    sync_server();
+    while ((ev = xcb_poll_for_event(conn)) != NULL) {
+        uint8_t *raw = (uint8_t *)ev;
+        uint32_t arg;
+
+        memcpy(&arg, raw + 12, 4);
+        if ((ev->response_type & 0x7f) == dri_first_event + 3 && raw[1] == AppleDRISurfaceNotifyChanged && arg == uid) {
+            memcpy(&last_display, raw + 20, 4);
+            memcpy(&last_scale, raw + 24, 2);
+            got = 1;
+        }
+        free(ev);
+    }
+    return got;
 }
 
 /* Count the BufferIdle events in the queue.  The server sends none for a hosted surface. */
@@ -451,6 +486,68 @@ main(int argc, char **argv)
         CHECK(uid > 0, "CreateHostedSurface returned uid 0x%llx", (long long)uid);
         CHECK(wait_for_changed((uint32_t)uid, 0, &w, &h, 2.0) && w == WIN_W && h == WIN_H,
               "a Changed event with the window size %ux%u follows the create", w, h);
+
+        {
+            CGDirectDisplayID active[8];
+            uint32_t nactive = 0;
+            unsigned int expected_scale = getenv("XQUARTZ_APPLEDRI_PIXEL_SCALE") != NULL
+                                          ? (unsigned int)atoi(getenv("XQUARTZ_APPLEDRI_PIXEL_SCALE")) : 1;
+            unsigned int seen[8];
+            unsigned int nseen = 0;
+            int all_active = 1, all_events = 1;
+
+            CGGetActiveDisplayList(8, active, &nactive);
+
+            /*
+             * The create answers with the display of the window and the pixel scale of the server.  The display is 0
+             * for a window that no display shows, which includes the corners of the root that no display covers.
+             */
+            {
+                int known = last_display == 0;
+
+                for (uint32_t i = 0; i < nactive; i++)
+                    known |= active[i] == last_display;
+                CHECK(known, "the Changed event names an active display or none (%u)", last_display);
+                CHECK(last_scale == expected_scale, "the Changed event has pixel scale %u (expected %u)", last_scale,
+                      expected_scale);
+            }
+
+            /* The display follows the window.  Walk the window over the whole root and collect the displays. */
+            for (int xi = 0; xi < 8; xi++) {
+                for (int yi = 0; yi < 4; yi++) {
+                    uint32_t pos[2] = { xi * (screen->width_in_pixels - WIN_W) / 7,
+                                        yi * (screen->height_in_pixels - WIN_H) / 3 };
+                    int known, listed = 0;
+
+                    xcb_configure_window(conn, win, XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y, pos);
+                    xcb_flush(conn);
+                    if (!drain_changed((uint32_t)uid)) {
+                        all_events = 0;
+                        continue;
+                    }
+                    known = last_display == 0;
+                    for (uint32_t i = 0; i < nactive; i++)
+                        known |= active[i] == last_display;
+                    printf("INFO: window at %d,%d is on display %u\n", pos[0], pos[1], last_display);
+                    all_active &= known;
+                    for (unsigned int i = 0; i < nseen; i++)
+                        listed |= seen[i] == last_display;
+                    if (!listed && last_display != 0 && nseen < 8)
+                        seen[nseen++] = last_display;
+                }
+            }
+            CHECK(all_events, "each move of the window sent a Changed event");
+            CHECK(all_active, "each Changed event named an active display or none");
+            CHECK(nseen >= (nactive > 1 ? 2 : 1), "the window was on %u of %u displays", nseen, nactive);
+
+            {
+                uint32_t home[2] = { 100, 100 };
+
+                xcb_configure_window(conn, win, XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y, home);
+                xcb_flush(conn);
+                drain_changed((uint32_t)uid);
+            }
+        }
 
         frames = animate(seconds);
         CHECK(frames > 0, "animated %d frames in %.1f s", frames, seconds);

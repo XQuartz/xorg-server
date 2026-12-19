@@ -37,8 +37,18 @@
 
 #include "darwin.h"
 #include "darwinEvents.h"
+#include "quartzAccessibility.h"
 
 #include <objc/runtime.h>
+
+static void
+perform_ax_action(int action, uint32_t native_id, int32_t a, int32_t b)
+{
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzAccessibilityAction\n");
+        QuartzAccessibilityPerformAction(action, native_id, a, b);
+    });
+}
 
 /* How long a requested minimized state overrides the snapshot. quartz-wm sets WM_STATE only after the Dock
  * animation.
@@ -223,7 +233,7 @@ flip_rect(CGRect r)
     if (!self.isAccessibilityEnabled)
         return NO;
     if ([_subrole isEqualToString:NSAccessibilityCloseButtonSubrole])
-        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionClose, _native_id, 0, 0);
+        perform_ax_action(XQuartzAXActionClose, _native_id, 0, 0);
     else
         [_window requestMinimized:YES];
     return YES;
@@ -302,8 +312,8 @@ flip_rect(CGRect r)
     request = ++_minimized_requests;
     _has_pending_minimized = YES;
     _pending_minimized = minimized;
-    DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, minimized ? XQuartzAXActionMinimize : XQuartzAXActionRestore,
-                       native_id, 0, 0);
+    perform_ax_action(minimized ? XQuartzAXActionMinimize : XQuartzAXActionRestore,
+                      native_id, 0, 0);
 
     /* A refused request changes nothing, so no snapshot ends the pending state. The block looks the element up
      * again, because the window can go away first.
@@ -363,12 +373,12 @@ flip_rect(CGRect r)
 
     /* One message for both, so the window manager changes the frame once. */
     if (move && resize)
-        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionMoveResize, native_id,
-                           XQuartzAXPackPair(x, y), XQuartzAXPackPair(width, height));
+        perform_ax_action(XQuartzAXActionMoveResize, native_id,
+                          XQuartzAXPackPair(x, y), XQuartzAXPackPair(width, height));
     else if (move)
-        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionMove, native_id, x, y);
+        perform_ax_action(XQuartzAXActionMove, native_id, x, y);
     else if (resize)
-        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionResize, native_id, width, height);
+        perform_ax_action(XQuartzAXActionResize, native_id, width, height);
     if (CGRectEqualToRect(frame, current))
         return;
 
@@ -523,7 +533,7 @@ flip_rect(CGRect r)
 {
     if (!self.canRaise)
         return NO;
-    DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionRaise, _native_id, 0, 0);
+    perform_ax_action(XQuartzAXActionRaise, _native_id, 0, 0);
     return YES;
 }
 

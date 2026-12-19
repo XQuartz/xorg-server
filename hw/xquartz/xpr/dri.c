@@ -811,7 +811,7 @@ DRICreateSharedSurface(ScreenPtr pScreen, Drawable id, WindowPtr pWin, AppleDRII
  *
  * The client renders into its own CAContext, and the window server composites the context inside the frame of
  * libXplugin that shows the top level window. The server does no per-frame work. It only keeps the box of the layer on
- * the drawable of the window: the position and size inside the frame, in X pixels. libXplugin keeps the layer above
+ * the drawable of the window: the position and size inside the frame, in points. libXplugin keeps the layer above
  * every X drawing of the frame, so children and sibling windows do not cover it, and nothing clips it to the visible
  * region.
  */

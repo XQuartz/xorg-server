@@ -32,7 +32,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* A region of a window in window-local X pixels, origin top left.  The layout is that of xp_box. */
+/* A region of a window in window-local points of the window server, origin top left.  The layout is that of xp_box. */
 typedef struct {
     int16_t x1, y1, x2, y2;
 } AppleDRIHostBox;

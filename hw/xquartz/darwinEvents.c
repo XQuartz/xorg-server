@@ -282,7 +282,7 @@ DarwinListenOnOpenFD(int fd)
 {
     ErrorF("DarwinListenOnOpenFD: %d\n", fd);
 
-    /* Buffered on a suspended serial queue until 3s after DarwinEQInit() allows xinitrc to catch up. */
+    /* Buffered on a suspended serial queue until DarwinEQInit() initializes gX11RunLoop. */
     dispatch_async(DarwinFDAddQueue(), ^{
         XQuartzPerformOnX11Thread(^{
             ErrorF("Calling ListenOnOpenFD() for new fd: %d\n", fd);
@@ -326,12 +326,7 @@ DarwinEQInit(void)
 
     static dispatch_once_t fd_add_resume_once;
     dispatch_once(&fd_add_resume_once, ^{
-        dispatch_queue_t q = DarwinFDAddQueue();
-        ErrorF("X11.app: DarwinEQInit: Deferring fd addition queue 3s to allow xinitrc to catchup.\n");
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3LL * NSEC_PER_SEC),
-                       dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            dispatch_resume(q);
-        });
+        dispatch_resume(DarwinFDAddQueue());
     });
 
     signal_mieq_init();

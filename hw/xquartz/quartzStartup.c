@@ -42,6 +42,7 @@
 #include "darwinEvents.h"
 #include "quartz.h"
 #include "opaque.h"
+#include "extinit.h"
 #include "micmap.h"
 
 #include <assert.h>
@@ -92,6 +93,22 @@ create_thread(void *func, void *arg)
 void
 QuartzInitServer(int argc, char **argv, char **envp)
 {
+    int fd[2];
+
+    /* The server must not run the PanoramiX operations. */
+    noPanoramiXExtension = TRUE;
+
+#ifdef COMPOSITE
+    /* https://gitlab.freedesktop.org/xorg/xserver/-/issues/1409 */
+    noCompositeExtension = TRUE;
+#endif
+
+    // Make a pipe to pass events
+    assert(pipe(fd) == 0);
+    darwinEventReadFD = fd[0];
+    darwinEventWriteFD = fd[1];
+    fcntl(darwinEventReadFD, F_SETFL, O_NONBLOCK);
+
     struct arg *args = (struct arg *)malloc(sizeof(struct arg));
     if (!args)
         FatalError("Could not allocate memory.\n");
@@ -129,23 +146,5 @@ QuartzInitServer(int argc, char **argv, char **envp)
 int
 server_main(int argc, char **argv, char **envp)
 {
-    int i;
-    int fd[2];
-
-    // Make a pipe to pass events
-    assert(pipe(fd) == 0);
-    darwinEventReadFD = fd[0];
-    darwinEventWriteFD = fd[1];
-    fcntl(darwinEventReadFD, F_SETFL, O_NONBLOCK);
-
-    for (i = 1; i < argc; i++) {
-        // Display version info without starting Mac OS X UI if requested
-        if (!strcmp(argv[i],
-                    "-showconfig") || !strcmp(argv[i], "-version")) {
-            DarwinPrintBanner();
-            exit(0);
-        }
-    }
-
     return X11ApplicationMain(argc, argv, envp);
 }

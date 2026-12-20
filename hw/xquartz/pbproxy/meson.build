@@ -58,6 +58,7 @@ if build_standalone_pbproxy
         link_with: libxpbproxy,
         dependencies: [cocoa, dependency('x11')],
         objc_args: pbproxy_defs + ['-fobjc-arc'],
+        link_args: ['-Wl,-ObjC'],
         install: true,
     )
 

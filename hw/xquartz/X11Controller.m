@@ -66,7 +66,7 @@ extern char *bundle_id_prefix;
 @property (nonatomic, readwrite, strong) NSMutableArray <NSMutableArray <NSString *> *> *table_apps;
 @property (nonatomic, readwrite, assign) NSInteger windows_menu_nitems;
 @property (nonatomic, readwrite, assign) int checked_window_item;
-@property (nonatomic, readwrite, assign) x_list *pending_apps;
+@property (nonatomic, readwrite, strong) NSMutableArray<NSString *> *pending_apps;
 @property (nonatomic, readwrite, assign) OSX_BOOL finished_launching;
 @end
 
@@ -94,7 +94,6 @@ extern char *bundle_id_prefix;
                 [sub addObject:appsMenu[i * 2 + 1]];
                 [sub addObject:@""];
                 [copy addObject:sub];
-                [sub release];
             }
 
             appsMenu = copy;
@@ -457,7 +456,6 @@ extern char *bundle_id_prefix;
 - (IBAction) apps_table_show:sender
 {
     NSArray *columns;
-    NSMutableArray <NSMutableArray <NSString *> *> * const oldapps = self.table_apps;
     NSTableView * const apps_table = self.apps_table;
 
     NSMutableArray <NSMutableArray <NSString *> *> * const table_apps = [[NSMutableArray alloc] initWithCapacity:1];
@@ -481,8 +479,6 @@ extern char *bundle_id_prefix;
 
     [[apps_table window] makeKeyAndOrderFront:sender];
     [apps_table reloadData];
-    if (oldapps != nil)
-        [oldapps release];
 }
 
 - (IBAction) apps_table_done:sender
@@ -525,7 +521,6 @@ extern char *bundle_id_prefix;
     [item addObject:@""];
 
     [table_apps insertObject:item atIndex:i];
-    [item release];
 
     [apps_table reloadData];
     [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row]
@@ -551,7 +546,6 @@ extern char *bundle_id_prefix;
 
     item = [[table_apps objectAtIndex:i] mutableCopy];
     [table_apps insertObject:item atIndex:i];
-    [item release];
 
     [apps_table reloadData];
     [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row +
@@ -899,18 +893,12 @@ extern char *bundle_id_prefix;
 
 - (void) server_ready
 {
-    x_list *node;
-
     self.finished_launching = YES;
 
-    for (node = self.pending_apps; node != NULL; node = node->next) {
-        NSString *filename = node->data;
+    for (NSString *filename in self.pending_apps)
         [self launch_client:filename];
-        [filename release];
-    }
 
-    x_list_free(self.pending_apps);
-    self.pending_apps = NULL;
+    self.pending_apps = nil;
 }
 
 - (OSX_BOOL) application:(NSApplication *)app openFile:(NSString *)filename
@@ -919,8 +907,11 @@ extern char *bundle_id_prefix;
 
     if (self.finished_launching)
         [self launch_client:filename];
-    else if (name[0] != ':')            /* ignore display names */
-        self.pending_apps = x_list_prepend(self.pending_apps, [filename retain]);
+    else if (name[0] != ':') {          /* ignore display names */
+        if (!self.pending_apps)
+            self.pending_apps = [NSMutableArray array];
+        [self.pending_apps addObject:filename];
+    }
 
     /* FIXME: report failures. */
     return YES;

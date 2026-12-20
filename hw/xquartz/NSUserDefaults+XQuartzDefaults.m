@@ -54,7 +54,7 @@ NSString * const XQuartzPrefKeyDragAndDrop = @"drag_and_drop";
 
     dispatch_once(&once, ^{
         NSString * const defaultsDomain = @".GlobalPreferences";
-        defaults = [[[NSUserDefaults alloc] initWithSuiteName:defaultsDomain] retain];
+        defaults = [[NSUserDefaults alloc] initWithSuiteName:defaultsDomain];
 
         NSDictionary<NSString *, id> * const defaultDefaultsDict = @{
             @"AppleSpacesSwitchOnActivate" : @(YES),
@@ -73,7 +73,7 @@ NSString * const XQuartzPrefKeyDragAndDrop = @"drag_and_drop";
 
     dispatch_once(&once, ^{
         NSString * const defaultsDomain = @"com.apple.dock";
-        defaults = [[[NSUserDefaults alloc] initWithSuiteName:defaultsDomain] retain];
+        defaults = [[NSUserDefaults alloc] initWithSuiteName:defaultsDomain];
 
         NSDictionary<NSString *, id> * const defaultDefaultsDict = @{
             @"workspaces" : @(NO),
@@ -94,9 +94,9 @@ NSString * const XQuartzPrefKeyDragAndDrop = @"drag_and_drop";
         NSString * const defaultsDomain = @(BUNDLE_ID_PREFIX ".X11");
         NSString * const defaultDefaultsDomain = NSBundle.mainBundle.bundleIdentifier;
         if ([defaultsDomain isEqualToString:defaultDefaultsDomain]) {
-            defaults = [NSUserDefaults.standardUserDefaults retain];
+            defaults = NSUserDefaults.standardUserDefaults;
         } else {
-            defaults = [[[NSUserDefaults alloc] initWithSuiteName:defaultsDomain] retain];
+            defaults = [[NSUserDefaults alloc] initWithSuiteName:defaultsDomain];
         }
 
         NSString *defaultWindowItemModifiers = @"command";

@@ -16,6 +16,6 @@ libXquartzXpr = static_library('XquartzXpr',
     ],
     include_directories: [inc, '..', '../../../pseudoramiX', '../../../miext/rootless'],
     c_args: [bundle_id_def, '-DXQUARTZ'],
-    objc_args: [bundle_id_def, '-DXQUARTZ'],
+    objc_args: [bundle_id_def, '-DXQUARTZ', '-fobjc-arc'],
     dependencies: [xproto_dep, pixman_dep],
 )

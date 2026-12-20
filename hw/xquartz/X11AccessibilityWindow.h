@@ -58,7 +58,7 @@
 @interface X11AccessibilityWindow : NSAccessibilityElement
 
 @property (nonatomic, readonly) uint32_t native_id;
-@property (nonatomic, readonly, retain) X11AccessibilityWindowState *state;
+@property (nonatomic, readonly, strong) X11AccessibilityWindowState *state;
 
 - (instancetype) initWithState:(X11AccessibilityWindowState *)state;
 

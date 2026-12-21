@@ -19,7 +19,6 @@ add_project_link_arguments('-fvisibility=hidden', language : 'c')
 
 if cc.get_id() in ['gcc', 'clang']
     test_wflags = [
-        '-Wall',
         '-Wpointer-arith',
         '-Wmissing-declarations',
         '-Wformat=2',

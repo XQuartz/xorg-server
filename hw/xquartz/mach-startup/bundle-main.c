@@ -35,7 +35,7 @@
 #endif
 
 #include <errno.h>
-#include <X11/Xlib.h>
+#include <X11/Xdefs.h>
 #include <X11/Xfuncproto.h>
 
 #include <assert.h>
@@ -43,8 +43,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <signal.h>
+#include <spawn.h>
+#include <pthread.h>
+#include <os/log.h>
+#include <crt_externs.h>
+#include <sys/wait.h>
 
 #include <dispatch/dispatch.h>
 
@@ -56,6 +62,7 @@
 #include <mach/mach.h>
 #include <mach/mach_error.h>
 #include <servers/bootstrap.h>
+#include "launchd_startx_glue.h"
 #include "mach_startup.h"
 #include "mach_startupServer.h"
 
@@ -64,6 +71,10 @@
 /* From darwinEvents.c ... but don't want to pull in all the server cruft */
 void
 DarwinListenOnOpenFD(int fd);
+
+/* Called from X11Controller.m, declared in X11Application.h */
+void
+X11SessionServerReady(void);
 
 extern aslclient aslc;
 
@@ -82,6 +93,14 @@ extern Bool noCompositeExtension;
 #define DEFAULT_CLIENT X11BINDIR "/xterm"
 #define DEFAULT_STARTX X11BINDIR "/startx -- " X11BINDIR "/Xquartz"
 #define DEFAULT_SHELL  "/bin/sh"
+
+/* An on-demand launchd_startx job can take several seconds to respond. */
+#define CHECKIN_TIMEOUT_SECONDS 20
+/* Grace period to wait for the Xquartz stub after startx exits. A startx_script that hands off the server to another
+ * process exits with status 0, so it gets a longer window.
+ */
+#define STARTX_FAILED_GRACE_SECONDS 2
+#define STARTX_HANDOFF_GRACE_SECONDS 30
 
 #define _STRINGIZE(s) #s
 #define STRINGIZE(s) _STRINGIZE(s)
@@ -108,10 +127,10 @@ static char *server_bootstrap_name = NULL;
 int
 server_main(int argc, char **argv, char **envp);
 
-static int
-execute(const char *command);
 static char *
 command_from_prefs(const char *key, const char *default_value);
+static char **
+copy_environ(void);
 
 static char *pref_app_to_run;
 static char *pref_login_shell;
@@ -323,6 +342,102 @@ create_socket(char *filename_out)
 
 static int launchd_socket_handed_off = 0;
 
+/* State shared between the check-in callback, startup queue, and main thread, guarded by session_lock:
+ *  - session_display_fd / session_display_path: DISPLAY socket received from launchd_startx before server startup.
+ *  - server_start_requested: set when the Xquartz stub asks us to start the server (confirming startx reached it).
+ *  - session_checkin_pending / session_server_ready: gate launching app_to_run until both events have occurred.
+ */
+static pthread_mutex_t session_lock = PTHREAD_MUTEX_INITIALIZER;
+static int session_display_fd = -1;
+static char *session_display_path = NULL;
+static atomic_int server_start_requested = 0;
+static bool session_checkin_pending = false; /* Waiting for launchd_startx check-in to complete. */
+static bool session_server_ready = false;
+
+/* Nonzero while we still need to launch app_to_run once the server is ready. */
+static atomic_int run_client_when_ready = 0;
+
+/* Snapshot of environ for app_to_run, captured in do_start_x11_server() before server threads call setenv().
+ * Guarded by session_lock.
+ */
+static char **session_client_env = NULL;
+
+/* Session startup threads log via os_log because ErrorF() is not synchronized until the server opens its log. */
+static os_log_t
+session_log_handle(void)
+{
+    static dispatch_once_t once;
+    static os_log_t log;
+
+    dispatch_once(&once, ^ {
+                      log = os_log_create(server_bootstrap_name ?: BUNDLE_ID_PREFIX ".X11", "session");
+                  });
+
+    return log;
+}
+
+#define session_log(...)       os_log(session_log_handle(), __VA_ARGS__)
+#define session_log_error(...) os_log_error(session_log_handle(), __VA_ARGS__)
+
+/* Stash the DISPLAY socket for the server, or hand it off immediately if the server has already started. Takes
+ * ownership of path.
+ */
+static void
+session_publish_display(int fd, char *path)
+{
+    pthread_mutex_lock(&session_lock);
+    if (!atomic_load(&server_start_requested)) {
+        session_display_fd = fd;
+        session_display_path = path;
+        fd = -1;
+        path = NULL;
+    }
+    pthread_mutex_unlock(&session_lock);
+
+    if (fd != -1) {
+        session_log("Server already started; handing off the DISPLAY socket (fd %d)", fd);
+        DarwinListenOnOpenFD(fd);
+        free(path);
+    }
+}
+
+/* Claim the DISPLAY socket for server startup. Returns false if the server was already started. */
+static bool
+session_take_display(int *fd, char **path)
+{
+    bool first;
+
+    pthread_mutex_lock(&session_lock);
+    first = !atomic_exchange(&server_start_requested, 1);
+    *fd = session_display_fd;
+    *path = session_display_path;
+    session_display_fd = -1;
+    session_display_path = NULL;
+    pthread_mutex_unlock(&session_lock);
+
+    return first;
+}
+
+/* Without a launchd socket, use the display name from the server arguments so children (pbproxy, app_to_run) connect
+ * to it.
+ */
+static void
+set_display_from_args(string_array_t argv, mach_msg_type_number_t argc)
+{
+    mach_msg_type_number_t arg;
+
+    for (arg = 1; arg < argc; arg++) {
+        if (argv[arg][0] == ':') {
+            ErrorF("X11.app: Setting DISPLAY to %s\n", argv[arg]);
+            setenv("DISPLAY", argv[arg], 1);
+            return;
+        }
+    }
+
+    ErrorF("X11.app: No display name in arguments; unsetting DISPLAY\n");
+    unsetenv("DISPLAY");
+}
+
 kern_return_t
 do_request_fd_handoff_socket(mach_port_t port, string_t filename)
 {
@@ -375,17 +490,36 @@ do_start_x11_server(mach_port_t port, string_array_t argv,
     char **_argv = alloca((argvCnt + 1) * sizeof(char *));
     char **_envp = alloca((envpCnt + 1) * sizeof(char *));
     size_t i;
+    int display_fd;
+    char *display_path;
 
-    /* If we didn't get handed a launchd DISPLAY socket, we should
-     * unset DISPLAY or we can run into problems with pbproxy
-     */
-    if (!launchd_socket_handed_off) {
-        ErrorF("X11.app: No launchd socket handed off, unsetting DISPLAY\n");
-        unsetenv("DISPLAY");
+    /* Start the server only once; a second request would re-enter server_main() inside the nested run loop. */
+    if (!session_take_display(&display_fd, &display_path)) {
+        ErrorF("X11.app: Server already started; ignoring duplicate start request\n");
+        return KERN_FAILURE;
     }
 
-    if (!_argv || !_envp) {
-        return KERN_FAILURE;
+    if (display_fd != -1) {
+        /* Hand off the DISPLAY socket from launchd_startx to the server. */
+        if (display_path)
+            setenv("DISPLAY", display_path, 1);
+        else
+            set_display_from_args(argv, argvCnt);
+        launchd_socket_handed_off = 1;
+        ErrorF("X11.app: Server listening on DISPLAY socket (fd %d)\n", display_fd);
+        DarwinListenOnOpenFD(display_fd);
+    }
+    else if (!launchd_socket_handed_off) {
+        set_display_from_args(argv, argvCnt);
+    }
+    free(display_path);
+
+    if (atomic_load(&run_client_when_ready)) {
+        char **client_env = copy_environ();
+
+        pthread_mutex_lock(&session_lock);
+        session_client_env = client_env;
+        pthread_mutex_unlock(&session_lock);
     }
 
     ErrorF("X11.app: do_start_x11_server(): argc=%d\n", argvCnt);
@@ -406,15 +540,295 @@ do_start_x11_server(mach_port_t port, string_array_t argv,
         return KERN_FAILURE;
 }
 
-static int
-startup_trigger(int argc, char **argv, char **envp)
+/*** Session startup ***/
+
+/* Copy environ so the startup thread does not race with setenv()/unsetenv() calls in the server. */
+static char **
+copy_environ(void)
 {
-    Display *display;
-    const char *s;
+    char **env = *_NSGetEnviron();
+    size_t count, i;
+    char **copy;
+
+    for (count = 0; env && env[count]; count++) ;
+
+    copy = calloc(count + 1, sizeof(char *));
+    if (!copy)
+        FatalError("X11.app: Memory allocation failure\n");
+
+    for (i = 0; i < count; i++) {
+        copy[i] = strdup(env[i]);
+        if (!copy[i])
+            FatalError("X11.app: Memory allocation failure\n");
+    }
+
+    return copy;
+}
+
+static void
+free_environ(char **env)
+{
+    size_t i;
+
+    for (i = 0; env[i]; i++)
+        free(env[i]);
+    free(env);
+}
+
+/* Run command via the login shell with /dev/null on stdin, inheriting only stdout and stderr. Returns the child PID,
+ * or -1 on error.
+ */
+static pid_t
+spawn_in_shell(const char *command, char *const *envp)
+{
+    char *const newargv[] = { pref_login_shell, (char *)"-c", (char *)command, NULL };
+    posix_spawnattr_t attr;
+    posix_spawn_file_actions_t actions;
+    sigset_t default_signals, no_signals;
+    pid_t pid = -1;
+    int err;
+    int i;
+
+    session_log("Launching %{public}s:", command);
+    for (i = 0; newargv[i]; i++) {
+        session_log("\targv[%d] = %{public}s", i, newargv[i]);
+    }
+
+    err = posix_spawnattr_init(&attr);
+    if (err != 0) {
+        session_log_error("posix_spawnattr_init failed: %{public}s", strerror(err));
+        return -1;
+    }
+
+    err = posix_spawn_file_actions_init(&actions);
+    if (err != 0) {
+        session_log_error("posix_spawn_file_actions_init failed: %{public}s", strerror(err));
+        posix_spawnattr_destroy(&attr);
+        return -1;
+    }
+
+    /* Reset SIGPIPE and the signal mask so the session does not inherit the server's signal disposition. */
+    sigemptyset(&default_signals);
+    sigaddset(&default_signals, SIGPIPE);
+    sigemptyset(&no_signals);
+
+    err = posix_spawnattr_setsigdefault(&attr, &default_signals);
+    if (err == 0)
+        err = posix_spawnattr_setsigmask(&attr, &no_signals);
+    if (err == 0)
+        err = posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF |
+                                       POSIX_SPAWN_SETSIGMASK);
+    if (err == 0)
+        err = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    if (err == 0)
+        err = posix_spawn_file_actions_addinherit_np(&actions, STDOUT_FILENO);
+    if (err == 0)
+        err = posix_spawn_file_actions_addinherit_np(&actions, STDERR_FILENO);
+    if (err == 0)
+        err = posix_spawnp(&pid, newargv[0], &actions, &attr, newargv, envp);
+
+    if (err != 0) {
+        session_log_error("Couldn't spawn %{public}s: %{public}s", newargv[0], strerror(err));
+        pid = -1;
+    }
+
+    posix_spawn_file_actions_destroy(&actions);
+    posix_spawnattr_destroy(&attr);
+
+    return pid;
+}
+
+/* Wait for a child process and log its exit status. Returns the waitpid() status, or -1 on error. */
+static int
+reap_child(pid_t pid, const char *command)
+{
+    int status;
+
+    while (waitpid(pid, &status, 0) == -1) {
+        if (errno != EINTR) {
+            session_log_error("waitpid(%d) failed: %{public}s", (int)pid, strerror(errno));
+            return -1;
+        }
+    }
+
+    if (WIFEXITED(status))
+        session_log("%{public}s exited with status %d", command, WEXITSTATUS(status));
+    else if (WIFSIGNALED(status))
+        session_log("%{public}s was killed by signal %d", command, WTERMSIG(status));
+
+    return status;
+}
+
+/* Alert the user that startx exited before starting the X server. status is from waitpid(), or -1. */
+static void
+show_startx_failure(const char *command, int status)
+{
+    CFStringRef header = CFSTR("XQuartz could not start the X server.");
+    CFStringRef cfcommand = CFStringCreateWithCString(NULL, command, kCFStringEncodingUTF8);
+    CFStringRef cause;
+    CFStringRef message;
+
+    if (status != -1 && WIFEXITED(status))
+        cause = CFStringCreateWithFormat(NULL, NULL, CFSTR("exited with status %d"), WEXITSTATUS(status));
+    else if (status != -1 && WIFSIGNALED(status))
+        cause = CFStringCreateWithFormat(NULL, NULL, CFSTR("was killed by signal %d"), WTERMSIG(status));
+    else
+        cause = CFSTR("ended");
+
+    message = CFStringCreateWithFormat(NULL, NULL,
+                                       CFSTR("The command \"%@\" %@ before starting the X server. "
+                                             "Check the system log for its output."),
+                                       cfcommand ? cfcommand : CFSTR("startx_script"), cause);
+
+    CFUserNotificationDisplayAlert(0, kCFUserNotificationStopAlertLevel, NULL, NULL, NULL, header, message,
+                                   CFSTR("OK"), NULL, NULL, NULL);
+
+    if (message)
+        CFRelease(message);
+    if (cause)
+        CFRelease(cause);
+    if (cfcommand)
+        CFRelease(cfcommand);
+}
+
+/* startx exited. If the Xquartz stub does not connect within the grace period, alert the user on the main thread and
+ * quit so the DISPLAY socket is released.
+ */
+static void
+startx_exited(const char *command, int status)
+{
+    char *failed_command;
+    int grace = (status != -1 && WIFEXITED(status) && WEXITSTATUS(status) == 0) ? STARTX_HANDOFF_GRACE_SECONDS
+                                                                               : STARTX_FAILED_GRACE_SECONDS;
+
+    if (atomic_load(&server_start_requested))
+        return;
+
+    /* A startx script that backgrounds the server can exit before the stub connects. */
+    failed_command = strdup(command);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, grace * NSEC_PER_SEC), dispatch_get_main_queue(), ^ {
+                       if (!atomic_load(&server_start_requested)) {
+                           show_startx_failure(failed_command ? failed_command : "startx_script", status);
+                           exit(EXIT_FAILURE);
+                       }
+                       free(failed_command);
+                   });
+}
+
+/* Run command in the login shell and reap it via a dispatch source so no thread blocks in waitpid().
+ * Returns false if spawning failed.
+ */
+static bool
+run_in_shell(const char *command, char *const *envp, dispatch_queue_t queue, bool is_startx)
+{
+    pid_t pid;
+    char *name;
+    dispatch_source_t source;
+
+    name = strdup(command);
+    if (!name) {
+        session_log_error("Memory allocation failure");
+        return false;
+    }
+
+    pid = spawn_in_shell(command, envp);
+    if (pid == -1) {
+        free(name);
+        return false;
+    }
+
+    source = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, queue);
+    assert(source);
+
+    dispatch_source_set_event_handler(source, ^ {
+                                          int status = reap_child(pid, name);
+
+                                          if (is_startx)
+                                              startx_exited(name, status);
+                                          dispatch_source_cancel(source);
+                                      });
+    dispatch_source_set_cancel_handler(source, ^ {
+                                           free(name);
+                                           dispatch_release(source);
+                                       });
+    dispatch_resume(source);
+    return true;
+}
+
+/* Launch app_to_run once both the server is ready and the check-in has completed (which tells us whether a client
+ * triggered the launch, in which case we skip app_to_run). Whichever event arrives second triggers the launch.
+ */
+static void
+session_run_client_if_ready(void)
+{
+    char **client_env = NULL;
+
+    pthread_mutex_lock(&session_lock);
+    if (session_server_ready && !session_checkin_pending) {
+        client_env = session_client_env;
+        session_client_env = NULL;
+    }
+    pthread_mutex_unlock(&session_lock);
+
+    if (!client_env) {
+        return;
+    }
+    if (atomic_exchange(&run_client_when_ready, 0)) {
+        run_in_shell(pref_app_to_run, client_env, dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), false);
+    }
+    free_environ(client_env);
+}
+
+/* Handle the launchd_startx check-in result. On success, stash the socket for the server or hand it off if the server
+ * is already running. On failure, the server falls back to the display name passed by the Xquartz stub.
+ */
+static void
+checkin_completed(int fd, char *path, bool launched_for_client, enum XQuartzCheckInError error, char *message)
+{
+    if (error != XQUARTZ_CHECKIN_SUCCESS) {
+        /* After a timeout, launchd_startx may still treat this process as the holder even though we are not serving
+         * the socket.
+         */
+        switch (error) {
+        case XQUARTZ_CHECKIN_ERROR_BUSY:
+            session_log("Another process holds the DISPLAY socket; this server will use its own display");
+            break;
+        case XQUARTZ_CHECKIN_ERROR_TIMED_OUT:
+            session_log_error("Timed out waiting for launchd_startx; clients connecting to the DISPLAY socket may "
+                              "hang: %{public}s", message ?: "unknown error");
+            break;
+        default:
+            session_log_error("Check-in with launchd_startx failed: %{public}s", message ?: "unknown error");
+            break;
+        }
+        free(message);
+    }
+    else {
+        session_log("Received DISPLAY socket from launchd_startx (fd %d, path %{public}s)", fd, path ?: "unknown");
+
+        if (launched_for_client) {
+            atomic_store(&run_client_when_ready, 0);
+        }
+        session_publish_display(fd, path);
+    }
+
+    pthread_mutex_lock(&session_lock);
+    session_checkin_pending = false;
+    pthread_mutex_unlock(&session_lock);
+    session_run_client_if_ready();
+}
+
+/* Runs on the startup queue so the Mach IPC thread stays unblocked.
+ * envp is main()'s environment; session_env is the environment inherited by the session.
+ */
+static void
+startup_trigger(int argc, char **argv, char **envp, char **session_env, dispatch_queue_t queue)
+{
+    char **startx_env;
+    size_t count, i, j;
 
     /* Take care of the case where we're called like a normal DDX */
     if (argc > 1 && argv[1][0] == ':') {
-        size_t i;
         kern_return_t kr;
         mach_port_t mp;
         string_array_t newenvp;
@@ -424,15 +838,23 @@ startup_trigger(int argc, char **argv, char **envp)
         int envpc;
         for (envpc = 0; envp[envpc]; envpc++) ;
 
+        /* The caller runs its own clients. */
+        atomic_store(&run_client_when_ready, 0);
+        pthread_mutex_lock(&session_lock);
+        session_checkin_pending = false;
+        pthread_mutex_unlock(&session_lock);
+
         /* We have fixed-size string lengths due to limitations in IPC,
          * so we need to copy our argv and envp.
          */
-        newargv = (string_array_t)alloca(argc * sizeof(string_t));
-        newenvp = (string_array_t)alloca(envpc * sizeof(string_t));
+        newargv = (string_array_t)calloc(argc > 0 ? argc : 1, sizeof(string_t));
+        newenvp = (string_array_t)calloc(envpc > 0 ? envpc : 1, sizeof(string_t));
 
         if (!newargv || !newenvp) {
-            ErrorF("Memory allocation failure\n");
-            exit(EXIT_FAILURE);
+            free(newargv);
+            free(newenvp);
+            session_log_error("Memory allocation failure");
+            return;
         }
 
         for (i = 0; i < argc; i++) {
@@ -444,46 +866,115 @@ startup_trigger(int argc, char **argv, char **envp)
 
         kr = bootstrap_look_up(bootstrap_port, server_bootstrap_name, &mp);
         if (kr != KERN_SUCCESS) {
-            ErrorF("bootstrap_look_up(%s): %s\n", server_bootstrap_name,
-                   bootstrap_strerror(
-                       kr));
-            exit(EXIT_FAILURE);
+            free(newargv);
+            free(newenvp);
+            session_log_error("bootstrap_look_up(%{public}s): %{public}s", server_bootstrap_name,
+                              bootstrap_strerror(kr));
+            return;
         }
 
         kr = start_x11_server(mp, newargv, argc, newenvp, envpc);
-        if (kr != KERN_SUCCESS) {
-            ErrorF("start_x11_server: %s\n", mach_error_string(kr));
-            exit(EXIT_FAILURE);
-        }
-        exit(EXIT_SUCCESS);
+        if (kr != KERN_SUCCESS)
+            session_log_error("start_x11_server: %{public}s", mach_error_string(kr));
+        mach_port_deallocate(mach_task_self(), mp);
+        free(newargv);
+        free(newenvp);
+        return;
     }
 
-    /* If we have a process serial number and it's our only arg, act as if
-     * the user double clicked the app bundle: launch app_to_run if possible
+    /* Check in for the DISPLAY socket without blocking startx. The server takes the socket if it arrives first;
+     * otherwise the callback hands it to the running server.
      */
-    if (argc == 1 || (argc == 2 && !strncmp(argv[1], "-psn_", 5))) {
-        /* Now, try to open a display, if so, run the launcher */
-        display = XOpenDisplay(NULL);
-        if (display) {
-            /* Could open the display, start the launcher */
-            XCloseDisplay(display);
+    XQuartzCheckInWithLaunchdStartx(CHECKIN_TIMEOUT_SECONDS,
+                                    ^(int fd, char *path, bool launched_for_client,
+                                      enum XQuartzCheckInError error, char *message) {
+                                        checkin_completed(fd, path, launched_for_client, error, message);
+                                    });
 
-            return execute(pref_app_to_run);
-        }
+    if (atomic_load(&server_start_requested)) {
+        session_log("Server already started; skipping startx.");
+        return;
     }
 
-    /* Start the server */
-    if ((s = getenv("DISPLAY"))) {
-        ErrorF(
-            "X11.app: Could not connect to server (DISPLAY=\"%s\", unsetting).  Starting X server.\n",
-            s);
-        unsetenv("DISPLAY");
+    /* Start the server without inheriting an external DISPLAY so startx selects its own. */
+    session_log("Starting X server.");
+
+    for (count = 0; session_env[count]; count++) ;
+
+    startx_env = calloc(count + 1, sizeof(char *));
+    if (!startx_env) {
+        session_log_error("Memory allocation failure");
+        startx_exited(pref_startx_script, -1);
+        return;
     }
-    else {
-        ErrorF(
-            "X11.app: Could not connect to server (DISPLAY is not set).  Starting X server.\n");
+
+    for (i = 0, j = 0; i < count; i++) {
+        if (strncmp(session_env[i], "DISPLAY=", 8) != 0)
+            startx_env[j++] = session_env[i];
     }
-    return execute(pref_startx_script);
+
+    if (!run_in_shell(pref_startx_script, startx_env, queue, true))
+        startx_exited(pref_startx_script, -1);
+    free(startx_env);
+}
+
+/* Called on the main thread once the server is ready. Launches app_to_run with the server's DISPLAY. */
+void
+X11SessionServerReady(void)
+{
+    pthread_mutex_lock(&session_lock);
+    session_server_ready = true;
+    pthread_mutex_unlock(&session_lock);
+    session_run_client_if_ready();
+}
+
+typedef struct {
+    int argc;
+    char **argv;
+    char **envp;
+    char **session_env;
+} startup_params_t;
+
+/* Start the session on a private serial queue so the main thread remains free to service Mach IPC when the Xquartz
+ * stub spawned by startx connects.
+ */
+static void
+launch_session(int argc, char **argv, char **envp)
+{
+    startup_params_t *params;
+    dispatch_queue_t queue;
+
+    pref_app_to_run = command_from_prefs("app_to_run", DEFAULT_CLIENT);
+    assert(pref_app_to_run);
+
+    pref_login_shell = command_from_prefs("login_shell", DEFAULT_SHELL);
+    assert(pref_login_shell);
+
+    pref_startx_script = command_from_prefs("startx_script", DEFAULT_STARTX);
+    assert(pref_startx_script);
+
+    atomic_store(&run_client_when_ready, 1);
+    pthread_mutex_lock(&session_lock);
+    session_checkin_pending = true;
+    pthread_mutex_unlock(&session_lock);
+
+    params = calloc(1, sizeof(*params));
+    assert(params);
+    params->argc = argc;
+    params->argv = argv;
+    params->envp = envp;
+    params->session_env = copy_environ();
+
+    queue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.startup", DISPATCH_QUEUE_SERIAL);
+    assert(queue);
+
+    dispatch_async(queue, ^ {
+                       startup_trigger(params->argc, params->argv, params->envp, params->session_env, queue);
+
+                       free_environ(params->session_env);
+                       free(params);
+                   });
+    dispatch_release(queue);
 }
 
 /** Setup the environment we want our child processes to inherit */
@@ -584,7 +1075,7 @@ setup_env(void)
             if (strcmp(bundle_id_prefix,
                        "org.x") == 0 && strcmp(s, ":0") == 0) {
                 ErrorF(
-                    "X11.app: Detected old style launchd DISPLAY, please update xinit.\n");
+                    "X11.app: Detected old style launchd DISPLAY, please update XQuartzInit.\n");
             }
             else {
                 temp = (char *)malloc(sizeof(char) * len);
@@ -623,15 +1114,55 @@ setup_env(void)
         chdir(temp);
 }
 
+/* Dispatch one Mach IPC message on the main run loop so the main dispatch queue stays active. Because
+ * do_start_x11_server() runs the server, the reply to start_x11_server is sent only when the server exits.
+ */
+static void
+mach_startup_callback(CFMachPortRef port, void *msg, CFIndex size, void *info)
+{
+    mach_msg_header_t *request = (mach_msg_header_t *)msg;
+    mach_msg_size_t reply_size = sizeof(union MaxMsgSize) + MAX_TRAILER_SIZE;
+    mig_reply_error_t *reply = calloc(1, reply_size);
+
+    if (!reply) {
+        ErrorF("X11.app: Memory allocation failure\n");
+        mach_msg_destroy(request);
+        return;
+    }
+
+    (void)mach_startup_server(request, &reply->Head);
+
+    if (reply->RetCode != KERN_SUCCESS) {
+        if (reply->RetCode == MIG_NO_REPLY) {
+            free(reply);
+            return;
+        }
+
+        /* Destroy the request payload while preserving the reply port. */
+        request->msgh_remote_port = MACH_PORT_NULL;
+        mach_msg_destroy(request);
+    }
+
+    if (reply->Head.msgh_remote_port != MACH_PORT_NULL) {
+        mach_msg_return_t mr = mach_msg(&reply->Head, MACH_SEND_MSG, reply->Head.msgh_size, 0, MACH_PORT_NULL,
+                                        MACH_MSG_TIMEOUT_NONE, MACH_PORT_NULL);
+
+        if (mr != MACH_MSG_SUCCESS) {
+            ErrorF("X11.app: Failed to send Mach reply: %s\n", mach_error_string(mr));
+            mach_msg_destroy(&reply->Head);
+        }
+    }
+
+    free(reply);
+}
+
 /*** Main ***/
 int
 main(int argc, char **argv, char **envp)
 {
-    Bool listenOnly = FALSE;
+    bool listenOnly = false;
     int i;
-    mach_msg_size_t mxmsgsz = sizeof(union MaxMsgSize) + MAX_TRAILER_SIZE;
     mach_port_t mp;
-    kern_return_t kr;
 
     /* Ignore SIGPIPE */
     signal(SIGPIPE, SIG_IGN);
@@ -655,7 +1186,7 @@ main(int argc, char **argv, char **envp)
     for (i = 0; i < argc; i++) {
         ErrorF("\targv[%u] = %s\n", (unsigned)i, argv[i]);
         if (!strcmp(argv[i], "--listenonly")) {
-            listenOnly = TRUE;
+            listenOnly = true;
         }
     }
 
@@ -669,90 +1200,30 @@ main(int argc, char **argv, char **envp)
      * thread handle it.
      */
     if (!listenOnly) {
-        pid_t child1, child2;
-        int status;
+        launch_session(argc, argv, envp);
+    }
 
-        pref_app_to_run = command_from_prefs("app_to_run", DEFAULT_CLIENT);
-        assert(pref_app_to_run);
+    /* Main event loop. CFRunLoopRun() keeps the main dispatch queue active until the server takes over the main
+     * thread.
+     */
+    ErrorF("Waiting for startup parameters via Mach IPC.\n");
+    {
+        Boolean should_free = FALSE;
+        CFMachPortRef cf_port = CFMachPortCreateWithPort(NULL, mp, mach_startup_callback, NULL, &should_free);
+        CFRunLoopSourceRef source = cf_port ? CFMachPortCreateRunLoopSource(NULL, cf_port, 0) : NULL;
 
-        pref_login_shell = command_from_prefs("login_shell", DEFAULT_SHELL);
-        assert(pref_login_shell);
-
-        pref_startx_script = command_from_prefs("startx_script",
-                                                DEFAULT_STARTX);
-        assert(pref_startx_script);
-
-        /* Do the fork-twice trick to avoid having to reap zombies */
-        child1 = fork();
-        switch (child1) {
-        case -1:                                    /* error */
-            FatalError("fork() failed: %s\n", strerror(errno));
-
-        case 0:                                     /* child1 */
-            child2 = fork();
-
-            switch (child2) {
-                int max_files;
-
-            case -1:                                    /* error */
-                FatalError("fork() failed: %s\n", strerror(errno));
-
-            case 0:                                     /* child2 */
-                /* close all open files except for standard streams */
-                max_files = sysconf(_SC_OPEN_MAX);
-                for (i = 3; i < max_files; i++)
-                    close(i);
-
-                /* ensure stdin is on /dev/null */
-                close(0);
-                open("/dev/null", O_RDONLY);
-
-                return startup_trigger(argc, argv, envp);
-
-            default:                                    /* parent (child1) */
-                _exit(0);
-            }
-            break;
-
-        default:                                    /* parent */
-            waitpid(child1, &status, 0);
+        if (!source) {
+            ErrorF("%s.X11(mp): Failed to create run loop source\n", BUNDLE_ID_PREFIX);
+            return EXIT_FAILURE;
         }
 
-        free(pref_app_to_run);
-        free(pref_login_shell);
-        free(pref_startx_script);
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
+        CFRunLoopRun();
     }
 
-    /* Main event loop */
-    ErrorF("Waiting for startup parameters via Mach IPC.\n");
-    kr = mach_msg_server(mach_startup_server, mxmsgsz, mp, 0);
-    if (kr != KERN_SUCCESS) {
-        ErrorF("%s.X11(mp): %s\n", BUNDLE_ID_PREFIX, mach_error_string(kr));
-        return EXIT_FAILURE;
-    }
-
-    return EXIT_SUCCESS;
-}
-
-static int
-execute(const char *command)
-{
-    const char *newargv[4];
-    const char **p;
-
-    newargv[0] = pref_login_shell;
-    newargv[1] = "-c";
-    newargv[2] = command;
-    newargv[3] = NULL;
-
-    ErrorF("X11.app: Launching %s:\n", command);
-    for (p = newargv; *p; p++) {
-        ErrorF("\targv[%ld] = %s\n", (long int)(p - newargv), *p);
-    }
-
-    execvp(newargv[0], (char *const *)newargv);
-    perror("X11.app: Couldn't exec.");
-    return 1;
+    /* Reached only if the run loop stops. */
+    ErrorF("%s.X11(mp): Main run loop exited unexpectedly\n", BUNDLE_ID_PREFIX);
+    return EXIT_FAILURE;
 }
 
 static char *

@@ -68,6 +68,8 @@
 © 2003 XFree86 Project, Inc.
 © 2003-2026 X.org Foundation, Inc.
 </string>
+	<key>XQuartzInitProtocol</key>
+		<integer>1</integer>
 	<key>NSPrincipalClass</key>
 		<string>X11Application</string>
 </dict>

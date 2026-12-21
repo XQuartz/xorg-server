@@ -356,16 +356,17 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
     }
 }
 
+/* This may be called before the server opens its log, when ErrorF() is not yet synchronized. Avoid ErrorF() here and
+ * let callers log the handoff themselves.
+ */
 void
 DarwinListenOnOpenFD(int fd)
 {
-    ErrorF("DarwinListenOnOpenFD: %d\n", fd);
-
     pthread_mutex_lock(&fd_add_lock);
     if (fd_add_count < FD_ADD_MAX)
         fd_add[fd_add_count++] = fd;
     else
-        ErrorF("FD Addition buffer at max.  Dropping fd addition request.\n");
+        fprintf(stderr, "FD Addition buffer at max.  Dropping fd addition request.\n");
 
     pthread_cond_broadcast(&fd_add_ready_cond);
     pthread_mutex_unlock(&fd_add_lock);

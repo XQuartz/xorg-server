@@ -911,6 +911,8 @@ extern char *bundle_id_prefix;
 
     x_list_free(self.pending_apps);
     self.pending_apps = NULL;
+
+    X11SessionServerReady();
 }
 
 - (OSX_BOOL) application:(NSApplication *)app openFile:(NSString *)filename

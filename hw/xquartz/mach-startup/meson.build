@@ -28,6 +28,7 @@ x11appdir = bundle_root / 'Contents/MacOS'
 
 x11_bin_deps = [
      meson.get_compiler('c').find_library('Xplugin'),
+     dependency('XQuartzInit'),
      dependency('Carbon', method: 'extraframework'),
      cocoa,
      dependency('CoreAudio', method: 'extraframework'),
@@ -58,6 +59,7 @@ endif
 x11_bin = executable('X11.bin',
      [
       'bundle-main.c',
+      'launchd_startx_glue.m',
       mach_startup[1], # mach_startupServer.c
       mach_startup[3], # mach_startupUser.c
      ],
@@ -65,6 +67,7 @@ x11_bin = executable('X11.bin',
      dependencies: [xproto_dep, x11_bin_deps, mach_startup_dep],
      include_directories: [inc, '..', top_dir_inc],
      c_args: xquartz_defs,
+     objc_args: xquartz_defs,
      link_args: ['-Objc'],
      install: true,
      install_dir: x11appdir,

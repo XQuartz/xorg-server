@@ -106,6 +106,9 @@ void
 X11ApplicationCancelForceQuit(unsigned long xid, int owner);
 void
 X11ApplicationServerReady(void);
+/* Main thread. Launches the user's default client once the server is ready. Defined in mach-startup/bundle-main.c. */
+void
+X11SessionServerReady(void);
 void
 X11ApplicationShowHideMenubar(int state);
 void

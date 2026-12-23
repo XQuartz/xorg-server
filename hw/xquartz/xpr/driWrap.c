@@ -42,8 +42,6 @@
 #include "driWrap.h"
 #include "dri.h"
 
-#include <OpenGL/OpenGL.h>
-
 typedef struct {
     GCOps const *originalOps;
 } DRIGCRec;

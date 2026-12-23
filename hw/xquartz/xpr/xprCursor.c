@@ -29,15 +29,15 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
-
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
 #endif
 
+#include <arpa/inet.h>
+#include <CoreGraphics/CoreGraphics.h>
+
 #include "quartz.h"
 #include "xpr.h"
-#include "darwinEvents.h"
 #include <Xplugin.h>
 
 #include "mi.h"

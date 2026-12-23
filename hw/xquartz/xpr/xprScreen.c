@@ -27,11 +27,13 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
-
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
 #endif
+
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
+#include <IOKit/graphics/IOGraphicsTypes.h>
 
 #include "inputstr.h"
 #include "quartz.h"
@@ -43,7 +45,6 @@
 #include "xprEvent.h"
 #include "pseudoramiX.h"
 #include "darwinEvents.h"
-#include "rootless.h"
 #include "dri.h"
 #include "globals.h"
 #include <Xplugin.h>

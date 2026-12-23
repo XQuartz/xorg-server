@@ -99,6 +99,12 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
                   void (*notify)(void *arg,
                                  void *data), void *notify_data);
 
+extern Bool
+DRIAttachGLContext(void *glContext, DrawablePtr pDrawable);
+
+extern void
+DRIDetachGLContext(void *glContext);
+
 extern void
 DRIReleaseSurface(xp_surface_id id, unsigned int count);
 

@@ -18,4 +18,5 @@ libXquartzXpr = static_library('XquartzXpr',
     c_args: [bundle_id_def, '-DXQUARTZ'],
     objc_args: [bundle_id_def, '-DXQUARTZ', '-fobjc-arc'],
     dependencies: [xproto_dep, pixman_dep],
+    link_with: libxserver_miext_rootless,
 )

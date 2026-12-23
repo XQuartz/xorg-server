@@ -593,10 +593,8 @@ static QuartzModeProcsRec xprModeProcs = {
     xprActivateWindow,
     xprIsPointInX11Window,
     xprHideWindows,
-    RootlessFrameForWindow,
-    TopLevelParent,
-    DRICreateSurface,
-    DRIDestroySurface
+    DRIAttachGLContext,
+    DRIDetachGLContext
 };
 
 /*

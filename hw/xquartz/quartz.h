@@ -41,6 +41,9 @@
 #include "window.h"
 #include "pixmap.h"
 #include "input.h"
+#include "events.h"
+
+struct _XQuartzEvent;
 
 /*------------------------------------------
    Quartz display mode function types
@@ -77,7 +80,7 @@ typedef void (*SetRootlessProc)(Bool state);
 /*
  * Event handling
  */
-typedef Bool (*ModeEventHandlerProc)(int screenNum, XQuartzEvent *e,
+typedef Bool (*ModeEventHandlerProc)(int screenNum, struct _XQuartzEvent *e,
                                      DeviceIntPtr dev);
 
 /*
@@ -97,18 +100,10 @@ typedef Bool (*IsPointInX11WindowProc)(int x, int y);
 typedef void (*HideWindowsProc)(Bool hide);
 
 /*
- * Rootless functions for optional export to GLX layer
+ * GLX context / drawable surface binding
  */
-typedef void * (*FrameForWindowProc)(WindowPtr pWin, Bool create);
-typedef WindowPtr (*TopLevelParentProc)(WindowPtr pWindow);
-typedef Bool (*CreateSurfaceProc)
-    (ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
-    unsigned int client_id, unsigned int *surface_id,
-    unsigned int key[2], void (*notify)(void *arg, void *data),
-    void *notify_data);
-typedef Bool (*DestroySurfaceProc)
-    (ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
-    void (*notify)(void *arg, void *data), void *notify_data);
+typedef Bool (*AttachGLContextProc)(void *glContext, DrawablePtr pDrawable);
+typedef void (*DetachGLContextProc)(void *glContext);
 
 /*
  * Quartz display mode function list
@@ -141,10 +136,8 @@ typedef struct _QuartzModeProcs {
     IsPointInX11WindowProc IsPointInX11Window;
     HideWindowsProc HideWindows;
 
-    FrameForWindowProc FrameForWindow;
-    TopLevelParentProc TopLevelParent;
-    CreateSurfaceProc CreateSurface;
-    DestroySurfaceProc DestroySurface;
+    AttachGLContextProc AttachGLContext;
+    DetachGLContextProc DetachGLContext;
 } QuartzModeProcsRec, *QuartzModeProcsPtr;
 
 extern QuartzModeProcsPtr quartzProcs;

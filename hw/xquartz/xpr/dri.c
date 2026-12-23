@@ -81,6 +81,8 @@ static DevPrivateKeyRec DRIPixmapBufferPrivKeyRec;
 static RESTYPE DRIDrawablePrivResType;
 
 static x_hash_table *surface_hash;      /* maps surface ids -> drawablePrivs */
+static x_hash_table *gl_surface_hash;   /* maps surface ids -> list of CGLContextObj */
+static x_hash_table *gl_context_hash;   /* maps CGLContextObj -> surface id */
 static int DRIShapeListeners;           /* clients that asked for shape events */
 
 static Bool
@@ -699,6 +701,145 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
     }
 
     return TRUE;
+}
+
+static void
+gl_surface_notify(void *_arg, void *data)
+{
+    DRISurfaceNotifyArg *arg = (DRISurfaceNotifyArg *)_arg;
+    x_list *lst, *it;
+
+    if (arg == NULL)
+        return;
+
+    switch (arg->kind) {
+    case AppleDRISurfaceNotifyDestroyed:
+        if (gl_surface_hash != NULL) {
+            lst = x_hash_table_lookup(gl_surface_hash,
+                                      x_cvt_uint_to_vptr(arg->id), NULL);
+            for (it = lst; it != NULL; it = it->next) {
+                if (gl_context_hash != NULL)
+                    x_hash_table_remove(gl_context_hash, it->data);
+            }
+            x_list_free(lst);
+            x_hash_table_remove(gl_surface_hash,
+                                x_cvt_uint_to_vptr(arg->id));
+        }
+        break;
+
+    case AppleDRISurfaceNotifyChanged:
+        if (gl_surface_hash != NULL) {
+            lst = x_hash_table_lookup(gl_surface_hash,
+                                      x_cvt_uint_to_vptr(arg->id), NULL);
+            for (it = lst; it != NULL; it = it->next) {
+                xp_update_gl_context(it->data);
+            }
+        }
+        break;
+
+    default:
+        ErrorF("%s: unknown kind %d\n", __func__, arg->kind);
+        break;
+    }
+}
+
+Bool
+DRIAttachGLContext(void *glContext, DrawablePtr pDrawable)
+{
+    xp_surface_id sid;
+    xp_surface_id old_sid = 0;
+    Bool need_surface;
+    xp_error xp_err;
+    x_list *lst;
+
+    if (glContext == NULL || pDrawable == NULL)
+        return FALSE;
+
+    if (gl_context_hash != NULL) {
+        old_sid = x_cvt_vptr_to_uint(
+            x_hash_table_lookup(gl_context_hash, glContext, NULL));
+    }
+
+    sid = DRIGetSurfaceID(pDrawable);
+    if (sid != 0 && old_sid == sid)
+        return TRUE;
+
+    need_surface = (sid == 0) ||
+                   (gl_surface_hash == NULL) ||
+                   (x_hash_table_lookup(gl_surface_hash,
+                                        x_cvt_uint_to_vptr(sid), NULL) == NULL);
+
+    if (need_surface) {
+        if (!DRICreateSurface(pDrawable->pScreen, pDrawable->id, pDrawable,
+                              0, &sid, NULL, gl_surface_notify, NULL)) {
+            ErrorF("%s: DRICreateSurface failed for drawable 0x%x\n",
+                   __func__, (unsigned int)pDrawable->id);
+            return FALSE;
+        }
+    }
+
+    xp_err = xp_attach_gl_context(glContext, sid);
+    if (xp_err != Success) {
+        ErrorF("%s: xp_attach_gl_context(ctx %p, sid 0x%x) failed: %d\n",
+               __func__, glContext, (unsigned int)sid, xp_err);
+        if (need_surface) {
+            DRIDestroySurface(pDrawable->pScreen, pDrawable->id, pDrawable,
+                              gl_surface_notify, NULL);
+        }
+        return FALSE;
+    }
+
+    if (old_sid != 0 && gl_surface_hash != NULL) {
+        lst = x_hash_table_lookup(gl_surface_hash,
+                                  x_cvt_uint_to_vptr(old_sid), NULL);
+        lst = x_list_remove(lst, glContext);
+        if (lst != NULL)
+            x_hash_table_insert(gl_surface_hash,
+                                x_cvt_uint_to_vptr(old_sid), lst);
+        else
+            x_hash_table_remove(gl_surface_hash,
+                                x_cvt_uint_to_vptr(old_sid));
+    }
+
+    if (gl_surface_hash == NULL)
+        gl_surface_hash = x_hash_table_new(NULL, NULL, NULL, NULL);
+    if (gl_context_hash == NULL)
+        gl_context_hash = x_hash_table_new(NULL, NULL, NULL, NULL);
+
+    lst = x_hash_table_lookup(gl_surface_hash, x_cvt_uint_to_vptr(sid), NULL);
+    if (x_list_find(lst, glContext) == NULL) {
+        lst = x_list_prepend(lst, glContext);
+        x_hash_table_insert(gl_surface_hash, x_cvt_uint_to_vptr(sid), lst);
+    }
+    x_hash_table_insert(gl_context_hash, glContext, x_cvt_uint_to_vptr(sid));
+
+    return TRUE;
+}
+
+void
+DRIDetachGLContext(void *glContext)
+{
+    xp_surface_id sid;
+    x_list *lst;
+
+    if (glContext == NULL || gl_context_hash == NULL)
+        return;
+
+    sid = x_cvt_vptr_to_uint(
+        x_hash_table_lookup(gl_context_hash, glContext, NULL));
+    x_hash_table_remove(gl_context_hash, glContext);
+
+    if (sid != 0 && gl_surface_hash != NULL) {
+        lst = x_hash_table_lookup(gl_surface_hash,
+                                  x_cvt_uint_to_vptr(sid), NULL);
+        lst = x_list_remove(lst, glContext);
+        if (lst != NULL)
+            x_hash_table_insert(gl_surface_hash,
+                                x_cvt_uint_to_vptr(sid), lst);
+        else
+            x_hash_table_remove(gl_surface_hash,
+                                x_cvt_uint_to_vptr(sid));
+    }
 }
 
 /*

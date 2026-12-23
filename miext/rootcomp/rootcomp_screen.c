@@ -158,8 +158,11 @@ rootcomp_close_screen(ScreenPtr pScreen)
     /* Note: DDXs normally call RootcompScreenInit() before InitExtensions()
      * initializes Composite/Damage, making those extensions outer wrappers
      * whose CloseScreen hooks unwrap before rootcomp_close_screen() runs.
+     * Only restore SourceValidate if our wrapper is still installed so we do
+     * not reinstate a freed Composite SourceValidate hook.
      */
-    if (pRcScreen->need_source_validate > 0)
+    if (pRcScreen->need_source_validate > 0 &&
+        pScreen->SourceValidate == rootcomp_source_validate)
         pScreen->SourceValidate = pRcScreen->SourceValidate;
 
     pScreen->CloseScreen = pRcScreen->CloseScreen;

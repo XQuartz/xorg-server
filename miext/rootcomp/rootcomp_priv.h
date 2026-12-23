@@ -97,6 +97,9 @@ void rootcomp_move_window(WindowPtr pWin,
                           int x, int y,
                           WindowPtr pNextSib,
                           VTKind kind);
+void rootcomp_source_validate(DrawablePtr pDrawable, int x, int y,
+                              int width, int height,
+                              unsigned int sub_window_mode);
 void rootcomp_set_shape(WindowPtr pWin, int kind);
 
 #endif /* ROOTCOMP_PRIV_H */

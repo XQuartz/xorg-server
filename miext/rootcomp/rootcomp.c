@@ -141,7 +141,7 @@ rootcomp_need_source_validate_dec(RootcompScreenPtr pRcScreen)
  * (pDamageWin) back into an ancestor window's backing pixmap before an
  * IncludeInferiors read (e.g., Composite unredirect/resize or client CopyArea).
  */
-static void
+void
 rootcomp_source_validate(DrawablePtr pDrawable, int x, int y, int width, int height,
                          unsigned int sub_window_mode)
 {

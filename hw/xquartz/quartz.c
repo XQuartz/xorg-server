@@ -121,6 +121,8 @@ QuartzAddScreen(int index,
 #endif /* __clang_analyzer__ */
 
     // do Quartz mode specific initialization
+    if (!quartzProcs || !quartzProcs->AddScreen)
+        return FALSE;
     return quartzProcs->AddScreen(index, pScreen);
 }
 
@@ -133,11 +135,12 @@ QuartzSetupScreen(int index,
                   ScreenPtr pScreen)
 {
     // do Quartz mode specific setup
-    if (!quartzProcs->SetupScreen(index, pScreen))
+    if (!quartzProcs || !quartzProcs->SetupScreen ||
+        !quartzProcs->SetupScreen(index, pScreen))
         return FALSE;
 
     // setup cursor support
-    if (!quartzProcs->InitCursor(pScreen))
+    if (!quartzProcs->InitCursor || !quartzProcs->InitCursor(pScreen))
         return FALSE;
 
 #if defined(RANDR)
@@ -215,6 +218,18 @@ QuartzInitOutput(int argc,
     if (!dixRegisterPrivateKey(&quartzScreenKeyRec, PRIVATE_SCREEN, 0))
         FatalError("Failed to alloc quartz screen private.\n");
 
+    if (!quartzProcs ||
+        !quartzProcs->DisplayInit ||
+        !quartzProcs->AddScreen ||
+        !quartzProcs->SetupScreen ||
+        !quartzProcs->InitCursor ||
+        !quartzProcs->SuspendScreen ||
+        !quartzProcs->ResumeScreen ||
+        !quartzProcs->AddPseudoramiXScreens ||
+        !quartzProcs->UpdateScreen) {
+        FatalError("Quartz mode procs are not initialized.\n");
+    }
+
     // Do display mode specific initialization
     quartzProcs->DisplayInit();
 
@@ -233,7 +248,7 @@ QuartzInitInput(int argc,
     X11ApplicationSetCanQuit(0);
     X11ApplicationServerReady();
     // Do final display mode specific initialization before handling events
-    if (quartzProcs->InitInput)
+    if (quartzProcs && quartzProcs->InitInput)
         quartzProcs->InitInput(argc, argv);
 }
 
@@ -260,6 +275,9 @@ QuartzUpdateScreens(void)
     }
 
     pScreen = screenInfo.screens[0];
+
+    if (!quartzProcs || !quartzProcs->AddPseudoramiXScreens)
+        return;
 
     PseudoramiXResetScreens();
     quartzProcs->AddPseudoramiXScreens(&x, &y, &width, &height, pScreen);
@@ -313,7 +331,8 @@ QuartzUpdateScreens(void)
     e.u.configureNotify.override = pRoot->overrideRedirect;
     DeliverEvents(pRoot, &e, 1, NullWindow);
 
-    quartzProcs->UpdateScreen(pScreen);
+    if (quartzProcs->UpdateScreen)
+        quartzProcs->UpdateScreen(pScreen);
 
     /* PaintWindow needs to be called after UpdateScreen updates the screen pixmap */
     pScreen->PaintWindow(pRoot, &pRoot->borderClip, PW_BACKGROUND);
@@ -384,7 +403,7 @@ QuartzShowFullscreen(Bool state)
 
     XQuartzFullscreenVisible = state;
 
-    if (quartzProcs->ShowFullscreen)
+    if (quartzProcs && quartzProcs->ShowFullscreen)
         quartzProcs->ShowFullscreen(XQuartzFullscreenVisible);
 
     /* Somehow the menubar manages to interfere with our event stream
@@ -406,7 +425,7 @@ QuartzSetRootless(Bool state)
 
     XQuartzIsRootless = state;
 
-    if (quartzProcs->SetRootless)
+    if (quartzProcs && quartzProcs->SetRootless)
         quartzProcs->SetRootless(state);
     else
         QuartzUpdateScreens();
@@ -430,7 +449,7 @@ QuartzShow(void)
 
     XQuartzServerVisible = TRUE;
     for (i = 0; i < screenInfo.numScreens; i++) {
-        if (screenInfo.screens[i]) {
+        if (screenInfo.screens[i] && quartzProcs && quartzProcs->ResumeScreen) {
             quartzProcs->ResumeScreen(screenInfo.screens[i]);
         }
     }
@@ -452,7 +471,7 @@ QuartzHide(void)
 
     if (XQuartzServerVisible) {
         for (i = 0; i < screenInfo.numScreens; i++) {
-            if (screenInfo.screens[i]) {
+            if (screenInfo.screens[i] && quartzProcs && quartzProcs->SuspendScreen) {
                 quartzProcs->SuspendScreen(screenInfo.screens[i]);
             }
         }

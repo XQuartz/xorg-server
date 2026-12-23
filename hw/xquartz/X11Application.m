@@ -416,7 +416,8 @@ window_cycle_hotkey(NSEvent *e, int *request)
             /* Must be an X window. Tell appkit windows to resign main/key */
             for_appkit = NO;
 
-            if (!x_active && quartzProcs->IsX11Window([e windowNumber])) {
+            if (!x_active && quartzProcs && quartzProcs->IsX11Window &&
+                quartzProcs->IsX11Window([e windowNumber])) {
                 if ([self respondsToSelector:@selector(_setKeyWindow:)] && [self respondsToSelector:@selector(_setMainWindow:)]) {
                     NSWindow *keyWindow = [self keyWindow];
                     if (keyWindow) {

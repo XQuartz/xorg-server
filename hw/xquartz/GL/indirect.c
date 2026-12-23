@@ -147,8 +147,6 @@ __glXAquaScreenCreateContext(__GLXscreen *screen,
     if (context == NULL)
         return NULL;
 
-    memset(context, 0, sizeof *context);
-
     context->base.pGlxScreen = screen;
     context->base.config = conf;
     context->base.destroy = __glXAquaContextDestroy;

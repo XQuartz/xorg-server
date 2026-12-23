@@ -514,6 +514,46 @@ xprSetRootless(Bool state)
 }
 
 /*
+ * xprIsSymbolicHotkeyEvent
+ *  Check if an event matches a macOS symbolic hotkey.
+ */
+static Bool
+xprIsSymbolicHotkeyEvent(const void *eventRef)
+{
+    return xp_is_symbolic_hotkey_event(eventRef);
+}
+
+/*
+ * xprActivateWindow
+ *  Activate a specific native window via Xplugin when supported.
+ */
+static Bool
+xprActivateWindow(int windowNumber)
+{
+#if XPLUGIN_VERSION >= 7
+#if XPLUGIN_VERSION_MIN_REQUIRED < 7
+    if (xp_api_version() < 7)
+        return FALSE;
+#endif
+    return xp_window_activate((xp_native_window_id)windowNumber) == XP_Success;
+#else
+    return FALSE;
+#endif
+}
+
+/*
+ * xprIsPointInX11Window
+ *  Return TRUE if the given global screen coordinates are over one of our X11 windows.
+ */
+static Bool
+xprIsPointInX11Window(int x, int y)
+{
+    xp_window_id wid = 0;
+    xp_error err = xp_find_window(x, y, 0, &wid);
+    return err == XP_Success && wid != 0;
+}
+
+/*
  * xprInitInput
  *  Finalize xpr specific setup.
  */
@@ -548,7 +588,10 @@ static QuartzModeProcsRec xprModeProcs = {
     QuartzAccessibilityInit,
     QuartzAccessibilityWindowsChanged,
     QuartzAccessibilityFlush,
+    xprIsSymbolicHotkeyEvent,
     xprIsX11Window,
+    xprActivateWindow,
+    xprIsPointInX11Window,
     xprHideWindows,
     RootlessFrameForWindow,
     TopLevelParent,

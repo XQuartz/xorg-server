@@ -52,8 +52,6 @@
 #include <pthread.h>
 #include <stdatomic.h>
 
-#include <Xplugin.h>
-
 // pbproxy/pbproxy.h
 extern int
 xpbproxy_run(void);
@@ -224,11 +222,6 @@ X11Application *X11App;
 @dynamic helpMenu;
 @dynamic windowsMenu;
 @dynamic servicesMenu;
-
-/* Quartz mode initialization routine. This is often dynamically loaded
-   but is statically linked into this X server. */
-Bool
-QuartzModeBundleInit(void);
 
 - (instancetype) init
 {
@@ -505,7 +498,8 @@ window_cycle_hotkey(NSEvent *e, int *request)
                     for_appkit = NO;
                     DarwinSendDDXEvent(kXquartzControllerNotify, 1, cycle_request);
                 } else if (XQuartzEnableKeyEquivalents &&
-                         xp_is_symbolic_hotkey_event([e eventRef])) {
+                           quartzProcs && quartzProcs->IsSymbolicHotkeyEvent &&
+                           quartzProcs->IsSymbolicHotkeyEvent([e eventRef])) {
                     swallow_keycode = [e keyCode];
                     do_swallow = YES;
                     for_x = NO;
@@ -636,16 +630,14 @@ window_cycle_hotkey(NSEvent *e, int *request)
     [self.controller set_apps_menu:list];
 }
 
-#if XPLUGIN_VERSION >= 7
 /* Return the native (CoreGraphics) window id of this process's frontmost
- * on-screen X11 window, or XP_NULL_NATIVE_WINDOW_ID if there is none. The window
- * list is ordered front-to-back, so the first of our X11 windows is the
- * frontmost one.
+ * on-screen X11 window, or 0 if there is none. The window list is ordered
+ * front-to-back, so the first of our X11 windows is the frontmost one.
  */
-static xp_native_window_id
+static int
 x11_front_window_id(void)
 {
-    xp_native_window_id ret = XP_NULL_NATIVE_WINDOW_ID;
+    int ret = 0;
     CFArrayRef windows = CGWindowListCopyWindowInfo(
         kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
         kCGNullWindowID);
@@ -659,8 +651,9 @@ x11_front_window_id(void)
         int num = 0;
 
         if (numRef != NULL && CFNumberGetValue(numRef, kCFNumberIntType, &num)
+            && quartzProcs && quartzProcs->IsX11Window
             && quartzProcs->IsX11Window(num)) {
-            ret = (xp_native_window_id)num;
+            ret = num;
             break;
         }
     }
@@ -668,29 +661,21 @@ x11_front_window_id(void)
     CFRelease(windows);
     return ret;
 }
-#endif
 
 - (void) set_front_process:unused
 {
     OSX_BOOL activated = NO;
 
-#if XPLUGIN_VERSION >= 7
     /* -[NSApplication activateIgnoringOtherApps:] is no longer honored under the
      * macOS cooperative activation model (it defers and ultimately drops the
-     * request), so use the libXplugin API instead where available.
+     * request), so let the display mode activate the frontmost X11 window where
+     * supported.
      */
-#if XPLUGIN_VERSION_MIN_REQUIRED < 7
-    /* xp_window_activate() is weakly linked here; only call it if the loaded
-     * Xplugin actually provides it.
-     */
-    if (xp_api_version() >= 7)
-#endif
-    {
-        xp_native_window_id const wid = x11_front_window_id();
-        if (wid != XP_NULL_NATIVE_WINDOW_ID)
-            activated = (xp_window_activate(wid) == XP_Success);
+    if (quartzProcs && quartzProcs->ActivateWindow) {
+        int const wid = x11_front_window_id();
+        if (wid != 0)
+            activated = quartzProcs->ActivateWindow(wid);
     }
-#endif
 
     if (!activated)
         [NSApp activateIgnoringOtherApps:YES];
@@ -1766,18 +1751,14 @@ handle_mouse:
         }
 
         if (!XQuartzServerVisible && noTestExtensions) {
-            xp_window_id wid = 0;
-            xp_error err;
-
             /* Sigh. Need to check that we're really over one of
              * our windows. (We need to receive pointer events while
              * not in the foreground, but we don't want to receive them
              * when another window is over us or we might show a tooltip)
              */
 
-            err = xp_find_window(location.x, location.y, 0, &wid);
-
-            if (err != XP_Success || (err == XP_Success && wid == 0))
+            if (quartzProcs && quartzProcs->IsPointInX11Window &&
+                !quartzProcs->IsPointInX11Window(location.x, location.y))
             {
                 bgMouseLocation = location;
                 bgMouseLocationUpdated = TRUE;

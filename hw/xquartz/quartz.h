@@ -88,9 +88,12 @@ typedef void (*AccessibilityWindowsChangedProc)(void);
 typedef void (*AccessibilityFlushProc)(void *pTimeout);
 
 /*
- * Rootless helper functions
+ * Window-server / mode helper functions
  */
+typedef Bool (*IsSymbolicHotkeyEventProc)(const void *eventRef);
 typedef Bool (*IsX11WindowProc)(int windowNumber);
+typedef Bool (*ActivateWindowProc)(int windowNumber);
+typedef Bool (*IsPointInX11WindowProc)(int x, int y);
 typedef void (*HideWindowsProc)(Bool hide);
 
 /*
@@ -132,7 +135,10 @@ typedef struct _QuartzModeProcs {
     AccessibilityWindowsChangedProc AccessibilityWindowsChanged;
     AccessibilityFlushProc AccessibilityFlush;
 
+    IsSymbolicHotkeyEventProc IsSymbolicHotkeyEvent;
     IsX11WindowProc IsX11Window;
+    ActivateWindowProc ActivateWindow;
+    IsPointInX11WindowProc IsPointInX11Window;
     HideWindowsProc HideWindows;
 
     FrameForWindowProc FrameForWindow;
@@ -192,6 +198,9 @@ void
 QuartzSetRootless(Bool state);
 void
 QuartzShowFullscreen(Bool state);
+
+Bool
+QuartzModeBundleInit(void);
 
 int
 server_main(int argc, char **argv, char **envp);

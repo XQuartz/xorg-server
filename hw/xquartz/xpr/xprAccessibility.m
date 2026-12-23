@@ -35,7 +35,6 @@
 #include "xpr.h"
 #include "rootlessCommon.h"
 #include <Xplugin.h>
-#include "x-hash.h"
 
 #include <X11/Xatom.h>
 #include "dix.h"
@@ -53,6 +52,7 @@
 #import "X11AccessibilityWindow.h"
 #import "X11Application.h"
 
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -183,7 +183,7 @@ frame_native_id(WindowPtr pTop, uint32_t *native_id)
 
     if (!winRec || !winRec->wid)
         return FALSE;
-    if (xp_get_native_window(x_cvt_vptr_to_uint(winRec->wid), &id) != Success)
+    if (xp_get_native_window((xp_window_id)(uintptr_t)winRec->wid, &id) != Success)
         return FALSE;
     *native_id = id;
     return TRUE;

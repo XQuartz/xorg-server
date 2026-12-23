@@ -31,6 +31,8 @@
 #include <dix-config.h>
 #endif
 
+#include <stdint.h>
+
 #include "xpr.h"
 
 #include <X11/extensions/applewmproto.h>
@@ -41,7 +43,12 @@
 #include <Xplugin.h>
 #include <X11/X.h>
 #include "quartz.h"
-#include "x-hash.h"
+
+static inline xp_window_id
+xpr_window_id(RootlessFrameID wid)
+{
+    return (xp_window_id)(uintptr_t)wid;
+}
 
 static int
 xprSetWindowLevel(WindowPtr pWin, int level)
@@ -56,7 +63,7 @@ xprSetWindowLevel(WindowPtr pWin, int level)
         return BadValue;
     }
 
-    wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWin, TRUE));
+    wid = xpr_window_id(RootlessFrameForWindow(pWin, TRUE));
     if (wid == 0)
         return BadWindow;
 
@@ -88,13 +95,13 @@ xprAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
     xp_window_id child_wid, parent_wid;
     xp_window_changes wc;
 
-    child_wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWinChild, TRUE));
+    child_wid = xpr_window_id(RootlessFrameForWindow(pWinChild, TRUE));
     if (child_wid == 0)
         return BadWindow;
 
     if (pWinParent) {
         parent_wid =
-            x_cvt_vptr_to_uint(RootlessFrameForWindow(pWinParent, TRUE));
+            xpr_window_id(RootlessFrameForWindow(pWinParent, TRUE));
         if (parent_wid == 0)
             return BadWindow;
     }
@@ -165,7 +172,7 @@ xprFrameDraw(WindowPtr pWin,
     xp_window_id wid;
     xp_error err;
 
-    wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWin, FALSE));
+    wid = xpr_window_id(RootlessFrameForWindow(pWin, FALSE));
     if (wid == 0)
         return BadWindow;
 

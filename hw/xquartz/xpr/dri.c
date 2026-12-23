@@ -849,6 +849,23 @@ gl_surface_notify(void *_arg, void *data)
     }
 }
 
+static Bool
+DRIHasGLSurfaceNotifier(xp_surface_id sid)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv;
+
+    if (sid == 0 || surface_hash == NULL)
+        return FALSE;
+
+    pDRIDrawablePriv = (DRIDrawablePrivPtr)CFDictionaryGetValue(
+        surface_hash, (const void *)(uintptr_t)sid);
+    if (pDRIDrawablePriv == NULL)
+        return FALSE;
+
+    return DRIContainsNotifier(pDRIDrawablePriv->notifiers,
+                               gl_surface_notify, NULL);
+}
+
 Bool
 DRIAttachGLContext(void *glContext, DrawablePtr pDrawable)
 {
@@ -872,10 +889,7 @@ DRIAttachGLContext(void *glContext, DrawablePtr pDrawable)
     if (sid != 0 && old_sid == sid)
         return TRUE;
 
-    need_surface = (sid == 0) ||
-                   (gl_surface_hash == NULL) ||
-                   !CFDictionaryContainsKey(gl_surface_hash,
-                                            (const void *)(uintptr_t)sid);
+    need_surface = (sid == 0) || !DRIHasGLSurfaceNotifier(sid);
 
     if (need_surface) {
         if (!DRICreateSurface(pDrawable->pScreen, pDrawable->id, pDrawable,
@@ -1172,9 +1186,27 @@ DRICreatePixmap(ScreenPtr pScreen, Drawable id,
     else if (pDrawable->bitsPerPixel <= 16) {
         shared->bytesPerPixel = 2;
     }
+    else {
+        free(shared);
+        return FALSE;
+    }
+
+    if (pDrawable->width == 0 || pDrawable->height == 0) {
+        free(shared);
+        return FALSE;
+    }
 
     shared->width = pDrawable->width;
     shared->height = pDrawable->height;
+
+    if ((size_t)shared->width > SIZE_MAX / (size_t)shared->height ||
+        (size_t)shared->width * (size_t)shared->height >
+            (size_t)INT64_MAX / (size_t)shared->bytesPerPixel) {
+        free(shared);
+        return FALSE;
+    }
+    shared->length = (size_t)shared->width * (size_t)shared->height *
+                     (size_t)shared->bytesPerPixel;
 
     if (-1 == snprintf(shared->shmPath, sizeof(shared->shmPath),
                        "%d_0x%lx", getpid(),
@@ -1190,8 +1222,6 @@ DRICreatePixmap(ScreenPtr pScreen, Drawable id,
         free(shared);
         return FALSE;
     }
-
-    shared->length = shared->width * shared->height * shared->bytesPerPixel;
 
     if (-1 == ftruncate(shared->fd, shared->length)) {
         ErrorF("failed to ftruncate (extend) file.");

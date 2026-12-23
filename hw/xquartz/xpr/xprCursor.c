@@ -395,8 +395,11 @@ QuartzResumeXCursor(ScreenPtr pScreen)
 
     /* TODO: Tablet? */
 
+    if (darwinPointer == NULL)
+        return;
+
     pWin = GetSpriteWindow(darwinPointer);
-    if (pWin->drawable.pScreen != pScreen)
+    if (pWin == NULL || pWin->drawable.pScreen != pScreen)
         return;
 
     pCursor = GetSpriteCursor(darwinPointer);

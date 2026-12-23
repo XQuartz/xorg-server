@@ -68,6 +68,22 @@ static const char *xprOpenGLBundle = "glxCGL.bundle";
 /* The thread that runs the X server. DRI surface state is not thread safe, so only this thread changes it. */
 static pthread_t xprServerThread;
 
+static void
+dispatch_surface_notify(unsigned int arg_size, const void *arg, int kind)
+{
+    xp_surface_id sid;
+
+    if (arg_size != sizeof(xp_surface_id))
+        return;
+
+    sid = *(const xp_surface_id *)arg;
+    /* Xplugin can call this handler on its own thread, so hand the event to the server thread. */
+    if (pthread_equal(pthread_self(), xprServerThread))
+        DRISurfaceNotify(sid, kind);
+    else
+        DarwinSendDDXEvent(kXquartzSurfaceNotify, 2, sid, kind);
+}
+
 /*
  * eventHandler
  *  Callback handler for Xplugin events.
@@ -108,23 +124,12 @@ eventHandler(unsigned int type, const void *arg,
 
     case XP_EVENT_SURFACE_DESTROYED:
         DEBUG_LOG("XP_EVENT_SURFACE_DESTROYED\n");
+        dispatch_surface_notify(arg_size, arg, AppleDRISurfaceNotifyDestroyed);
+        break;
 
     case XP_EVENT_SURFACE_CHANGED:
         DEBUG_LOG("XP_EVENT_SURFACE_CHANGED\n");
-        if (arg_size == sizeof(xp_surface_id)) {
-            int kind;
-
-            if (type == XP_EVENT_SURFACE_DESTROYED)
-                kind = AppleDRISurfaceNotifyDestroyed;
-            else
-                kind = AppleDRISurfaceNotifyChanged;
-
-            /* Xplugin can call this handler on its own thread, so hand the event to the server thread. */
-            if (pthread_equal(pthread_self(), xprServerThread))
-                DRISurfaceNotify(*(xp_surface_id *)arg, kind);
-            else
-                DarwinSendDDXEvent(kXquartzSurfaceNotify, 2, *(xp_surface_id *)arg, kind);
-        }
+        dispatch_surface_notify(arg_size, arg, AppleDRISurfaceNotifyChanged);
         break;
 
 #ifdef XP_EVENT_SPACE_CHANGED

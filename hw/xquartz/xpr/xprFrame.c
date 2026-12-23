@@ -593,12 +593,19 @@ xprHideWindows(Bool hide)
 
     for (screen = 0; screen < screenInfo.numScreens; screen++) {
         RootlessFrameID prevWid = NULL;
+        if (screenInfo.screens[screen] == NULL)
+            continue;
         pRoot = screenInfo.screens[screen]->root;
+        if (pRoot == NULL)
+            continue;
 
         for (pWin = pRoot->firstChild; pWin; pWin = pWin->nextSib) {
             RootlessWindowRec *winRec = WINREC(pWin);
 
             if (winRec != NULL) {
+                /* Do not reconfigure a frame that is currently locked for drawing. */
+                RootlessStopDrawing(pWin, FALSE);
+
                 if (hide) {
                     xprUnmapFrame(winRec->wid);
                 }

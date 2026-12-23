@@ -461,6 +461,42 @@ RootcompIsToplevel(WindowPtr pWin)
     return rootcomp_window_is_wm_window(pWin->parent);
 }
 
+static void
+rootcomp_dispose_window_internal(RootcompWindowPtr pRcWin, Bool notify_ddx)
+{
+    WindowPtr pWin = pRcWin->pWin;
+    ScreenPtr pScreen = pWin->drawable.pScreen;
+    RootcompScreenPtr pRcScreen = RootcompGetScreen(pScreen);
+
+    xorg_list_del(&pRcWin->link_dirty);
+    xorg_list_del(&pRcWin->link_window);
+    dixSetPrivate(&pWin->devPrivates, &rootcomp_window_private_key, NULL);
+
+    if (pRcWin->pChildDamage) {
+        if (RegionNotEmpty(pRcWin->pChildDamage))
+            rootcomp_need_source_validate_dec(pRcScreen);
+        RegionDestroy(pRcWin->pChildDamage);
+        pRcWin->pChildDamage = NULL;
+    }
+
+    rootcomp_unregister_damage(pRcWin);
+
+#ifdef COMPOSITE
+    compUnredirectWindow(serverClient, pWin, CompositeRedirectManual);
+#endif
+
+    if (notify_ddx && pRcScreen->procs.DestroyWindow)
+        pRcScreen->procs.DestroyWindow(pRcWin);
+
+    free(pRcWin);
+}
+
+static void
+rootcomp_dispose_window(RootcompWindowPtr pRcWin)
+{
+    rootcomp_dispose_window_internal(pRcWin, TRUE);
+}
+
 static RootcompWindowPtr
 rootcomp_create_window(WindowPtr pWin, Bool check_should_manage)
 {
@@ -512,49 +548,12 @@ rootcomp_create_window(WindowPtr pWin, Bool check_should_manage)
     if (pRcScreen->procs.CreateWindow) {
         pRcWin->ddx_priv = pRcScreen->procs.CreateWindow(pRcWin);
         if (!pRcWin->ddx_priv) {
-            xorg_list_del(&pRcWin->link_dirty);
-            xorg_list_del(&pRcWin->link_window);
-            dixSetPrivate(&pWin->devPrivates, &rootcomp_window_private_key, NULL);
-#ifdef COMPOSITE
-            compUnredirectWindow(serverClient, pWin, CompositeRedirectManual);
-#endif
-            rootcomp_unregister_damage(pRcWin);
-            free(pRcWin);
+            rootcomp_dispose_window_internal(pRcWin, FALSE);
             return NULL;
         }
     }
 
     return pRcWin;
-}
-
-static void
-rootcomp_dispose_window(RootcompWindowPtr pRcWin)
-{
-    WindowPtr pWin = pRcWin->pWin;
-    ScreenPtr pScreen = pWin->drawable.pScreen;
-    RootcompScreenPtr pRcScreen = RootcompGetScreen(pScreen);
-
-    xorg_list_del(&pRcWin->link_dirty);
-    xorg_list_del(&pRcWin->link_window);
-    dixSetPrivate(&pWin->devPrivates, &rootcomp_window_private_key, NULL);
-
-    if (pRcWin->pChildDamage) {
-        if (RegionNotEmpty(pRcWin->pChildDamage))
-            rootcomp_need_source_validate_dec(pRcScreen);
-        RegionDestroy(pRcWin->pChildDamage);
-        pRcWin->pChildDamage = NULL;
-    }
-
-    rootcomp_unregister_damage(pRcWin);
-
-#ifdef COMPOSITE
-    compUnredirectWindow(serverClient, pWin, CompositeRedirectManual);
-#endif
-
-    if (pRcScreen->procs.DestroyWindow)
-        pRcScreen->procs.DestroyWindow(pRcWin);
-
-    free(pRcWin);
 }
 
 RootcompWindowPtr

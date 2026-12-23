@@ -70,6 +70,8 @@ typedef void (*ResumeScreenProc)(ScreenPtr pScreen);
 typedef void (*AddPseudoramiXScreensProc)
     (int *x, int *y, int *width, int *height, ScreenPtr pScreen);
 typedef void (*UpdateScreenProc)(ScreenPtr pScreen);
+typedef void (*ShowFullscreenProc)(Bool state);
+typedef void (*SetRootlessProc)(Bool state);
 
 /*
  * Rootless helper functions
@@ -107,6 +109,8 @@ typedef struct _QuartzModeProcs {
 
     AddPseudoramiXScreensProc AddPseudoramiXScreens;
     UpdateScreenProc UpdateScreen;
+    ShowFullscreenProc ShowFullscreen;
+    SetRootlessProc SetRootless;
 
     IsX11WindowProc IsX11Window;
     HideWindowsProc HideWindows;

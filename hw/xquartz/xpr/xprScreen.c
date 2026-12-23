@@ -457,6 +457,62 @@ xprUpdateScreen(ScreenPtr pScreen)
 }
 
 /*
+ * xprShowFullscreen
+ *  Show or hide X11 windows when toggling fullscreen visibility.
+ */
+static void
+xprShowFullscreen(Bool state)
+{
+    int i;
+
+    xp_disable_update();
+
+    if (!state)
+        RootlessHideAllWindows();
+
+    RootlessUpdateRooted(state);
+
+    if (state) {
+        RootlessShowAllWindows();
+        for (i = 0; i < screenInfo.numScreens; i++) {
+            ScreenPtr pScreen = screenInfo.screens[i];
+            RootlessRepositionWindows(pScreen);
+            // JH: I don't think this is necessary, but keeping it here as a reminder
+            //RootlessUpdateScreenPixmap(pScreen);
+        }
+    }
+
+    xp_reenable_update();
+
+    if (XQuartzFullscreenDisableHotkeys)
+        xp_disable_hot_keys(state);
+}
+
+/*
+ * xprSetRootless
+ *  Switch between rootless and rooted/fullscreen modes.
+ */
+static void
+xprSetRootless(Bool state)
+{
+    xp_disable_update();
+
+    /* When in rootless, the menubar is not part of the screen, so we need to update our screens on toggle */
+    QuartzUpdateScreens();
+
+    if (state) {
+        RootlessShowAllWindows();
+    }
+    else {
+        RootlessHideAllWindows();
+    }
+
+    xp_reenable_update();
+
+    xp_disable_hot_keys(FALSE);
+}
+
+/*
  * xprInitInput
  *  Finalize xpr specific setup.
  */
@@ -485,6 +541,8 @@ static QuartzModeProcsRec xprModeProcs = {
     QuartzResumeXCursor,
     xprAddPseudoramiXScreens,
     xprUpdateScreen,
+    xprShowFullscreen,
+    xprSetRootless,
     xprIsX11Window,
     xprHideWindows,
     RootlessFrameForWindow,

@@ -68,9 +68,6 @@
 #include <libkern/OSAtomic.h>
 #include <signal.h>
 
-#include <rootlessCommon.h>
-#include <Xplugin.h>
-
 // These are vended by the Objective-C runtime, but they are unfortunately
 // not available as API in the macOS SDK.  We are following suit with swift
 // and clang in declaring them inline here.  They cannot be removed or changed
@@ -315,7 +312,7 @@ QuartzUpdateScreens(void)
 
     quartzProcs->UpdateScreen(pScreen);
 
-    /* PaintWindow needs to be called after RootlessUpdateScreenPixmap (from xprUpdateScreen) */
+    /* PaintWindow needs to be called after UpdateScreen updates the screen pixmap */
     pScreen->PaintWindow(pRoot, &pRoot->borderClip, PW_BACKGROUND);
 
     /* Tell RandR about the new size, so new connections get the correct info */
@@ -368,10 +365,8 @@ QuartzScreenSaverEnd:
 }
 
 void
-QuartzShowFullscreen(int state)
+QuartzShowFullscreen(Bool state)
 {
-    int i;
-
     DEBUG_LOG("QuartzShowFullscreen: state=%d\n", state);
 
     if (XQuartzIsRootless) {
@@ -386,32 +381,13 @@ QuartzShowFullscreen(int state)
 
     XQuartzFullscreenVisible = state;
 
-    xp_disable_update();
-
-    if (!XQuartzFullscreenVisible)
-        RootlessHideAllWindows();
-
-    RootlessUpdateRooted(XQuartzFullscreenVisible);
-
-    if (XQuartzFullscreenVisible) {
-        RootlessShowAllWindows();
-        for (i = 0; i < screenInfo.numScreens; i++) {
-            ScreenPtr pScreen = screenInfo.screens[i];
-            RootlessRepositionWindows(pScreen);
-            // JH: I don't think this is necessary, but keeping it here as a reminder
-            //RootlessUpdateScreenPixmap(pScreen);
-        }
-    }
+    if (quartzProcs->ShowFullscreen)
+        quartzProcs->ShowFullscreen(XQuartzFullscreenVisible);
 
     /* Somehow the menubar manages to interfere with our event stream
      * in fullscreen mode, even though it's not visible.
      */
     X11ApplicationShowHideMenubar(!XQuartzFullscreenVisible);
-
-    xp_reenable_update();
-
-    if (XQuartzFullscreenDisableHotkeys)
-        xp_disable_hot_keys(XQuartzFullscreenVisible);
 }
 
 void
@@ -427,23 +403,12 @@ QuartzSetRootless(Bool state)
 
     XQuartzIsRootless = state;
 
-    xp_disable_update();
-
-    /* When in rootless, the menubar is not part of the screen, so we need to update our screens on toggle */
-    QuartzUpdateScreens();
-
-    if (XQuartzIsRootless) {
-        RootlessShowAllWindows();
-    }
-    else {
-        RootlessHideAllWindows();
-    }
+    if (quartzProcs->SetRootless)
+        quartzProcs->SetRootless(state);
+    else
+        QuartzUpdateScreens();
 
     X11ApplicationShowHideMenubar(TRUE);
-
-    xp_reenable_update();
-
-    xp_disable_hot_keys(FALSE);
 }
 
 /*

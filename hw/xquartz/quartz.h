@@ -193,6 +193,9 @@ void
 QuartzShowFullscreen(Bool state);
 
 Bool
+QuartzRegisterModeProcs(const QuartzModeProcsRec *procs);
+
+Bool
 QuartzModeBundleInit(void);
 
 int

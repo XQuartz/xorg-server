@@ -576,7 +576,7 @@ xprInitInput(int argc, char **argv)
 /*
  * Quartz display mode function list.
  */
-static QuartzModeProcsRec xprModeProcs = {
+static const QuartzModeProcsRec xprModeProcs = {
     xprDisplayInit,
     xprAddScreen,
     xprSetupScreen,
@@ -608,7 +608,9 @@ static QuartzModeProcsRec xprModeProcs = {
 Bool
 QuartzModeBundleInit(void)
 {
-    quartzProcs = &xprModeProcs;
+    if (!QuartzRegisterModeProcs(&xprModeProcs))
+        return FALSE;
+
     quartzOpenGLBundle = xprOpenGLBundle;
     return TRUE;
 }

@@ -188,8 +188,7 @@ __glXAquaContextDestroy(__GLXcontext *baseContext)
     GLAQUA_DEBUG_MSG("glAquaContextDestroy (ctx %p)\n", baseContext);
     if (context != NULL) {
         if (context->ctx != NULL) {
-            if (quartzProcs && quartzProcs->DetachGLContext)
-                quartzProcs->DetachGLContext(context->ctx);
+            quartzProcs->DetachGLContext(context->ctx);
             CGLDestroyContext(context->ctx);
         }
 
@@ -237,8 +236,7 @@ attach(__GLXAquaContext *context, __GLXAquaDrawable *draw)
         return TRUE;
     }
 
-    if (!quartzProcs || !quartzProcs->AttachGLContext ||
-        !quartzProcs->AttachGLContext(context->ctx, pDraw)) {
+    if (!quartzProcs->AttachGLContext(context->ctx, pDraw)) {
         return TRUE;
     }
 

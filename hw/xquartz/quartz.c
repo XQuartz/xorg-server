@@ -79,7 +79,176 @@ void objc_autoreleasePoolPop(void * _Nonnull context);
 
 DevPrivateKeyRec quartzScreenKeyRec;
 int aquaMenuBarHeight = 0;
-QuartzModeProcsPtr quartzProcs = NULL;
+static void
+defaultInitInput(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+}
+
+static void
+defaultShowFullscreen(Bool state)
+{
+    (void)state;
+}
+
+static void
+defaultSetRootless(Bool state)
+{
+    (void)state;
+    QuartzUpdateScreens();
+}
+
+static Bool
+defaultModeEventHandler(int screenNum, struct _XQuartzEvent *e,
+                        DeviceIntPtr dev)
+{
+    (void)screenNum;
+    (void)e;
+    (void)dev;
+    return FALSE;
+}
+
+static void
+defaultAccessibilityInit(void)
+{
+}
+
+static void
+defaultAccessibilityWindowsChanged(void)
+{
+}
+
+static void
+defaultAccessibilityFlush(void *pTimeout)
+{
+    (void)pTimeout;
+}
+
+static Bool
+defaultIsSymbolicHotkeyEvent(const void *eventRef)
+{
+    (void)eventRef;
+    return FALSE;
+}
+
+static Bool
+defaultIsX11Window(int windowNumber)
+{
+    (void)windowNumber;
+    return FALSE;
+}
+
+static Bool
+defaultActivateWindow(int windowNumber)
+{
+    (void)windowNumber;
+    return FALSE;
+}
+
+static Bool
+defaultIsPointInX11Window(int x, int y)
+{
+    (void)x;
+    (void)y;
+    return TRUE;
+}
+
+static void
+defaultHideWindows(Bool hide)
+{
+    (void)hide;
+}
+
+static Bool
+defaultAttachGLContext(void *glContext, DrawablePtr pDrawable)
+{
+    (void)glContext;
+    (void)pDrawable;
+    return FALSE;
+}
+
+static void
+defaultDetachGLContext(void *glContext)
+{
+    (void)glContext;
+}
+
+static QuartzModeProcsRec quartzActiveProcs = {
+    .InitInput = defaultInitInput,
+    .ShowFullscreen = defaultShowFullscreen,
+    .SetRootless = defaultSetRootless,
+    .ModeEventHandler = defaultModeEventHandler,
+    .AccessibilityInit = defaultAccessibilityInit,
+    .AccessibilityWindowsChanged = defaultAccessibilityWindowsChanged,
+    .AccessibilityFlush = defaultAccessibilityFlush,
+    .IsSymbolicHotkeyEvent = defaultIsSymbolicHotkeyEvent,
+    .IsX11Window = defaultIsX11Window,
+    .ActivateWindow = defaultActivateWindow,
+    .IsPointInX11Window = defaultIsPointInX11Window,
+    .HideWindows = defaultHideWindows,
+    .AttachGLContext = defaultAttachGLContext,
+    .DetachGLContext = defaultDetachGLContext,
+};
+static Bool quartzModeRegistered = FALSE;
+
+QuartzModeProcsPtr quartzProcs = &quartzActiveProcs;
+
+static Bool
+quartzValidateRequiredProcs(const QuartzModeProcsRec *procs)
+{
+    return procs != NULL &&
+           procs->DisplayInit != NULL &&
+           procs->AddScreen != NULL &&
+           procs->SetupScreen != NULL &&
+           procs->InitCursor != NULL &&
+           procs->SuspendScreen != NULL &&
+           procs->ResumeScreen != NULL &&
+           procs->AddPseudoramiXScreens != NULL &&
+           procs->UpdateScreen != NULL;
+}
+
+Bool
+QuartzRegisterModeProcs(const QuartzModeProcsRec *procs)
+{
+    if (!quartzValidateRequiredProcs(procs))
+        return FALSE;
+
+    quartzActiveProcs = *procs;
+
+    if (!quartzActiveProcs.InitInput)
+        quartzActiveProcs.InitInput = defaultInitInput;
+    if (!quartzActiveProcs.ShowFullscreen)
+        quartzActiveProcs.ShowFullscreen = defaultShowFullscreen;
+    if (!quartzActiveProcs.SetRootless)
+        quartzActiveProcs.SetRootless = defaultSetRootless;
+    if (!quartzActiveProcs.ModeEventHandler)
+        quartzActiveProcs.ModeEventHandler = defaultModeEventHandler;
+    if (!quartzActiveProcs.AccessibilityInit)
+        quartzActiveProcs.AccessibilityInit = defaultAccessibilityInit;
+    if (!quartzActiveProcs.AccessibilityWindowsChanged)
+        quartzActiveProcs.AccessibilityWindowsChanged = defaultAccessibilityWindowsChanged;
+    if (!quartzActiveProcs.AccessibilityFlush)
+        quartzActiveProcs.AccessibilityFlush = defaultAccessibilityFlush;
+    if (!quartzActiveProcs.IsSymbolicHotkeyEvent)
+        quartzActiveProcs.IsSymbolicHotkeyEvent = defaultIsSymbolicHotkeyEvent;
+    if (!quartzActiveProcs.IsX11Window)
+        quartzActiveProcs.IsX11Window = defaultIsX11Window;
+    if (!quartzActiveProcs.ActivateWindow)
+        quartzActiveProcs.ActivateWindow = defaultActivateWindow;
+    if (!quartzActiveProcs.IsPointInX11Window)
+        quartzActiveProcs.IsPointInX11Window = defaultIsPointInX11Window;
+    if (!quartzActiveProcs.HideWindows)
+        quartzActiveProcs.HideWindows = defaultHideWindows;
+    if (!quartzActiveProcs.AttachGLContext)
+        quartzActiveProcs.AttachGLContext = defaultAttachGLContext;
+    if (!quartzActiveProcs.DetachGLContext)
+        quartzActiveProcs.DetachGLContext = defaultDetachGLContext;
+
+    quartzProcs = &quartzActiveProcs;
+    quartzModeRegistered = TRUE;
+    return TRUE;
+}
 const char             *quartzOpenGLBundle = NULL;
 
 /* These are initialized by X11Application with default values set in NSUserDefaults+XQuartzDefaults */
@@ -121,8 +290,6 @@ QuartzAddScreen(int index,
 #endif /* __clang_analyzer__ */
 
     // do Quartz mode specific initialization
-    if (!quartzProcs || !quartzProcs->AddScreen)
-        return FALSE;
     return quartzProcs->AddScreen(index, pScreen);
 }
 
@@ -135,12 +302,11 @@ QuartzSetupScreen(int index,
                   ScreenPtr pScreen)
 {
     // do Quartz mode specific setup
-    if (!quartzProcs || !quartzProcs->SetupScreen ||
-        !quartzProcs->SetupScreen(index, pScreen))
+    if (!quartzProcs->SetupScreen(index, pScreen))
         return FALSE;
 
     // setup cursor support
-    if (!quartzProcs->InitCursor || !quartzProcs->InitCursor(pScreen))
+    if (!quartzProcs->InitCursor(pScreen))
         return FALSE;
 
 #if defined(RANDR)
@@ -167,8 +333,7 @@ QuartzBlockHandler(void *blockData, void *pTimeout)
     }
     poolToken = objc_autoreleasePoolPush();
 
-    if (quartzProcs && quartzProcs->AccessibilityFlush)
-        quartzProcs->AccessibilityFlush(pTimeout);
+    quartzProcs->AccessibilityFlush(pTimeout);
 }
 
 /*
@@ -218,23 +383,13 @@ QuartzInitOutput(int argc,
     if (!dixRegisterPrivateKey(&quartzScreenKeyRec, PRIVATE_SCREEN, 0))
         FatalError("Failed to alloc quartz screen private.\n");
 
-    if (!quartzProcs ||
-        !quartzProcs->DisplayInit ||
-        !quartzProcs->AddScreen ||
-        !quartzProcs->SetupScreen ||
-        !quartzProcs->InitCursor ||
-        !quartzProcs->SuspendScreen ||
-        !quartzProcs->ResumeScreen ||
-        !quartzProcs->AddPseudoramiXScreens ||
-        !quartzProcs->UpdateScreen) {
+    if (!quartzModeRegistered || !quartzValidateRequiredProcs(quartzProcs)) {
         FatalError("Quartz mode procs are not initialized.\n");
     }
 
     // Do display mode specific initialization
     quartzProcs->DisplayInit();
-
-    if (quartzProcs->AccessibilityInit)
-        quartzProcs->AccessibilityInit();
+    quartzProcs->AccessibilityInit();
 }
 
 /*
@@ -248,8 +403,7 @@ QuartzInitInput(int argc,
     X11ApplicationSetCanQuit(0);
     X11ApplicationServerReady();
     // Do final display mode specific initialization before handling events
-    if (quartzProcs && quartzProcs->InitInput)
-        quartzProcs->InitInput(argc, argv);
+    quartzProcs->InitInput(argc, argv);
 }
 
 void
@@ -262,8 +416,7 @@ QuartzUpdateScreens(void)
     BoxRec bounds;
 
     /* The global coordinates of every window change with the screen origins. */
-    if (quartzProcs && quartzProcs->AccessibilityWindowsChanged)
-        quartzProcs->AccessibilityWindowsChanged();
+    quartzProcs->AccessibilityWindowsChanged();
 
     if (noPseudoramiXExtension || screenInfo.numScreens != 1) {
         /* FIXME: if not using Xinerama, we have multiple screens, and
@@ -275,9 +428,6 @@ QuartzUpdateScreens(void)
     }
 
     pScreen = screenInfo.screens[0];
-
-    if (!quartzProcs || !quartzProcs->AddPseudoramiXScreens)
-        return;
 
     PseudoramiXResetScreens();
     quartzProcs->AddPseudoramiXScreens(&x, &y, &width, &height, pScreen);
@@ -331,8 +481,7 @@ QuartzUpdateScreens(void)
     e.u.configureNotify.override = pRoot->overrideRedirect;
     DeliverEvents(pRoot, &e, 1, NullWindow);
 
-    if (quartzProcs->UpdateScreen)
-        quartzProcs->UpdateScreen(pScreen);
+    quartzProcs->UpdateScreen(pScreen);
 
     /* PaintWindow needs to be called after UpdateScreen updates the screen pixmap */
     pScreen->PaintWindow(pRoot, &pRoot->borderClip, PW_BACKGROUND);
@@ -403,8 +552,7 @@ QuartzShowFullscreen(Bool state)
 
     XQuartzFullscreenVisible = state;
 
-    if (quartzProcs && quartzProcs->ShowFullscreen)
-        quartzProcs->ShowFullscreen(XQuartzFullscreenVisible);
+    quartzProcs->ShowFullscreen(XQuartzFullscreenVisible);
 
     /* Somehow the menubar manages to interfere with our event stream
      * in fullscreen mode, even though it's not visible.
@@ -425,10 +573,7 @@ QuartzSetRootless(Bool state)
 
     XQuartzIsRootless = state;
 
-    if (quartzProcs && quartzProcs->SetRootless)
-        quartzProcs->SetRootless(state);
-    else
-        QuartzUpdateScreens();
+    quartzProcs->SetRootless(state);
 
     X11ApplicationShowHideMenubar(TRUE);
 }
@@ -449,7 +594,7 @@ QuartzShow(void)
 
     XQuartzServerVisible = TRUE;
     for (i = 0; i < screenInfo.numScreens; i++) {
-        if (screenInfo.screens[i] && quartzProcs && quartzProcs->ResumeScreen) {
+        if (screenInfo.screens[i]) {
             quartzProcs->ResumeScreen(screenInfo.screens[i]);
         }
     }
@@ -471,7 +616,7 @@ QuartzHide(void)
 
     if (XQuartzServerVisible) {
         for (i = 0; i < screenInfo.numScreens; i++) {
-            if (screenInfo.screens[i] && quartzProcs && quartzProcs->SuspendScreen) {
+            if (screenInfo.screens[i]) {
                 quartzProcs->SuspendScreen(screenInfo.screens[i]);
             }
         }

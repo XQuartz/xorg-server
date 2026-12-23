@@ -416,8 +416,7 @@ window_cycle_hotkey(NSEvent *e, int *request)
             /* Must be an X window. Tell appkit windows to resign main/key */
             for_appkit = NO;
 
-            if (!x_active && quartzProcs && quartzProcs->IsX11Window &&
-                quartzProcs->IsX11Window([e windowNumber])) {
+            if (!x_active && quartzProcs->IsX11Window([e windowNumber])) {
                 if ([self respondsToSelector:@selector(_setKeyWindow:)] && [self respondsToSelector:@selector(_setMainWindow:)]) {
                     NSWindow *keyWindow = [self keyWindow];
                     if (keyWindow) {
@@ -499,7 +498,6 @@ window_cycle_hotkey(NSEvent *e, int *request)
                     for_appkit = NO;
                     DarwinSendDDXEvent(kXquartzControllerNotify, 1, cycle_request);
                 } else if (XQuartzEnableKeyEquivalents &&
-                           quartzProcs && quartzProcs->IsSymbolicHotkeyEvent &&
                            quartzProcs->IsSymbolicHotkeyEvent([e eventRef])) {
                     swallow_keycode = [e keyCode];
                     do_swallow = YES;
@@ -652,7 +650,6 @@ x11_front_window_id(void)
         int num = 0;
 
         if (numRef != NULL && CFNumberGetValue(numRef, kCFNumberIntType, &num)
-            && quartzProcs && quartzProcs->IsX11Window
             && quartzProcs->IsX11Window(num)) {
             ret = num;
             break;
@@ -672,11 +669,9 @@ x11_front_window_id(void)
      * request), so let the display mode activate the frontmost X11 window where
      * supported.
      */
-    if (quartzProcs && quartzProcs->ActivateWindow) {
-        int const wid = x11_front_window_id();
-        if (wid != 0)
-            activated = quartzProcs->ActivateWindow(wid);
-    }
+    int const wid = x11_front_window_id();
+    if (wid != 0)
+        activated = quartzProcs->ActivateWindow(wid);
 
     if (!activated)
         [NSApp activateIgnoringOtherApps:YES];
@@ -1393,7 +1388,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
          * The xpr Quartz mode is statically linked into this server.
          * Initialize all the Quartz functions.
          */
-        QuartzModeBundleInit();
+        if (!QuartzModeBundleInit())
+            FatalError("Could not initialize Quartz display mode.\n");
 
         /* Calculate the height of the menubar so we can avoid it. */
         RefreshMenuBarHeight(NO);
@@ -1758,8 +1754,7 @@ handle_mouse:
              * when another window is over us or we might show a tooltip)
              */
 
-            if (quartzProcs && quartzProcs->IsPointInX11Window &&
-                !quartzProcs->IsPointInX11Window(location.x, location.y))
+            if (!quartzProcs->IsPointInX11Window(location.x, location.y))
             {
                 bgMouseLocation = location;
                 bgMouseLocationUpdated = TRUE;

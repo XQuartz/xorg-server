@@ -347,8 +347,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         break;
 
     default:
-        if (!quartzProcs || !quartzProcs->ModeEventHandler ||
-            !quartzProcs->ModeEventHandler(screenNum, e, dev))
+        if (!quartzProcs->ModeEventHandler(screenNum, e, dev))
             ErrorF("Unknown application defined event type %d.\n", e->subtype);
     }
 }

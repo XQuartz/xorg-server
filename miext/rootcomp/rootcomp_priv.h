@@ -76,7 +76,7 @@ RootcompScreenPtr RootcompGetScreen(ScreenPtr pScreen);
 /** Register `DevPrivateKeyRec` keys used by `rootcomp.c` per generation. */
 Bool RootcompInitKeys(void);
 
-/* Wrapped ScreenRec window hooks implemented in rootcomp.c / rootcomp_screen.c */
+/* Wrapped ScreenRec window hooks implemented in rootcomp.c */
 Bool rootcomp_realize_window(WindowPtr pWin);
 Bool rootcomp_unrealize_window(WindowPtr pWin);
 Bool rootcomp_destroy_window(WindowPtr pWin);

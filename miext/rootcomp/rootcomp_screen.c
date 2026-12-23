@@ -29,6 +29,7 @@
 
 #include <stdlib.h>
 
+#include "extinit.h"
 #include "rootcomp.h"
 #include "rootcomp_priv.h"
 
@@ -65,23 +66,6 @@ RootcompSetIgnoreDamage(ScreenPtr pScreen, Bool ignore)
 
     if (pRcScreen)
         pRcScreen->ignore_damage = ignore;
-}
-
-void
-rootcomp_set_shape(WindowPtr pWin, int kind)
-{
-    ScreenPtr pScreen = pWin->drawable.pScreen;
-    RootcompScreenPtr pRcScreen = RootcompGetScreen(pScreen);
-    RootcompWindowPtr pRcWin = RootcompGetWindow(pWin);
-
-    pScreen->SetShape = pRcScreen->SetShape;
-    if (pScreen->SetShape)
-        (*pScreen->SetShape)(pWin, kind);
-    pRcScreen->SetShape = pScreen->SetShape;
-    pScreen->SetShape = rootcomp_set_shape;
-
-    if (pRcWin && pRcScreen->procs.SetShape)
-        pRcScreen->procs.SetShape(pRcWin, kind);
 }
 
 void
@@ -194,6 +178,9 @@ RootcompScreenInit(ScreenPtr pScreen,
     RootcompScreenPtr pRcScreen;
 
     if (!pScreen || !config || !procs)
+        return FALSE;
+
+    if (noCompositeExtension)
         return FALSE;
 
     if (!dixRegisterPrivateKey(&rootcomp_screen_private_key, PRIVATE_SCREEN, 0))

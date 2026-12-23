@@ -198,10 +198,8 @@ rootcomp_source_validate(DrawablePtr pDrawable, int x, int y, int width, int hei
         if (!RegionNotEmpty(pRcWin->pChildDamage))
             rootcomp_need_source_validate_dec(RootcompGetScreen(pScreen));
 
-#if defined(COMPOSITE)
         if (dst_pix->screen_x || dst_pix->screen_y)
             RegionTranslate(&region, -dst_pix->screen_x, -dst_pix->screen_y);
-#endif
 
         pbox = RegionRects(&region);
         nbox = RegionNumRects(&region);
@@ -481,9 +479,7 @@ rootcomp_dispose_window_internal(RootcompWindowPtr pRcWin, Bool notify_ddx)
 
     rootcomp_unregister_damage(pRcWin);
 
-#ifdef COMPOSITE
     compUnredirectWindow(serverClient, pWin, CompositeRedirectManual);
-#endif
 
     if (notify_ddx && pRcScreen->procs.DestroyWindow)
         pRcScreen->procs.DestroyWindow(pRcWin);
@@ -540,9 +536,7 @@ rootcomp_create_window(WindowPtr pWin, Bool check_should_manage)
      * rootcomp_set_window_pixmap suppresses re-entrant DDX callbacks while
      * ddx_priv is still NULL.
      */
-#ifdef COMPOSITE
     compRedirectWindow(serverClient, pWin, CompositeRedirectManual);
-#endif
     pRcWin->pPixmap = (*pScreen->GetWindowPixmap)(pWin);
 
     if (pRcScreen->procs.CreateWindow) {
@@ -603,10 +597,8 @@ RootcompSetPixmapInternal(WindowPtr pWin, PixmapPtr pPixmap)
     visit.old = (*pScreen->GetWindowPixmap)(pWin);
     visit.new = pPixmap;
 
-#ifdef COMPOSITE
     pPixmap->screen_x = visit.old->screen_x;
     pPixmap->screen_y = visit.old->screen_y;
-#endif
 
     pRcScreen->internal_pixmap_swap = TRUE;
     TraverseTree(pWin, rootcomp_set_pixmap_visit_window, &visit);
@@ -632,7 +624,6 @@ rootcomp_realize_window(WindowPtr pWin)
     if (!ret)
         return FALSE;
 
-#ifdef COMPOSITE
     /* In rootless mode, keep the Composite Overlay Window unmapped. */
     if (pRcScreen->config.suppress_cow) {
         CompScreenPtr comp_screen = GetCompScreen(pScreen);
@@ -642,7 +633,6 @@ rootcomp_realize_window(WindowPtr pWin)
             return TRUE;
         }
     }
-#endif
 
     /* In rootless mode, reset root clip lists to empty so root painting never
      * touches a screen framebuffer while winSize covers the virtual screen.
@@ -660,10 +650,8 @@ rootcomp_realize_window(WindowPtr pWin)
         RegionNull(&pWin->borderClip);
     }
 
-#ifdef COMPOSITE
     if (pRcScreen->config.redirect_subwindows && !pWin->parent)
         compRedirectSubwindows(serverClient, pWin, CompositeRedirectManual);
-#endif
 
     rootcomp_create_window(pWin, TRUE);
 
@@ -969,6 +957,23 @@ rootcomp_move_window(WindowPtr pWin,
         (pWin == pRcWin->pWin || RootcompIsToplevel(pWin)) &&
         pRcScreen->procs.MoveWindow)
         pRcScreen->procs.MoveWindow(pRcWin, x, y);
+}
+
+void
+rootcomp_set_shape(WindowPtr pWin, int kind)
+{
+    ScreenPtr pScreen = pWin->drawable.pScreen;
+    RootcompScreenPtr pRcScreen = RootcompGetScreen(pScreen);
+    RootcompWindowPtr pRcWin = RootcompGetWindow(pWin);
+
+    pScreen->SetShape = pRcScreen->SetShape;
+    if (pScreen->SetShape)
+        (*pScreen->SetShape)(pWin, kind);
+    pRcScreen->SetShape = pScreen->SetShape;
+    pScreen->SetShape = rootcomp_set_shape;
+
+    if (pRcWin && pRcScreen->procs.SetShape)
+        pRcScreen->procs.SetShape(pRcWin, kind);
 }
 
 Bool

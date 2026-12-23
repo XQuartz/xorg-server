@@ -457,8 +457,6 @@ xprUpdateScreen(ScreenPtr pScreen)
     rootlessGlobalOffsetX = darwinMainScreenX;
     rootlessGlobalOffsetY = darwinMainScreenY;
 
-    AppleWMSetScreenOrigin(pScreen->root);
-
     RootlessMoveWindows(pScreen);
     RootlessUpdateScreenPixmap(pScreen);
 }

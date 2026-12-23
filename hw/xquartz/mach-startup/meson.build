@@ -27,7 +27,6 @@ xquartz_defs = [
 x11appdir = bundle_root / 'Contents/MacOS'
 
 x11_bin_deps = [
-     meson.get_compiler('c').find_library('Xplugin'),
      dependency('Carbon', method: 'extraframework'),
      cocoa,
      dependency('CoreAudio', method: 'extraframework'),

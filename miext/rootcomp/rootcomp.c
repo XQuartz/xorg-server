@@ -399,7 +399,8 @@ rootcomp_window_is_wm_window(WindowPtr pWin)
     if (!pRcScreen || !pRcScreen->config.track_wm_windows)
         return FALSE;
 
-    if (CLIENT_ID(pWin->drawable.id) == pRcScreen->wm_client_id)
+    if (pRcScreen->wm_client_id != 0 &&
+        CLIENT_ID(pWin->drawable.id) == pRcScreen->wm_client_id)
         return TRUE;
 
     is_wm_window = dixLookupPrivate(&pWin->devPrivates, &rootcomp_wm_window_private_key);
@@ -815,10 +816,13 @@ rootcomp_change_window_attributes(WindowPtr pWin, unsigned long mask)
 
     if (pRcScreen->config.track_wm_windows &&
         pWin == pScreen->root && (mask & CWEventMask)) {
+        int wm_client_id = 0;
+
         for (others = wOtherClients(pWin); others; others = others->next) {
             if (others->mask & (SubstructureRedirectMask | ResizeRedirectMask))
-                pRcScreen->wm_client_id = CLIENT_ID(others->resource);
+                wm_client_id = CLIENT_ID(others->resource);
         }
+        pRcScreen->wm_client_id = wm_client_id;
     }
 
     if (pRcScreen->procs.ChangeWindowAttributes) {
@@ -914,6 +918,7 @@ rootcomp_reparent_window(WindowPtr pWin, WindowPtr pPriorParent)
     current_client = GetCurrentClient();
     if (!parent || !parent->parent ||
         !current_client ||
+        pRcScreen->wm_client_id == 0 ||
         current_client->index != pRcScreen->wm_client_id)
         return;
 

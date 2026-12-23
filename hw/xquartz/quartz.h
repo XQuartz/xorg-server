@@ -40,6 +40,7 @@
 #include "screenint.h"
 #include "window.h"
 #include "pixmap.h"
+#include "input.h"
 
 /*------------------------------------------
    Quartz display mode function types
@@ -72,6 +73,19 @@ typedef void (*AddPseudoramiXScreensProc)
 typedef void (*UpdateScreenProc)(ScreenPtr pScreen);
 typedef void (*ShowFullscreenProc)(Bool state);
 typedef void (*SetRootlessProc)(Bool state);
+
+/*
+ * Event handling
+ */
+typedef Bool (*ModeEventHandlerProc)(int screenNum, XQuartzEvent *e,
+                                     DeviceIntPtr dev);
+
+/*
+ * Accessibility support
+ */
+typedef void (*AccessibilityInitProc)(void);
+typedef void (*AccessibilityWindowsChangedProc)(void);
+typedef void (*AccessibilityFlushProc)(void *pTimeout);
 
 /*
  * Rootless helper functions
@@ -111,6 +125,12 @@ typedef struct _QuartzModeProcs {
     UpdateScreenProc UpdateScreen;
     ShowFullscreenProc ShowFullscreen;
     SetRootlessProc SetRootless;
+
+    ModeEventHandlerProc ModeEventHandler;
+
+    AccessibilityInitProc AccessibilityInit;
+    AccessibilityWindowsChangedProc AccessibilityWindowsChanged;
+    AccessibilityFlushProc AccessibilityFlush;
 
     IsX11WindowProc IsX11Window;
     HideWindowsProc HideWindows;

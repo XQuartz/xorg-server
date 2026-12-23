@@ -35,6 +35,7 @@
 
 #include "inputstr.h"
 #include "quartz.h"
+#include "quartzAccessibility.h"
 #include "quartzRandR.h"
 #include "xpr.h"
 #include <pthread.h>
@@ -543,6 +544,10 @@ static QuartzModeProcsRec xprModeProcs = {
     xprUpdateScreen,
     xprShowFullscreen,
     xprSetRootless,
+    QuartzModeEventHandler,
+    QuartzAccessibilityInit,
+    QuartzAccessibilityWindowsChanged,
+    QuartzAccessibilityFlush,
     xprIsX11Window,
     xprHideWindows,
     RootlessFrameForWindow,

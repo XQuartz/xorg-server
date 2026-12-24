@@ -1800,9 +1800,7 @@ _XkbCopyGeom(XkbDescPtr src, XkbDescPtr dst)
 
         /* doodads */
         if (dst->geom->num_doodads) {
-            for (i = src->geom->num_doodads,
-                 ddoodad = dst->geom->doodads +
-                 src->geom->num_doodads;
+            for (i = 0, ddoodad = dst->geom->doodads;
                  i < dst->geom->num_doodads; i++, ddoodad++) {
                 if (ddoodad->any.type == XkbTextDoodad) {
                     free(ddoodad->text.text);

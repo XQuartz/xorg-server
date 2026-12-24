@@ -337,7 +337,7 @@ static void
 DarwinKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
                         int keyRepeatValue)
 {
-    if (initialKeyRepeatValue == 300000) { // off
+    if (initialKeyRepeatValue == 300000 || keyRepeatValue == 300000) { // off
         /* Turn off repeats globally */
         XkbSetRepeatKeys(pDev, -1, AutoRepeatModeOff);
     }
@@ -388,12 +388,42 @@ DarwinKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
     }
 }
 
+/* Read a key repeat preference (in 15 ms ticks) from GlobalPreferences.
+ * macOS stores these values as floats, which CFPreferencesGetAppIntegerValue()
+ * rejects as an invalid format, so read them as CFNumber values instead.
+ * Fall back to defaultValue if the key is missing or outside [1, 1000000].
+ */
+static CFIndex
+DarwinKeyboardReadRepeatValue(CFStringRef key, CFIndex defaultValue)
+{
+    CFPropertyListRef value = CFPreferencesCopyAppValue(key, CFSTR(".GlobalPreferences"));
+    double ticks;
+    CFIndex result = defaultValue;
+
+    if (value) {
+        if (CFGetTypeID(value) == CFNumberGetTypeID() &&
+            CFNumberGetValue(value, kCFNumberDoubleType, &ticks) && ticks >= 1.0 && ticks <= 1000000.0)
+            result = (CFIndex)(ticks + 0.5);
+        CFRelease(value);
+    }
+
+    return result;
+}
+
+static void
+DarwinKeyboardReadRepeat(CFIndex *initialKeyRepeatValue, CFIndex *keyRepeatValue)
+{
+    (void)CFPreferencesAppSynchronize(CFSTR(".GlobalPreferences"));
+
+    *initialKeyRepeatValue = DarwinKeyboardReadRepeatValue(CFSTR("InitialKeyRepeat"), 35);
+    *keyRepeatValue = DarwinKeyboardReadRepeatValue(CFSTR("KeyRepeat"), 6);
+}
+
 void
 DarwinKeyboardReloadHandler(void)
 {
     KeySymsRec keySyms;
     CFIndex initialKeyRepeatValue, keyRepeatValue;
-    BOOL ok;
     DeviceIntPtr pDev;
     const char *xmodmap = PROJECTROOT "/bin/xmodmap";
     const char *sysmodmap = PROJECTROOT "/lib/X11/xinit/.Xmodmap";
@@ -402,22 +432,7 @@ DarwinKeyboardReloadHandler(void)
 
     DEBUG_LOG("DarwinKeyboardReloadHandler\n");
 
-    /* Get our key repeat settings from GlobalPreferences */
-    (void)CFPreferencesAppSynchronize(CFSTR(".GlobalPreferences"));
-
-    initialKeyRepeatValue =
-        CFPreferencesGetAppIntegerValue(CFSTR("InitialKeyRepeat"),
-                                        CFSTR(".GlobalPreferences"), &ok);
-    if (!ok)
-        initialKeyRepeatValue = 35;
-
-    keyRepeatValue = CFPreferencesGetAppIntegerValue(CFSTR(
-                                                         "KeyRepeat"),
-                                                     CFSTR(
-                                                         ".GlobalPreferences"),
-                                                     &ok);
-    if (!ok)
-        keyRepeatValue = 6;
+    DarwinKeyboardReadRepeat(&initialKeyRepeatValue, &keyRepeatValue);
 
     pthread_mutex_lock(&keyInfo_mutex);
     {

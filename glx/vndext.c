@@ -195,6 +195,9 @@ GLXReset(ExtensionEntry *extEntry)
 {
     // xf86Msg(X_INFO, "GLX: GLXReset\n");
 
+    /* serverClient never reaches ClientStateGone, so free its data here */
+    GlxFreeClientData(serverClient);
+
     GlxVendorExtensionReset(extEntry);
     GlxDispatchReset();
     GlxMappingReset();

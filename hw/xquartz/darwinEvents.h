@@ -87,6 +87,7 @@ enum {
     kXquartzWindowState,      // window visibility state has changed
     kXquartzWindowMoved,      // window has moved on screen
     kXquartzAccessibilityAction, // do an accessibility action on a managed window
+    kXquartzReloadKeyRepeat,  // reload the system key repeat settings
 };
 
 /* Send one of the above events to the server thread. */

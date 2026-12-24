@@ -345,6 +345,7 @@ DarwinKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
         int i;
         XkbControlsPtr ctrl;
         XkbControlsRec old;
+        xkbControlsNotify cn = { 0 };
 
         /* Turn on repeats globally */
         XkbSetRepeatKeys(pDev, -1, AutoRepeatModeOn);
@@ -385,6 +386,9 @@ DarwinKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
 
         /* And now we notify the puppies about the changes */
         XkbDDXChangeControls(pDev, &old, ctrl);
+
+        if (XkbComputeControlsNotify(pDev, &old, ctrl, &cn, FALSE))
+            XkbSendControlsNotify(pDev, &cn);
     }
 }
 
@@ -419,6 +423,53 @@ DarwinKeyboardReadRepeat(CFIndex *initialKeyRepeatValue, CFIndex *keyRepeatValue
     *keyRepeatValue = DarwinKeyboardReadRepeatValue(CFSTR("KeyRepeat"), 6);
 }
 
+/* Last applied system repeat values; accessed only on the server thread. */
+static Bool hasLastKeyRepeat = FALSE;
+static CFIndex lastInitialKeyRepeatValue, lastKeyRepeatValue;
+
+/* Apply the repeat values to darwinKeyboard and the core keyboards.
+ * The caller must hold keyInfo_mutex.
+ */
+static void
+DarwinKeyboardApplyRepeatLocked(CFIndex initialKeyRepeatValue, CFIndex keyRepeatValue)
+{
+    DeviceIntPtr pDev;
+
+    hasLastKeyRepeat = TRUE;
+    lastInitialKeyRepeatValue = initialKeyRepeatValue;
+    lastKeyRepeatValue = keyRepeatValue;
+
+    DarwinKeyboardSetRepeat(darwinKeyboard, initialKeyRepeatValue, keyRepeatValue);
+
+    for (pDev = inputInfo.devices; pDev; pDev = pDev->next) {
+        if (pDev != darwinKeyboard && (pDev->coreEvents || pDev == inputInfo.keyboard) && pDev->key)
+            DarwinKeyboardSetRepeat(pDev, initialKeyRepeatValue, keyRepeatValue);
+    }
+}
+
+/* Reapply only when the system values differ from the last applied values,
+ * preserving overrides set by clients (e.g. via xset). Called only on the
+ * server thread, so reading the cached values does not require keyInfo_mutex.
+ */
+void
+DarwinKeyboardReloadRepeat(void)
+{
+    CFIndex initialKeyRepeatValue, keyRepeatValue;
+
+    DarwinKeyboardReadRepeat(&initialKeyRepeatValue, &keyRepeatValue);
+
+    if (hasLastKeyRepeat &&
+        initialKeyRepeatValue == lastInitialKeyRepeatValue &&
+        keyRepeatValue == lastKeyRepeatValue)
+        return;
+
+    pthread_mutex_lock(&keyInfo_mutex);
+    {
+        if (darwinKeyboard && darwinKeyboard->key)
+            DarwinKeyboardApplyRepeatLocked(initialKeyRepeatValue, keyRepeatValue);
+    } pthread_mutex_unlock(&keyInfo_mutex);
+}
+
 void
 DarwinKeyboardReloadHandler(void)
 {
@@ -447,8 +498,6 @@ DarwinKeyboardReloadHandler(void)
         XkbApplyMappingChange(darwinKeyboard, &keySyms, keySyms.minKeyCode,
                               keySyms.maxKeyCode - keySyms.minKeyCode + 1,
                               keyInfo.modMap, serverClient);
-        DarwinKeyboardSetRepeat(darwinKeyboard, initialKeyRepeatValue,
-                                keyRepeatValue);
 
         /* Apply the mappings to the core keyboard */
         for (pDev = inputInfo.devices; pDev; pDev = pDev->next) {
@@ -459,10 +508,10 @@ DarwinKeyboardReloadHandler(void)
                     keySyms.maxKeyCode -
                     keySyms.minKeyCode + 1,
                     keyInfo.modMap, serverClient);
-                DarwinKeyboardSetRepeat(pDev, initialKeyRepeatValue,
-                                        keyRepeatValue);
             }
         }
+
+        DarwinKeyboardApplyRepeatLocked(initialKeyRepeatValue, keyRepeatValue);
     } pthread_mutex_unlock(&keyInfo_mutex);
 
     /* Modify with xmodmap */

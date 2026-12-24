@@ -941,8 +941,11 @@ QuartsResyncKeymap(Bool sendDDXEvent)
     pthread_mutex_unlock(&keyInfo_mutex);
 
     /* Tell server thread to deal with new keyInfo */
-    if (sendDDXEvent)
-        DarwinSendDDXEvent(kXquartzReloadKeymap, 0);
+    if (sendDDXEvent) {
+        XQuartzPerformOnX11Thread(^{
+            DarwinKeyboardReloadHandler();
+        });
+    }
 
     return retval;
 }

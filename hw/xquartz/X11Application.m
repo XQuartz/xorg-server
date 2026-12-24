@@ -43,6 +43,7 @@
 #include "darwinEvents.h"
 #include "quartzKeyboard.h"
 #include <X11/extensions/applewmconst.h>
+#include "applewmExt.h"
 #include "micmap.h"
 #include "exglobals.h"
 
@@ -297,12 +298,18 @@ QuartzModeBundleInit(void);
                                     0.0, 0.0);
             bgMouseLocationUpdated = FALSE;
         }
-        DarwinSendDDXEvent(kXquartzActivate, 0);
+        XQuartzPerformOnX11Thread(^{
+            DEBUG_LOG("kXquartzActivate\n");
+            QuartzShow();
+            AppleWMSendEvent(AppleWMActivationNotify,
+                             AppleWMActivationNotifyMask,
+                             AppleWMIsActive, 0);
 
-        /* Clicking an X11 window activates X11 without posting
-         * NSApplicationDidBecomeActiveNotification.
-         */
-        DarwinSendDDXEvent(kXquartzReloadKeyRepeat, 0);
+			/* Clicking an X11 window activates X11 without posting
+			 * NSApplicationDidBecomeActiveNotification.
+			 */
+			DarwinSendDDXEvent(kXquartzReloadKeyRepeat, 0);
+        });
     }
     else {
 
@@ -315,7 +322,13 @@ QuartzModeBundleInit(void);
         DarwinInputReleaseButtonsAndKeys(darwinTabletStylus);
         DarwinInputReleaseButtonsAndKeys(darwinTabletEraser);
 
-        DarwinSendDDXEvent(kXquartzDeactivate, 0);
+        XQuartzPerformOnX11Thread(^{
+            DEBUG_LOG("kXquartzDeactivate\n");
+            AppleWMSendEvent(AppleWMActivationNotify,
+                             AppleWMActivationNotifyMask,
+                             AppleWMIsInactive, 0);
+            QuartzHide();
+        });
     }
 
     self.x_active = state;
@@ -546,7 +559,7 @@ window_cycle_hotkey(NSEvent *e, int *request)
                     do_swallow = YES;
                     for_x = NO;
                     for_appkit = NO;
-                    DarwinSendDDXEvent(kXquartzToggleFullscreen, 0);
+                    [self.controller toggle_fullscreen:nil];
                 }
                 else {
                     /* No kit window is focused, so send it to X. */
@@ -615,7 +628,12 @@ window_cycle_hotkey(NSEvent *e, int *request)
                  *       none active.
                  */
                 if ([e data2] & 0x10) {         // 0x10 (bfCPSOrderAllWindowsForward) is set when we use cmd-tab or the dock icon
-                    DarwinSendDDXEvent(kXquartzBringAllToFront, 1, order_all_windows);
+                    XQuartzPerformOnX11Thread(^{
+                        DEBUG_LOG("kXquartzBringAllToFront\n");
+                        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                            xp_window_bring_all_to_front();
+                        });
+                    });
                 }
             }
             break;
@@ -1143,8 +1161,12 @@ force_quit_title(NSString *title)
 /* This will end up at the end of the responder chain. */
 - (void) copy:sender
 {
-    DarwinSendDDXEvent(kXquartzPasteboardNotify, 1,
-                       AppleWMCopyToPasteboard);
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzPasteboardNotify\n");
+        AppleWMSendEvent(AppleWMPasteboardNotify,
+                         AppleWMPasteboardNotifyMask,
+                         AppleWMCopyToPasteboard, 0);
+    });
 }
 
 @end
@@ -1978,7 +2000,9 @@ handle_mouse:
          */
         static int force_resync_keymap = YES;
         if (force_resync_keymap) {
-            DarwinSendDDXEvent(kXquartzReloadKeymap, 0);
+            XQuartzPerformOnX11Thread(^{
+                DarwinKeyboardReloadHandler();
+            });
             force_resync_keymap = NO;
         }
     }

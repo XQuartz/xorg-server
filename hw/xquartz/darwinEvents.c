@@ -73,6 +73,7 @@
 #include <time.h>
 
 #include <IOKit/hidsystem/IOLLEvent.h>
+#include <CoreFoundation/CoreFoundation.h>
 
 #include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"
@@ -268,76 +269,8 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
                          e->data[1]);
         break;
 
-    case kXquartzPasteboardNotify:
-        DEBUG_LOG("kXquartzPasteboardNotify\n");
-        AppleWMSendEvent(AppleWMPasteboardNotify,
-                         AppleWMPasteboardNotifyMask,
-                         e->data[0],
-                         e->data[1]);
-        break;
-
-    case kXquartzActivate:
-        DEBUG_LOG("kXquartzActivate\n");
-        QuartzShow();
-        AppleWMSendEvent(AppleWMActivationNotify,
-                         AppleWMActivationNotifyMask,
-                         AppleWMIsActive, 0);
-        break;
-
-    case kXquartzDeactivate:
-        DEBUG_LOG("kXquartzDeactivate\n");
-        AppleWMSendEvent(AppleWMActivationNotify,
-                         AppleWMActivationNotifyMask,
-                         AppleWMIsInactive, 0);
-        QuartzHide();
-        break;
-
-    case kXquartzReloadPreferences:
-        DEBUG_LOG("kXquartzReloadPreferences\n");
-        AppleWMSendEvent(AppleWMActivationNotify,
-                         AppleWMActivationNotifyMask,
-                         AppleWMReloadPreferences, 0);
-        break;
-
-    case kXquartzToggleFullscreen:
-        DEBUG_LOG("kXquartzToggleFullscreen\n");
-        if (XQuartzIsRootless)
-            ErrorF(
-                "Ignoring kXquartzToggleFullscreen because of rootless mode.");
-        else
-            QuartzRandRToggleFullscreen();
-        break;
-
-    case kXquartzSetRootless:
-        DEBUG_LOG("kXquartzSetRootless\n");
-        if (e->data[0]) {
-            QuartzRandRSetFakeRootless();
-        }
-        else {
-            QuartzRandRSetFakeFullscreen(FALSE);
-        }
-        break;
-
     case kXquartzSetRootClip:
         QuartzSetRootClip(e->data[0]);
-        break;
-
-    case kXquartzQuit:
-        GiveUp(0);
-        break;
-
-    case kXquartzSpaceChanged:
-        DEBUG_LOG("kXquartzSpaceChanged\n");
-        QuartzSpaceChanged(e->data[0]);
-        break;
-
-    case kXquartzListenOnOpenFD:
-        ErrorF("Calling ListenOnOpenFD() for new fd: %d\n", (int)e->data[0]);
-        ListenOnOpenFD((int)e->data[0], 1);
-        break;
-
-    case kXquartzReloadKeymap:
-        DarwinKeyboardReloadHandler();
         break;
 
     case kXquartzReloadKeyRepeat:
@@ -399,13 +332,26 @@ DarwinProcessFDAdditionQueue_thread(void *args)
     pthread_mutex_lock(&fd_add_lock);
     while (true) {
         while (fd_add_count) {
-            DarwinSendDDXEvent(kXquartzListenOnOpenFD, 1,
-                               fd_add[--fd_add_count]);
+            int fd = fd_add[--fd_add_count];
+            XQuartzPerformOnX11Thread(^{
+                ErrorF("Calling ListenOnOpenFD() for new fd: %d\n", fd);
+                ListenOnOpenFD(fd, 1);
+            });
         }
         pthread_cond_wait(&fd_add_ready_cond, &fd_add_lock);
     }
 
     return NULL;
+}
+
+static CFRunLoopRef gX11RunLoop = NULL;
+
+void
+XQuartzInitRunLoop(void)
+{
+    if (!gX11RunLoop) {
+        gX11RunLoop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
+    }
 }
 
 Bool
@@ -425,6 +371,8 @@ DarwinEQInit(void)
     /* The server frees its timers at reset. */
     displayChangeTimer = NULL;
     displayChangePending = FALSE;
+
+    XQuartzInitRunLoop();
 
     mieqInit();
     mieqSetHandler(ET_XQuartz, DarwinEventHandler);
@@ -469,6 +417,33 @@ DarwinPokeEQ(void)
     char nullbyte = 0;
     //  <daniels> oh, i ... er ... christ.
     write(darwinEventWriteFD, &nullbyte, sizeof(nullbyte));
+}
+
+void
+XQuartzPerformOnX11Thread(dispatch_block_t block)
+{
+    if (!block || !gX11RunLoop)
+        return;
+
+    if (CFRunLoopGetCurrent() == gX11RunLoop) {
+        block();
+        return;
+    }
+
+    CFRunLoopPerformBlock(gX11RunLoop, kCFRunLoopDefaultMode, block);
+    CFRunLoopWakeUp(gX11RunLoop);
+    DarwinPokeEQ();
+}
+
+void
+XQuartzPumpRunLoop(void)
+{
+    if (!gX11RunLoop || CFRunLoopGetCurrent() != gX11RunLoop)
+        return;
+
+    while (CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true) == kCFRunLoopRunHandledSource) {
+        /* Drain all pending blocks */
+    }
 }
 
 void

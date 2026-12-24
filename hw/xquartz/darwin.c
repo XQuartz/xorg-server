@@ -170,6 +170,20 @@ DarwinPrintBanner(void)
     ErrorF("X.Org X Server %s\n", XSERVER_VERSION);
 }
 
+static Bool
+DarwinCloseScreen(ScreenPtr pScreen)
+{
+    DarwinFramebufferPtr dfb = SCREEN_PRIV(pScreen);
+    Bool ret;
+
+    pScreen->CloseScreen = dfb->CloseScreen;
+    ret = pScreen->CloseScreen(pScreen);
+
+    dixSetPrivate(&pScreen->devPrivates, darwinScreenKey, NULL);
+    free(dfb);
+    return ret;
+}
+
 /*
  * DarwinScreenInit
  *  This is a callback from dix during AddScreen() from InitOutput().
@@ -269,6 +283,9 @@ DarwinScreenInit(ScreenPtr pScreen, int argc, char **argv)
 
     pScreen->x = dfb->x;
     pScreen->y = dfb->y;
+
+    dfb->CloseScreen = pScreen->CloseScreen;
+    pScreen->CloseScreen = DarwinCloseScreen;
 
     /*    ErrorF("Screen %d added: %dx%d @ (%d,%d)\n",
        index, dfb->width, dfb->height, dfb->x, dfb->y); */

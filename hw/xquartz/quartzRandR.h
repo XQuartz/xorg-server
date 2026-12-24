@@ -49,6 +49,7 @@ typedef struct {
     int displayCount;
     CGDirectDisplayID *displayIDs;
     QuartzModeInfo rootlessMode, fullscreenMode, currentMode;
+    CloseScreenProcPtr CloseScreen;
 } QuartzScreenRec, *QuartzScreenPtr;
 
 #define QUARTZ_PRIV(pScreen) \

@@ -53,6 +53,7 @@ typedef void (*ClipNotifyPtr)(WindowPtr, int, int);
 typedef struct {
     CopyWindowProcPtr CopyWindow;
     ClipNotifyProcPtr ClipNotify;
+    CloseScreenProcPtr CloseScreen;
 } DRIWrappedFuncsRec, *DRIWrappedFuncsPtr;
 
 typedef struct {
@@ -70,7 +71,7 @@ DRIScreenInit(ScreenPtr pScreen);
 extern Bool
 DRIFinishScreenInit(ScreenPtr pScreen);
 
-extern void
+extern Bool
 DRICloseScreen(ScreenPtr pScreen);
 
 extern Bool

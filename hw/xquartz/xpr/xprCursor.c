@@ -54,6 +54,7 @@ typedef struct {
     int cursorVisible;
     QueryBestSizeProcPtr QueryBestSize;
     miPointerSpriteFuncPtr spriteFuncs;
+    CloseScreenProcPtr CloseScreen;
 } QuartzCursorScreenRec, *QuartzCursorScreenPtr;
 
 static DevPrivateKeyRec darwinCursorScreenKeyRec;
@@ -333,6 +334,9 @@ QuartzCursorQueryBestSize(int class, unsigned short *width,
     }
 }
 
+static Bool
+QuartzCursorCloseScreen(ScreenPtr pScreen);
+
 /*
  * QuartzInitCursor
  *  Initialize cursor support
@@ -370,8 +374,25 @@ QuartzInitCursor(ScreenPtr pScreen)
     PointPriv->spriteFuncs->SetCursor = QuartzSetCursor;
     PointPriv->spriteFuncs->MoveCursor = QuartzMoveCursor;
 
+    ScreenPriv->CloseScreen = pScreen->CloseScreen;
+    pScreen->CloseScreen = QuartzCursorCloseScreen;
+
     ScreenPriv->cursorVisible = TRUE;
     return TRUE;
+}
+
+static Bool
+QuartzCursorCloseScreen(ScreenPtr pScreen)
+{
+    QuartzCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
+    Bool ret;
+
+    pScreen->CloseScreen = ScreenPriv->CloseScreen;
+    ret = pScreen->CloseScreen(pScreen);
+
+    dixSetPrivate(&pScreen->devPrivates, darwinCursorScreenKey, NULL);
+    free(ScreenPriv);
+    return ret;
 }
 
 /*

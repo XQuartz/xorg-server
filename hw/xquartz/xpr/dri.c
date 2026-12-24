@@ -143,20 +143,26 @@ DRIFinishScreenInit(ScreenPtr pScreen)
     pDRIPriv->wrap.ClipNotify = pScreen->ClipNotify;
     pScreen->ClipNotify = DRIClipNotify;
 
+    pDRIPriv->wrap.CloseScreen = pScreen->CloseScreen;
+    pScreen->CloseScreen = DRICloseScreen;
+
     //    ErrorF("[DRI] screen %d installation complete\n", pScreen->myNum);
 
     return DRIWrapInit(pScreen);
 }
 
-void
+Bool
 DRICloseScreen(ScreenPtr pScreen)
 {
     DRIScreenPrivPtr pDRIPriv = DRI_SCREEN_PRIV(pScreen);
+    Bool ret;
 
-    if (pDRIPriv && pDRIPriv->directRenderingSupport) {
-        free(pDRIPriv);
-        dixSetPrivate(&pScreen->devPrivates, DRIScreenPrivKey, NULL);
-    }
+    pScreen->CloseScreen = pDRIPriv->wrap.CloseScreen;
+    ret = pScreen->CloseScreen(pScreen);
+
+    dixSetPrivate(&pScreen->devPrivates, DRIScreenPrivKey, NULL);
+    free(pDRIPriv);
+    return ret;
 }
 
 Bool

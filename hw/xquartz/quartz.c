@@ -106,6 +106,21 @@ int32_t XQuartzShieldingWindowLevel = 0;
    ===========================================================================
  */
 
+static Bool
+QuartzCloseScreen(ScreenPtr pScreen)
+{
+    QuartzScreenPtr displayInfo = QUARTZ_PRIV(pScreen);
+    Bool ret;
+
+    pScreen->CloseScreen = displayInfo->CloseScreen;
+    ret = pScreen->CloseScreen(pScreen);
+
+    dixSetPrivate(&pScreen->devPrivates, quartzScreenKey, NULL);
+    free(displayInfo->displayIDs);
+    free(displayInfo);
+    return ret;
+}
+
 /*
  * QuartzAddScreen
  *  Do mode dependent initialization of each screen for Quartz.
@@ -135,6 +150,10 @@ Bool
 QuartzSetupScreen(int index,
                   ScreenPtr pScreen)
 {
+    // fbScreenInit does not chain CloseScreen, so wrap after it
+    QUARTZ_PRIV(pScreen)->CloseScreen = pScreen->CloseScreen;
+    pScreen->CloseScreen = QuartzCloseScreen;
+
     // do Quartz mode specific setup
     if (!quartzProcs->SetupScreen(index, pScreen))
         return FALSE;

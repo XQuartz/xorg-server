@@ -45,6 +45,7 @@ typedef struct {
     Pixel redMask;
     Pixel greenMask;
     Pixel blueMask;
+    CloseScreenProcPtr CloseScreen;
 } DarwinFramebufferRec, *DarwinFramebufferPtr;
 
 #define MASK_LH(l, h)       (((1 << (1 + (h) - (l))) - 1) << (l))

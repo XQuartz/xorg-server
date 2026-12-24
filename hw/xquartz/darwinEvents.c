@@ -340,6 +340,11 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         DarwinKeyboardReloadHandler();
         break;
 
+    case kXquartzReloadKeyRepeat:
+        DEBUG_LOG("kXquartzReloadKeyRepeat\n");
+        DarwinKeyboardReloadRepeat();
+        break;
+
     case kXquartzDisplayChanged:
         DEBUG_LOG("kXquartzDisplayChanged\n");
         DarwinDisplayChanged(GetTimeInMillis());

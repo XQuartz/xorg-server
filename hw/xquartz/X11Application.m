@@ -278,6 +278,11 @@ QuartzModeBundleInit(void);
             bgMouseLocationUpdated = FALSE;
         }
         DarwinSendDDXEvent(kXquartzActivate, 0);
+
+        /* Clicking an X11 window activates X11 without posting
+         * NSApplicationDidBecomeActiveNotification.
+         */
+        DarwinSendDDXEvent(kXquartzReloadKeyRepeat, 0);
     }
     else {
 
@@ -317,6 +322,14 @@ QuartzModeBundleInit(void);
      * a permanently stale [NSScreen visibleFrame].
      */
     DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+}
+
+/* macOS posts no notification when key repeat settings change. Switching to
+ * System Settings deactivates XQuartz, so recheck them on activation.
+ */
+- (void) reload_key_repeat:(NSNotification *)notification
+{
+    DarwinSendDDXEvent(kXquartzReloadKeyRepeat, 0);
 }
 
 - (void) sendEvent:(NSEvent *)e
@@ -1315,6 +1328,10 @@ X11ApplicationMain(int argc, char **argv, char **envp)
                                                  object:nil];
         [NSNotificationCenter.defaultCenter addObserver:NSApp
                                                selector:@selector (user_attention_became_active:)
+                                                   name:NSApplicationDidBecomeActiveNotification
+                                                 object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:NSApp
+                                               selector:@selector (reload_key_repeat:)
                                                    name:NSApplicationDidBecomeActiveNotification
                                                  object:nil];
         for (NSNotificationName name in @[NSApplicationDidBecomeActiveNotification,

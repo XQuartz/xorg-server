@@ -1129,17 +1129,16 @@ retry:
                 dixDestroyPixmap(old_pixmap, old_pixmap->drawable.id);
 
                 /* Report damage, let damage_report ignore it though */
-                xwl_screen->ignore_damage = TRUE;
+                RootcompSetIgnoreDamage(screen, TRUE);
                 DamageDamageRegion(&vblank->window->drawable, damage);
-                xwl_screen->ignore_damage = FALSE;
+                RootcompSetIgnoreDamage(screen, FALSE);
                 RegionDestroy(damage);
 
                 /* Clear damage region, to ensure damage_report is called before
                  * any drawing to the window
                  */
                 xwl_window_buffer_add_damage_region(xwl_window);
-                RegionEmpty(xwl_window_get_damage_region(xwl_window));
-                xorg_list_del(&xwl_window->link_damage);
+                RootcompClearDirty(xwl_window->rc_win);
 
                 /* Put pending flip at the flip queue head */
                 xorg_list_add(&vblank->event_queue, &xwl_present_window->flip_queue);
@@ -1316,8 +1315,7 @@ xwl_present_maybe_redirect_window(WindowPtr window)
         return FALSE;
     }
 
-    if (!xwl_window->surface_window_damage)
-        xwl_window->surface_window_damage = RegionCreate(NullBox, 1);
+    RootcompEnableChildDamage(xwl_window->rc_win);
 
     return TRUE;
 }

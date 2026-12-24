@@ -39,6 +39,7 @@
 #include <validate.h>
 #include <wayland-util.h>
 
+#include "rootcomp.h"
 #include "xwayland-types.h"
 #ifdef XWL_HAS_GLAMOR
 #include "xwayland-dmabuf.h"
@@ -59,6 +60,7 @@ struct xwl_window_output {
 
 struct xwl_window {
     struct xwl_screen *xwl_screen;
+    RootcompWindowPtr rc_win;
     struct wl_surface *surface;
     struct wp_viewport *viewport;
     float viewport_scale_x, viewport_scale_y;
@@ -85,9 +87,7 @@ struct xwl_window {
      * can also be used for the X dimensions of the Wayland surface though.
      */
     WindowPtr surface_window;
-    RegionPtr surface_window_damage;
 
-    struct xorg_list link_damage;
     struct xorg_list link_window;
     struct wl_callback *frame_callback;
     Bool allow_commits;
@@ -114,6 +114,37 @@ struct xwl_window {
     Bool awaiting_initial_configure_event;
 };
 
+static inline struct xwl_window *
+xwl_window_get(WindowPtr window)
+{
+    RootcompWindowPtr rc_win = RootcompGetWindow(window);
+
+    return rc_win ? rc_win->ddx_priv : NULL;
+}
+
+static inline struct xwl_window *
+xwl_window_from_window(WindowPtr window)
+{
+    RootcompWindowPtr rc_win = RootcompFromWindow(window);
+
+    return rc_win ? rc_win->ddx_priv : NULL;
+}
+
+static inline Bool
+xwl_window_is_toplevel(WindowPtr window)
+{
+    return RootcompIsToplevel(window);
+}
+
+static inline RegionPtr
+xwl_window_get_damage_region(struct xwl_window *xwl_window)
+{
+    return RootcompGetDamageRegion(xwl_window->rc_win);
+}
+
+extern const RootcompProcsRec xwl_rootcomp_procs;
+
+void xwl_window_update_surface_window(struct xwl_window *xwl_window);
 void xwl_window_set_xwayland_tag(struct xwl_window *xwl_window);
 Bool is_surface_from_xwl_window(struct wl_surface *surface);
 
@@ -145,7 +176,5 @@ void xwl_window_surface_do_destroy(struct xwl_wl_surface *xwl_wl_surface);
 void release_wl_surface_for_window(struct xwl_window *xwl_window);
 Bool xwl_window_attach_buffer(struct xwl_window *xwl_window);
 void xwl_window_set_input_region(struct xwl_window *xwl_window, RegionPtr input_shape);
-
-#include "rootcomp.h"
 
 #endif /* XWAYLAND_WINDOW_H */

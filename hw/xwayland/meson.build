@@ -31,10 +31,6 @@ srcs = [
     'xwayland-window-buffers.h',
     '../../mi/miinitext.c',
     '../../mi/miinitext.h',
-    '../../miext/rootcomp/rootcomp.c',
-    '../../miext/rootcomp/rootcomp.h',
-    '../../miext/rootcomp/rootcomp_screen.c',
-    '../../miext/rootcomp/rootcomp_screen.h',
 ]
 
 scanner_dep = dependency('wayland-scanner', native: true)
@@ -134,7 +130,7 @@ if build_xwayland_glamor
     xwayland_glamor += glamor
 endif
 
-wayland_inc = [ inc, include_directories('.', '../../miext/rootcomp') ]
+wayland_inc = [ inc, ]
 if build_glx
     wayland_inc += glx_inc
 endif

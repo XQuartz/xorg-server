@@ -23,15 +23,80 @@
  * SOFTWARE.
  */
 
-#ifndef ROOTCOMP_SCREEN_H
-#define ROOTCOMP_SCREEN_H
+#ifndef ROOTCOMP_PRIV_H
+#define ROOTCOMP_PRIV_H
 
-#include <X11/X.h>
-#include <dix.h>
+#include "rootcomp.h"
 
-#include "xwayland-types.h"
+/**
+ * @file rootcomp_priv.h
+ * Internal `miext/rootcomp` screen state and wrapped `ScreenRec` procedures.
+ *
+ * Shared exclusively between `rootcomp.c` and `rootcomp_screen.c` inside
+ * `libxserver_miext_rootcomp`; DDX backends should include only `rootcomp.h`.
+ */
 
-void xwl_set_shape(WindowPtr window, int kind);
-void xwl_screen_post_damage(struct xwl_screen *xwl_screen);
+/**
+ * Per-screen state stored in `pScreen->devPrivates`.
+ */
+typedef struct _RootcompScreen {
+    ScreenPtr pScreen;                  /**< Back-pointer to owning ScreenRec */
+    RootcompConfigRec config;           /**< Copy of DDX screen policy */
+    RootcompProcsRec procs;             /**< Copy of DDX callback table */
 
-#endif /* ROOTCOMP_SCREEN_H */
+    struct xorg_list dirty_windows;     /**< Pending RootcompWindows to flush */
+    struct xorg_list windows;           /**< All active RootcompWindows on screen */
+
+    int wm_client_id;                   /**< X11 WM client index when tracking WM */
+    int need_source_validate;           /**< Refcount for SourceValidate wrapping */
+    Bool ignore_damage;                 /**< TRUE while suppressing damage queueing */
+    Bool internal_pixmap_swap;          /**< TRUE inside RootcompSetPixmapInternal */
+
+    /* Wrapped ScreenRec procedures */
+    CloseScreenProcPtr CloseScreen;
+    ScreenBlockHandlerProcPtr BlockHandler;
+    RealizeWindowProcPtr RealizeWindow;
+    UnrealizeWindowProcPtr UnrealizeWindow;
+    DestroyWindowProcPtr DestroyWindow;
+    SetWindowPixmapProcPtr SetWindowPixmap;
+    ChangeWindowAttributesProcPtr ChangeWindowAttributes;
+    ClipNotifyProcPtr ClipNotify;
+    ConfigNotifyProcPtr ConfigNotify;
+    RestackWindowProcPtr RestackWindow;
+    ReparentWindowProcPtr ReparentWindow;
+    ResizeWindowProcPtr ResizeWindow;
+    MoveWindowProcPtr MoveWindow;
+    SourceValidateProcPtr SourceValidate;
+    SetShapeProcPtr SetShape;
+} RootcompScreenRec, *RootcompScreenPtr;
+
+/** Retrieve internal `RootcompScreenPtr` from `pScreen->devPrivates`. */
+RootcompScreenPtr RootcompGetScreen(ScreenPtr pScreen);
+
+/** Register `DevPrivateKeyRec` keys used by `rootcomp.c` per generation. */
+Bool RootcompInitKeys(void);
+
+/* Wrapped ScreenRec window hooks implemented in rootcomp.c / rootcomp_screen.c */
+Bool rootcomp_realize_window(WindowPtr pWin);
+Bool rootcomp_unrealize_window(WindowPtr pWin);
+Bool rootcomp_destroy_window(WindowPtr pWin);
+void rootcomp_set_window_pixmap(WindowPtr pWin, PixmapPtr pPixmap);
+Bool rootcomp_change_window_attributes(WindowPtr pWin, unsigned long mask);
+void rootcomp_clip_notify(WindowPtr pWin, int dx, int dy);
+int rootcomp_config_notify(WindowPtr pWin,
+                           int x, int y,
+                           int width, int height, int bw,
+                           WindowPtr pSib);
+void rootcomp_restack_window(WindowPtr pWin, WindowPtr pOldNextSib);
+void rootcomp_reparent_window(WindowPtr pWin, WindowPtr pPriorParent);
+void rootcomp_resize_window(WindowPtr pWin,
+                            int x, int y,
+                            unsigned int width, unsigned int height,
+                            WindowPtr pSib);
+void rootcomp_move_window(WindowPtr pWin,
+                          int x, int y,
+                          WindowPtr pNextSib,
+                          VTKind kind);
+void rootcomp_set_shape(WindowPtr pWin, int kind);
+
+#endif /* ROOTCOMP_PRIV_H */

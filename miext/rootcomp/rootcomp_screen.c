@@ -23,86 +23,235 @@
  * SOFTWARE.
  */
 
-#include <xwayland-config.h>
-
-#ifdef XWL_HAS_GLAMOR
-#include <glamor.h>
+#ifdef HAVE_DIX_CONFIG_H
+#include <dix-config.h>
 #endif
 
-#include <X11/extensions/shapeconst.h>
-
-#include "xwayland-screen.h"
-#include "xwayland-window.h"
+#include <stdlib.h>
 
 #include "rootcomp.h"
-#include "rootcomp_screen.h"
+#include "rootcomp_priv.h"
 
-void
-xwl_set_shape(WindowPtr window,
-              int kind)
+/**
+ * @file rootcomp_screen.c
+ * Per-screen setup, `BlockHandler` damage batching, and teardown for `miext/rootcomp`.
+ *
+ * Sitting directly beneath host-composited DDX backends (`hw/xwayland`, and
+ * planned `hw/xquartz/cdp` / `hw/xwin`) and above DIX/`Composite`/`miext/damage`,
+ * this file installs `ScreenRec` wrappers in `RootcompScreenInit()` and drains
+ * `dirty_windows` once per main-loop iteration via `RootcompFlush()`.
+ */
+
+static DevPrivateKeyRec rootcomp_screen_private_key;
+
+RootcompScreenPtr
+RootcompGetScreen(ScreenPtr pScreen)
 {
-    ScreenPtr screen = window->drawable.pScreen;
-    struct xwl_screen *xwl_screen;
-    struct xwl_window *xwl_window;
+    return dixLookupPrivate(&pScreen->devPrivates, &rootcomp_screen_private_key);
+}
 
-    xwl_screen = xwl_screen_get(screen);
-    xwl_window = xwl_window_get(window);
+int
+RootcompGetWMClientID(ScreenPtr pScreen)
+{
+    RootcompScreenPtr pRcScreen = RootcompGetScreen(pScreen);
 
-    screen->SetShape = xwl_screen->SetShape;
-    (*screen->SetShape) (window, kind);
-    xwl_screen->SetShape = screen->SetShape;
-    screen->SetShape = xwl_set_shape;
-
-    if (!xwl_window)
-        return;
-
-    if (kind == ShapeInput) {
-        xwl_window_set_input_region(xwl_window, wInputShape(window));
-        if (xwl_window->allow_commits)
-            wl_surface_commit(xwl_window->surface);
-    }
+    return pRcScreen ? pRcScreen->wm_client_id : 0;
 }
 
 void
-xwl_screen_post_damage(struct xwl_screen *xwl_screen)
+RootcompSetIgnoreDamage(ScreenPtr pScreen, Bool ignore)
 {
-    struct xwl_window *xwl_window, *next_xwl_window;
-    struct xorg_list commit_window_list;
+    RootcompScreenPtr pRcScreen = RootcompGetScreen(pScreen);
 
-    xorg_list_init(&commit_window_list);
+    if (pRcScreen)
+        pRcScreen->ignore_damage = ignore;
+}
 
-    xorg_list_for_each_entry_safe(xwl_window, next_xwl_window,
-                                  &xwl_screen->damage_window_list, link_damage) {
-        /* If we're waiting on a frame callback from the server,
-         * don't attach a new buffer. */
-        if (xwl_window->frame_callback)
-            continue;
+void
+rootcomp_set_shape(WindowPtr pWin, int kind)
+{
+    ScreenPtr pScreen = pWin->drawable.pScreen;
+    RootcompScreenPtr pRcScreen = RootcompGetScreen(pScreen);
+    RootcompWindowPtr pRcWin = RootcompGetWindow(pWin);
 
-        if (!xwl_window->allow_commits)
-            continue;
+    pScreen->SetShape = pRcScreen->SetShape;
+    if (pScreen->SetShape)
+        (*pScreen->SetShape)(pWin, kind);
+    pRcScreen->SetShape = pScreen->SetShape;
+    pScreen->SetShape = rootcomp_set_shape;
 
-        /* Running rootful, we must wait for the initial configuration
-         * negotiation to complete before we can post damage.
-         */
-        if (xwl_window->awaiting_initial_configure_event)
-            continue;
+    if (pRcWin && pRcScreen->procs.SetShape)
+        pRcScreen->procs.SetShape(pRcWin, kind);
+}
 
-        xwl_window_post_damage(xwl_window);
-        xorg_list_del(&xwl_window->link_damage);
-        xorg_list_append(&xwl_window->link_damage, &commit_window_list);
-    }
+void
+RootcompFlush(ScreenPtr pScreen)
+{
+    RootcompScreenPtr pRcScreen = RootcompGetScreen(pScreen);
+    RootcompWindowPtr pRcWin, next;
+    struct xorg_list flushed_windows;
 
-    if (xorg_list_is_empty(&commit_window_list))
+    if (!pRcScreen || xorg_list_is_empty(&pRcScreen->dirty_windows))
         return;
 
-#ifdef XWL_HAS_GLAMOR
-    if (xwl_screen->glamor)
-        glamor_block_handler(xwl_screen->screen);
-#endif
+    xorg_list_init(&flushed_windows);
 
-    xorg_list_for_each_entry_safe(xwl_window, next_xwl_window,
-                                  &commit_window_list, link_damage) {
-        wl_surface_commit(xwl_window->surface);
-        xorg_list_del(&xwl_window->link_damage);
+    xorg_list_for_each_entry_safe(pRcWin, next,
+                                  &pRcScreen->dirty_windows, link_dirty) {
+        if (pRcScreen->procs.CanFlushWindow &&
+            !pRcScreen->procs.CanFlushWindow(pRcWin))
+            continue;
+
+        if (pRcScreen->procs.FlushDamage) {
+            PixmapPtr pPixmap = (*pScreen->GetWindowPixmap)(pRcWin->pDamageWin);
+            RegionPtr pRegion = NULL;
+
+            /* Pass pRegion == NULL on a Present flip without reported damage. */
+            if (!pRcWin->flipped_pending && pRcWin->pDamage)
+                pRegion = DamageRegion(pRcWin->pDamage);
+
+            pRcScreen->procs.FlushDamage(pRcWin, pPixmap, pRegion);
+        }
+
+        if (pRcWin->pDamage)
+            DamageEmpty(pRcWin->pDamage);
+        pRcWin->flipped_pending = FALSE;
+
+        /* Move to a temporary batch list so PostFlush can commit/sync all
+         * windows flushed in this cycle before dequeuing link_dirty.
+         */
+        xorg_list_del(&pRcWin->link_dirty);
+        xorg_list_append(&pRcWin->link_dirty, &flushed_windows);
     }
+
+    if (xorg_list_is_empty(&flushed_windows))
+        return;
+
+    if (pRcScreen->procs.PostFlush)
+        pRcScreen->procs.PostFlush(pScreen, &flushed_windows);
+
+    xorg_list_for_each_entry_safe(pRcWin, next, &flushed_windows, link_dirty)
+        xorg_list_del(&pRcWin->link_dirty);
+}
+
+static void
+rootcomp_block_handler(ScreenPtr pScreen, void *timeout)
+{
+    RootcompScreenPtr pRcScreen = RootcompGetScreen(pScreen);
+
+    /* Flush batched damage before chaining down (e.g. compositor/glamor I/O). */
+    RootcompFlush(pScreen);
+
+    pScreen->BlockHandler = pRcScreen->BlockHandler;
+    if (pScreen->BlockHandler)
+        (*pScreen->BlockHandler)(pScreen, timeout);
+    pRcScreen->BlockHandler = pScreen->BlockHandler;
+    pScreen->BlockHandler = rootcomp_block_handler;
+}
+
+static Bool
+rootcomp_close_screen(ScreenPtr pScreen)
+{
+    RootcompScreenPtr pRcScreen = RootcompGetScreen(pScreen);
+    CloseScreenProcPtr close_screen = pRcScreen->CloseScreen;
+
+    /* Note: DDXs normally call RootcompScreenInit() before InitExtensions()
+     * initializes Composite/Damage, making those extensions outer wrappers
+     * whose CloseScreen hooks unwrap before rootcomp_close_screen() runs.
+     */
+    if (pRcScreen->need_source_validate > 0)
+        pScreen->SourceValidate = pRcScreen->SourceValidate;
+
+    pScreen->CloseScreen = pRcScreen->CloseScreen;
+    pScreen->BlockHandler = pRcScreen->BlockHandler;
+    pScreen->RealizeWindow = pRcScreen->RealizeWindow;
+    pScreen->UnrealizeWindow = pRcScreen->UnrealizeWindow;
+    pScreen->DestroyWindow = pRcScreen->DestroyWindow;
+    pScreen->SetWindowPixmap = pRcScreen->SetWindowPixmap;
+    pScreen->ChangeWindowAttributes = pRcScreen->ChangeWindowAttributes;
+    pScreen->ClipNotify = pRcScreen->ClipNotify;
+    pScreen->ConfigNotify = pRcScreen->ConfigNotify;
+    pScreen->RestackWindow = pRcScreen->RestackWindow;
+    pScreen->ReparentWindow = pRcScreen->ReparentWindow;
+    pScreen->ResizeWindow = pRcScreen->ResizeWindow;
+    pScreen->MoveWindow = pRcScreen->MoveWindow;
+    pScreen->SetShape = pRcScreen->SetShape;
+
+    dixSetPrivate(&pScreen->devPrivates, &rootcomp_screen_private_key, NULL);
+    free(pRcScreen);
+
+    return close_screen ? (*close_screen)(pScreen) : TRUE;
+}
+
+Bool
+RootcompScreenInit(ScreenPtr pScreen,
+                   const RootcompConfigRec *config,
+                   const RootcompProcsRec *procs)
+{
+    RootcompScreenPtr pRcScreen;
+
+    if (!pScreen || !config || !procs)
+        return FALSE;
+
+    if (!dixRegisterPrivateKey(&rootcomp_screen_private_key, PRIVATE_SCREEN, 0))
+        return FALSE;
+
+    if (!RootcompInitKeys())
+        return FALSE;
+
+    pRcScreen = calloc(1, sizeof *pRcScreen);
+    if (!pRcScreen)
+        return FALSE;
+
+    pRcScreen->pScreen = pScreen;
+    pRcScreen->config = *config;
+    pRcScreen->procs = *procs;
+    xorg_list_init(&pRcScreen->dirty_windows);
+    xorg_list_init(&pRcScreen->windows);
+
+    dixSetPrivate(&pScreen->devPrivates, &rootcomp_screen_private_key, pRcScreen);
+
+    pRcScreen->CloseScreen = pScreen->CloseScreen;
+    pScreen->CloseScreen = rootcomp_close_screen;
+
+    pRcScreen->BlockHandler = pScreen->BlockHandler;
+    pScreen->BlockHandler = rootcomp_block_handler;
+
+    pRcScreen->RealizeWindow = pScreen->RealizeWindow;
+    pScreen->RealizeWindow = rootcomp_realize_window;
+
+    pRcScreen->UnrealizeWindow = pScreen->UnrealizeWindow;
+    pScreen->UnrealizeWindow = rootcomp_unrealize_window;
+
+    pRcScreen->DestroyWindow = pScreen->DestroyWindow;
+    pScreen->DestroyWindow = rootcomp_destroy_window;
+
+    pRcScreen->SetWindowPixmap = pScreen->SetWindowPixmap;
+    pScreen->SetWindowPixmap = rootcomp_set_window_pixmap;
+
+    pRcScreen->ChangeWindowAttributes = pScreen->ChangeWindowAttributes;
+    pScreen->ChangeWindowAttributes = rootcomp_change_window_attributes;
+
+    pRcScreen->ClipNotify = pScreen->ClipNotify;
+    pScreen->ClipNotify = rootcomp_clip_notify;
+
+    pRcScreen->ConfigNotify = pScreen->ConfigNotify;
+    pScreen->ConfigNotify = rootcomp_config_notify;
+
+    pRcScreen->RestackWindow = pScreen->RestackWindow;
+    pScreen->RestackWindow = rootcomp_restack_window;
+
+    pRcScreen->ReparentWindow = pScreen->ReparentWindow;
+    pScreen->ReparentWindow = rootcomp_reparent_window;
+
+    pRcScreen->ResizeWindow = pScreen->ResizeWindow;
+    pScreen->ResizeWindow = rootcomp_resize_window;
+
+    pRcScreen->MoveWindow = pScreen->MoveWindow;
+    pScreen->MoveWindow = rootcomp_move_window;
+
+    pRcScreen->SetShape = pScreen->SetShape;
+    pScreen->SetShape = rootcomp_set_shape;
+
+    return TRUE;
 }

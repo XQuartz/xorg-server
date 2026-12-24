@@ -31,8 +31,13 @@
 #include <math.h>
 #include <sys/mman.h>
 
+#ifdef XWL_HAS_GLAMOR
+#include <glamor.h>
+#endif
+
 #include <X11/X.h>
 #include <X11/Xatom.h>
+#include <X11/extensions/shapeconst.h>
 
 #include "inputstr.h"
 #include "propertyst.h"
@@ -45,11 +50,16 @@
 #include "xwayland-screen.h"
 #include "xwayland-window.h"
 #include "xwayland-window-buffers.h"
+#ifdef XWL_HAS_GLAMOR
+#include "xwayland-dmabuf.h"
+#endif
 
 #include "viewporter-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #include "xwayland-shell-v1-client-protocol.h"
+#include "tearing-control-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
+#include "linux-drm-syncobj-v1-client-protocol.h"
 
 #define DELAYED_WL_SURFACE_DESTROY 1000 /* ms */
 
@@ -82,20 +92,18 @@ static void
 xwl_window_set_allow_commits(struct xwl_window *xwl_window, Bool allow,
                              const char *debug_msg)
 {
-    struct xwl_screen *xwl_screen = xwl_window->xwl_screen;
-    DamagePtr damage;
+    RegionPtr damage_region;
 
     xwl_window->allow_commits = allow;
     DebugF("XWAYLAND: win %d allow_commits = %d (%s)\n",
            xwl_window->toplevel->drawable.id, allow, debug_msg);
 
-    damage = window_get_damage(xwl_window->surface_window);
+    damage_region = xwl_window_get_damage_region(xwl_window);
     if (allow &&
-        xorg_list_is_empty(&xwl_window->link_damage) &&
-        damage &&
-        RegionNotEmpty(DamageRegion(damage))) {
-        xorg_list_add(&xwl_window->link_damage,
-                      &xwl_screen->damage_window_list);
+        !RootcompIsDirty(xwl_window->rc_win) &&
+        damage_region &&
+        RegionNotEmpty(damage_region)) {
+        RootcompMarkDirty(xwl_window->rc_win);
     }
 }
 
@@ -338,7 +346,7 @@ xwl_window_should_enable_viewport(struct xwl_window *xwl_window,
     if (!xwl_screen->rootless)
         return FALSE;
 
-    window = window_get_client_toplevel(xwl_window->toplevel);
+    window = RootcompGetClientToplevel(xwl_window->toplevel);
     if (!window)
         return FALSE;
 
@@ -1316,3 +1324,366 @@ xwl_window_set_input_region(struct xwl_window *xwl_window,
     wl_surface_set_input_region(xwl_window->surface, region);
     wl_region_destroy(region);
 }
+
+void
+xwl_window_update_surface_window(struct xwl_window *xwl_window)
+{
+    WindowPtr surface_window = xwl_window->toplevel;
+    ScreenPtr screen = surface_window->drawable.pScreen;
+    PixmapPtr surface_pixmap;
+    WindowPtr window;
+
+    surface_pixmap = screen->GetWindowPixmap(surface_window);
+
+    for (window = surface_window->firstChild; window; window = window->firstChild) {
+        PixmapPtr window_pixmap;
+
+        if (!RegionEqual(&window->winSize, &surface_window->winSize))
+            break;
+
+        if (!window->mapped)
+            break;
+
+        /* The surface window must be top-level for its window pixmap */
+        window_pixmap = screen->GetWindowPixmap(window);
+        if (window_pixmap == surface_pixmap)
+            continue;
+
+        surface_pixmap = window_pixmap;
+
+        /* A descendant with alpha channel cannot be the surface window, since
+         * any non-opaque areas need to take the contents of ancestors into
+         * account.
+         */
+        if (window->drawable.depth == 32)
+            continue;
+
+        if (window->redirectDraw == RedirectDrawManual &&
+            !xwl_present_window_redirected(window))
+            break;
+
+        surface_window = window;
+    }
+
+    if (xwl_window->surface_window == surface_window)
+        return;
+
+    if (RootcompHasChildDamage(xwl_window->rc_win) &&
+        xwl_present_maybe_unredirect_window(xwl_window->surface_window)) {
+        RootcompValidateChildDamage(xwl_window->rc_win);
+    }
+
+    if (surface_window->drawable.depth != xwl_window->surface_window->drawable.depth)
+        xwl_window_buffers_dispose(xwl_window, FALSE);
+
+    xwl_window->surface_window = surface_window;
+    RootcompSetDamageWindow(xwl_window->rc_win, surface_window);
+}
+
+static Bool
+xwl_rootcomp_should_manage_window(WindowPtr window)
+{
+    struct xwl_screen *xwl_screen = xwl_screen_get(window->drawable.pScreen);
+
+    if (xwl_screen->rootless)
+        return window->redirectDraw == RedirectDrawManual;
+    else
+        return !window->parent;
+}
+
+static void *
+xwl_rootcomp_create_window(RootcompWindowPtr rc_win)
+{
+    WindowPtr window = rc_win->pWin;
+    ScreenPtr screen = window->drawable.pScreen;
+    struct xwl_screen *xwl_screen = xwl_screen_get(screen);
+    struct xwl_window *xwl_window;
+    WindowPtr toplevel;
+
+    xwl_window = calloc(1, sizeof *xwl_window);
+    if (xwl_window == NULL)
+        return NULL;
+
+    xwl_window->rc_win = rc_win;
+    rc_win->ddx_priv = xwl_window;
+    xwl_window->xwl_screen = xwl_screen;
+    xwl_window->toplevel = window;
+    xwl_window->surface_window = window;
+    xwl_window->fractional_scale_numerator = FRACTIONAL_SCALE_DENOMINATOR;
+    xwl_window->viewport_scale_x = 1.0;
+    xwl_window->viewport_scale_y = 1.0;
+    xwl_window->surface_scale = 1;
+    xorg_list_init(&xwl_window->xwl_output_list);
+    xwl_window->surface = wl_compositor_create_surface(xwl_screen->compositor);
+    if (xwl_window->surface == NULL) {
+        ErrorF("wl_display_create_surface failed\n");
+        goto err;
+    }
+
+    if (xwl_screen->xwayland_shell) {
+        xwl_window->xwayland_surface = xwayland_shell_v1_get_xwayland_surface(
+            xwl_screen->xwayland_shell, xwl_window->surface);
+    }
+
+    if (!xwl_screen->rootless && !xwl_create_root_surface(xwl_window))
+        goto err;
+
+#ifdef XWL_HAS_GLAMOR
+    if (xwl_screen->dmabuf_protocol_version >= 4)
+        xwl_dmabuf_setup_feedback_for_window(xwl_window);
+#endif
+
+    wl_display_flush(xwl_screen->display);
+
+    send_surface_id_event(xwl_window);
+
+    wl_surface_set_user_data(xwl_window->surface, xwl_window);
+    xwl_window_set_xwayland_tag(xwl_window);
+
+    xorg_list_add(&xwl_window->link_window, &xwl_screen->window_list);
+    xorg_list_init(&xwl_window->frame_callback_list);
+
+    xwl_window_buffers_init(xwl_window);
+
+    xwl_window_update_surface_window(xwl_window);
+
+    xwl_window_init_allow_commits(xwl_window);
+
+    /* When a new window-manager window is realized, then the randr emulation
+     * props may have not been set on the managed client window yet.
+     */
+    toplevel = RootcompGetClientToplevel(window);
+    if (!xwl_screen->fullscreen && toplevel != window) {
+        if (toplevel)
+            xwl_output_set_window_randr_emu_props(xwl_screen, toplevel);
+    } else {
+        /* CSD or O-R toplevel window, check viewport on creation */
+        xwl_window_check_resolution_change_emulation(xwl_window);
+    }
+
+    if (xwl_screen->tearing_control_manager) {
+        xwl_window->tearing_control = wp_tearing_control_manager_v1_get_tearing_control(
+            xwl_screen->tearing_control_manager, xwl_window->surface);
+    }
+
+    xwl_window_set_input_region(xwl_window, wInputShape(window));
+
+    return xwl_window;
+
+err:
+    free(xwl_window);
+    return NULL;
+}
+
+static void
+xwl_rootcomp_destroy_window(RootcompWindowPtr rc_win)
+{
+    struct xwl_window *xwl_window = rc_win->ddx_priv;
+    struct xwl_screen *xwl_screen = xwl_window->xwl_screen;
+    struct xwl_seat *xwl_seat;
+    WindowPtr window = xwl_window->toplevel;
+    ScreenPtr screen = xwl_screen->screen;
+
+    xorg_list_for_each_entry(xwl_seat, &xwl_screen->seat_list, link) {
+        if (xwl_seat->focus_window == xwl_window)
+            xwl_seat->focus_window = NULL;
+        if (xwl_seat->tablet_focus_window == xwl_window)
+            xwl_seat->tablet_focus_window = NULL;
+        if (xwl_seat->last_focus_window == xwl_window)
+            xwl_seat->last_focus_window = NULL;
+        if (xwl_seat->cursor_confinement_window == xwl_window)
+            xwl_seat_unconfine_pointer(xwl_seat);
+        if (xwl_seat->pointer_warp_emulator &&
+            xwl_seat->pointer_warp_emulator->locked_window == xwl_window)
+            xwl_seat_destroy_pointer_warp_emulator(xwl_seat);
+        xwl_seat_clear_touch(xwl_seat, xwl_window);
+    }
+
+    if (xwl_window_has_viewport_enabled(xwl_window))
+        xwl_window_disable_viewport(xwl_window);
+#ifdef XWL_HAS_GLAMOR
+    xwl_dmabuf_feedback_destroy(&xwl_window->feedback);
+#endif /* XWL_HAS_GLAMOR */
+
+    if (xwl_window->xwl_screen->present)
+        xwl_present_for_each_frame_callback(xwl_window, xwl_present_unrealize_window);
+
+    if (xwl_window->tearing_control)
+        wp_tearing_control_v1_destroy(xwl_window->tearing_control);
+
+    if (xwl_window->fractional_scale)
+        wp_fractional_scale_v1_destroy(xwl_window->fractional_scale);
+
+    if (xwl_window->surface_sync)
+        wp_linux_drm_syncobj_surface_v1_destroy(xwl_window->surface_sync);
+
+    release_wl_surface_for_window(xwl_window);
+    xorg_list_del(&xwl_window->link_window);
+
+    /* Special case for the root window in rootful mode */
+    xwl_window_buffers_dispose(xwl_window,
+                               (!xwl_screen->rootless && window == screen->root));
+
+    if (xwl_window->window_buffers_timer)
+        TimerFree(xwl_window->window_buffers_timer);
+
+    if (xwl_window->frame_callback)
+        wl_callback_destroy(xwl_window->frame_callback);
+
+    xwl_window_free_outputs(xwl_window);
+
+    free(xwl_window);
+}
+
+static void
+xwl_rootcomp_child_unrealize_window(RootcompWindowPtr rc_win, WindowPtr child)
+{
+    xwl_window_update_surface_window(rc_win->ddx_priv);
+}
+
+static void
+xwl_rootcomp_set_window_pixmap(RootcompWindowPtr rc_win,
+                               PixmapPtr new_pixmap,
+                               PixmapPtr old_pixmap,
+                               Bool is_flip)
+{
+    struct xwl_window *xwl_window = rc_win->ddx_priv;
+
+    if (is_flip ||
+        (old_pixmap && new_pixmap &&
+         old_pixmap->drawable.width == new_pixmap->drawable.width &&
+         old_pixmap->drawable.height == new_pixmap->drawable.height))
+        return;
+
+    xwl_window_buffers_dispose(xwl_window, FALSE);
+}
+
+static void
+xwl_rootcomp_damage_report(RootcompWindowPtr rc_win, RegionPtr pRegion)
+{
+    struct xwl_window *xwl_window = rc_win->ddx_priv;
+    ScreenPtr screen = xwl_window->xwl_screen->screen;
+    PixmapPtr window_pixmap;
+
+    window_pixmap = screen->GetWindowPixmap(xwl_window->surface_window);
+    if (xwl_is_client_pixmap(window_pixmap))
+        screen->DestroyPixmap(xwl_window_swap_pixmap(xwl_window, FALSE));
+}
+
+static void
+xwl_rootcomp_move_window(RootcompWindowPtr rc_win, int x, int y)
+{
+    xwl_window_check_resolution_change_emulation(rc_win->ddx_priv);
+}
+
+static void
+xwl_rootcomp_resize_window(RootcompWindowPtr rc_win,
+                           int x, int y,
+                           unsigned int width, unsigned int height)
+{
+    struct xwl_window *xwl_window = rc_win->ddx_priv;
+    ScreenPtr screen = xwl_window->xwl_screen->screen;
+
+    xwl_window_check_resolution_change_emulation(xwl_window);
+    if (rc_win->pWin == screen->root) {
+#ifdef XWL_HAS_LIBDECOR
+        struct xwl_screen *xwl_screen = xwl_window->xwl_screen;
+        unsigned int decor_width, decor_height;
+
+        decor_width = width / xwl_screen->global_surface_scale;
+        decor_height = height / xwl_screen->global_surface_scale;
+        xwl_window_update_libdecor_size(xwl_window, NULL,
+                                        decor_width, decor_height);
+#endif
+        xwl_window_check_fractional_scale_viewport(xwl_window, width, height);
+    }
+}
+
+static void
+xwl_rootcomp_clip_notify(RootcompWindowPtr rc_win, int dx, int dy)
+{
+    xwl_window_update_surface_window(rc_win->ddx_priv);
+}
+
+static void
+xwl_rootcomp_set_shape(RootcompWindowPtr rc_win, int kind)
+{
+    struct xwl_window *xwl_window = rc_win->ddx_priv;
+
+    if (kind == ShapeInput) {
+        xwl_window_set_input_region(xwl_window, wInputShape(xwl_window->toplevel));
+        if (xwl_window->allow_commits)
+            wl_surface_commit(xwl_window->surface);
+    }
+}
+
+static Bool
+xwl_rootcomp_can_flush_window(RootcompWindowPtr rc_win)
+{
+    struct xwl_window *xwl_window = rc_win->ddx_priv;
+
+    /* If we are waiting on a frame callback from the server,
+     * don't attach a new buffer. */
+    if (xwl_window->frame_callback)
+        return FALSE;
+
+    if (!xwl_window->allow_commits)
+        return FALSE;
+
+    /* Running rootful, we must wait for the initial configuration
+     * negotiation to complete before we can post damage.
+     */
+    if (xwl_window->awaiting_initial_configure_event)
+        return FALSE;
+
+    return TRUE;
+}
+
+static void
+xwl_rootcomp_flush_damage(RootcompWindowPtr rc_win,
+                          PixmapPtr pPixmap,
+                          RegionPtr pRegion)
+{
+    struct xwl_window *xwl_window = rc_win->ddx_priv;
+
+    assert(!xwl_window->frame_callback);
+
+    if (!xwl_window_attach_buffer(xwl_window))
+        return;
+
+    xwl_window_create_frame_callback(xwl_window);
+}
+
+static void
+xwl_rootcomp_post_flush(ScreenPtr screen, struct xorg_list *flushed_windows)
+{
+    RootcompWindowPtr rc_win;
+#ifdef XWL_HAS_GLAMOR
+    struct xwl_screen *xwl_screen = xwl_screen_get(screen);
+
+    if (xwl_screen->glamor)
+        glamor_block_handler(screen);
+#endif
+
+    xorg_list_for_each_entry(rc_win, flushed_windows, link_dirty) {
+        struct xwl_window *xwl_window = rc_win->ddx_priv;
+
+        wl_surface_commit(xwl_window->surface);
+    }
+}
+
+const RootcompProcsRec xwl_rootcomp_procs = {
+    .ShouldManageWindow = xwl_rootcomp_should_manage_window,
+    .CreateWindow = xwl_rootcomp_create_window,
+    .DestroyWindow = xwl_rootcomp_destroy_window,
+    .ChildUnrealizeWindow = xwl_rootcomp_child_unrealize_window,
+    .SetWindowPixmap = xwl_rootcomp_set_window_pixmap,
+    .DamageReport = xwl_rootcomp_damage_report,
+    .MoveWindow = xwl_rootcomp_move_window,
+    .ResizeWindow = xwl_rootcomp_resize_window,
+    .ClipNotify = xwl_rootcomp_clip_notify,
+    .SetShape = xwl_rootcomp_set_shape,
+    .CanFlushWindow = xwl_rootcomp_can_flush_window,
+    .FlushDamage = xwl_rootcomp_flush_damage,
+    .PostFlush = xwl_rootcomp_post_flush,
+};

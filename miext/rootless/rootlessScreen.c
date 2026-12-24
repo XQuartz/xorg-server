@@ -193,6 +193,8 @@ RootlessCloseScreen(ScreenPtr pScreen)
     // fixme unwrap everything that was wrapped?
     pScreen->CloseScreen = s->CloseScreen;
 
+    TimerFree(s->redisplay_timer);
+
     if (s->pixmap_data != NULL) {
         free(s->pixmap_data);
         s->pixmap_data = NULL;

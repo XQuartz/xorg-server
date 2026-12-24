@@ -44,6 +44,8 @@
 #include "xwayland-dmabuf.h"
 #endif
 
+#define FRACTIONAL_SCALE_DENOMINATOR 120
+
 struct xwl_wl_surface {
     OsTimerPtr wl_surface_destroy_timer;
     struct wl_surface *wl_surface;
@@ -112,48 +114,38 @@ struct xwl_window {
     Bool awaiting_initial_configure_event;
 };
 
-struct xwl_window *xwl_window_get(WindowPtr window);
-RegionPtr xwl_window_get_damage_region(struct xwl_window *xwl_window);
-struct xwl_window *xwl_window_from_window(WindowPtr window);
-
+void xwl_window_set_xwayland_tag(struct xwl_window *xwl_window);
 Bool is_surface_from_xwl_window(struct wl_surface *surface);
 
 void xwl_window_update_property(struct xwl_window *xwl_window,
                                 PropertyStateRec *propstate);
-Bool xwl_window_is_toplevel(WindowPtr window);
+Bool xwl_window_has_viewport_enabled(struct xwl_window *xwl_window);
+void xwl_window_disable_viewport(struct xwl_window *xwl_window);
+void xwl_window_check_fractional_scale_viewport(struct xwl_window *xwl_window,
+                                                int width, int height);
 void xwl_window_check_resolution_change_emulation(struct xwl_window *xwl_window);
+void xwl_window_init_allow_commits(struct xwl_window *xwl_window);
+void send_surface_id_event(struct xwl_window *xwl_window);
 void xwl_window_rootful_update_title(struct xwl_window *xwl_window);
 void xwl_window_rootful_update_fullscreen(struct xwl_window *xwl_window,
                                           struct xwl_output *xwl_output);
-void xwl_window_set_window_pixmap(WindowPtr window, PixmapPtr pixmap);
-void xwl_window_update_surface_window(struct xwl_window *xwl_window);
-
+#ifdef XWL_HAS_LIBDECOR
+struct libdecor_configuration;
+void xwl_window_update_libdecor_size(struct xwl_window *xwl_window,
+                                     struct libdecor_configuration *configuration,
+                                     int width, int height);
+#endif
 void xwl_window_leave_output(struct xwl_window *xwl_window,
                              struct xwl_output *xwl_output);
+void xwl_window_free_outputs(struct xwl_window *xwl_window);
 int xwl_window_get_max_output_scale(struct xwl_window *xwl_window);
-Bool xwl_realize_window(WindowPtr window);
-Bool xwl_unrealize_window(WindowPtr window);
-Bool xwl_change_window_attributes(WindowPtr window, unsigned long mask);
-void xwl_clip_notify(WindowPtr window, int dx, int dy);
-int xwl_config_notify(WindowPtr window,
-                      int x, int y,
-                      int width, int height, int bw,
-                      WindowPtr sib);
-void xwl_reparent_window(WindowPtr window, WindowPtr prior_parent);
-void xwl_resize_window(WindowPtr window,
-                       int x, int y,
-                       unsigned int width, unsigned int height,
-                       WindowPtr sib);
-void xwl_move_window(WindowPtr window,
-                     int x, int y,
-                     WindowPtr next_sib,
-                     VTKind kind);
-Bool xwl_destroy_window(WindowPtr window);
-void xwl_window_post_damage(struct xwl_window *xwl_window);
+Bool xwl_create_root_surface(struct xwl_window *xwl_window);
 void xwl_window_create_frame_callback(struct xwl_window *xwl_window);
 void xwl_window_surface_do_destroy(struct xwl_wl_surface *xwl_wl_surface);
+void release_wl_surface_for_window(struct xwl_window *xwl_window);
+Bool xwl_window_attach_buffer(struct xwl_window *xwl_window);
 void xwl_window_set_input_region(struct xwl_window *xwl_window, RegionPtr input_shape);
 
-Bool xwl_window_init(void);
+#include "rootcomp.h"
 
 #endif /* XWAYLAND_WINDOW_H */

@@ -415,32 +415,6 @@ xwl_cursor_warped_to(DeviceIntPtr device,
     xwl_seat_emulate_pointer_warp(xwl_seat, xwl_window, sprite, x, y);
 }
 
-static void
-xwl_set_shape(WindowPtr window,
-              int kind)
-{
-    ScreenPtr screen = window->drawable.pScreen;
-    struct xwl_screen *xwl_screen;
-    struct xwl_window *xwl_window;
-
-    xwl_screen = xwl_screen_get(screen);
-    xwl_window = xwl_window_get(window);
-
-    screen->SetShape = xwl_screen->SetShape;
-    (*screen->SetShape) (window, kind);
-    xwl_screen->SetShape = screen->SetShape;
-    screen->SetShape = xwl_set_shape;
-
-    if (!xwl_window)
-        return;
-
-    if (kind == ShapeInput) {
-        xwl_window_set_input_region(xwl_window, wInputShape(window));
-        if (xwl_window->allow_commits)
-            wl_surface_commit(xwl_window->surface);
-    }
-}
-
 static struct xwl_window *
 find_matching_input_output_window(struct xwl_screen *xwl_screen,
                                   WindowPtr window)
@@ -513,50 +487,6 @@ xwl_screen_check_resolution_change_emulation(struct xwl_screen *xwl_screen)
 
     xorg_list_for_each_entry(xwl_window, &xwl_screen->window_list, link_window)
         xwl_window_check_resolution_change_emulation(xwl_window);
-}
-
-static void
-xwl_screen_post_damage(struct xwl_screen *xwl_screen)
-{
-    struct xwl_window *xwl_window, *next_xwl_window;
-    struct xorg_list commit_window_list;
-
-    xorg_list_init(&commit_window_list);
-
-    xorg_list_for_each_entry_safe(xwl_window, next_xwl_window,
-                                  &xwl_screen->damage_window_list, link_damage) {
-        /* If we're waiting on a frame callback from the server,
-         * don't attach a new buffer. */
-        if (xwl_window->frame_callback)
-            continue;
-
-        if (!xwl_window->allow_commits)
-            continue;
-
-        /* Running rootful, we must wait for the initial configuration
-         * negotiation to complete before we can post damage.
-         */
-        if (xwl_window->awaiting_initial_configure_event)
-            continue;
-
-        xwl_window_post_damage(xwl_window);
-        xorg_list_del(&xwl_window->link_damage);
-        xorg_list_append(&xwl_window->link_damage, &commit_window_list);
-    }
-
-    if (xorg_list_is_empty(&commit_window_list))
-        return;
-
-#ifdef XWL_HAS_GLAMOR
-    if (xwl_screen->glamor)
-        glamor_block_handler(xwl_screen->screen);
-#endif
-
-    xorg_list_for_each_entry_safe(xwl_window, next_xwl_window,
-                                  &commit_window_list, link_damage) {
-        wl_surface_commit(xwl_window->surface);
-        xorg_list_del(&xwl_window->link_damage);
-    }
 }
 
 static void

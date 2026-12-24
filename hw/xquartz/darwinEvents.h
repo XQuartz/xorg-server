@@ -81,7 +81,7 @@ enum {
     kXquartzPasteboardNotify, // notify the WM to copy or paste
     kXquartzReloadPreferences, // send AppleWMReloadPreferences
     /*
-     * Xplugin notification events
+     * Mode / display / accessibility notification events
      */
     kXquartzDisplayChanged,   // display configuration has changed
     kXquartzWindowState,      // window visibility state has changed

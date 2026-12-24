@@ -41,6 +41,8 @@
 #endif
 
 #include <limits.h>
+#include <stdint.h>
+#include <CoreFoundation/CoreFoundation.h>
 
 #include <X11/X.h>
 #include <X11/Xproto.h>
@@ -58,7 +60,6 @@
 #include "dri.h"
 #include "dristruct.h"
 #include "xpr.h"
-#include "x-hash.h"
 #include "protocol-versions.h"
 
 static int DRIErrorBase = 0;
@@ -87,7 +88,7 @@ typedef struct _DRIEvent {
 
 /* Per-client state. surfaces maps a surface id to the number of creates that the client did not destroy yet. */
 typedef struct {
-    x_hash_table *surfaces;
+    CFMutableDictionaryRef surfaces;
     Bool shape_events;          /* the client asked for shape events */
     Bool resend_valid;          /* resend_time holds the time of the last resend for this client */
     CARD32 resend_time;         /* in ms, from GetTimeInMillis */
@@ -109,24 +110,30 @@ static void
 AppleDRIClientAddSurface(ClientPtr client, xp_surface_id sid)
 {
     AppleDRIClientPtr priv = AppleDRIClientPriv(client);
+    const void *val;
     unsigned int count;
 
     if (priv == NULL)
         return;
 
     if (priv->surfaces == NULL) {
-        priv->surfaces = x_hash_table_new(NULL, NULL, NULL, NULL);
+        priv->surfaces = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, NULL, NULL);
         if (priv->surfaces == NULL)
             return;
     }
 
-    count = x_cvt_vptr_to_uint(x_hash_table_lookup(priv->surfaces, x_cvt_uint_to_vptr(sid), NULL));
+    count = CFDictionaryGetValueIfPresent(priv->surfaces,
+                                          (const void *)(uintptr_t)sid,
+                                          &val)
+        ? (unsigned int)(uintptr_t)val : 0;
 
     /* A saturated count never reaches 0, so the notifier stays until the surface or the client goes away. */
     if (count < UINT_MAX)
         count++;
 
-    x_hash_table_insert(priv->surfaces, x_cvt_uint_to_vptr(sid), x_cvt_uint_to_vptr(count));
+    CFDictionarySetValue(priv->surfaces,
+                         (const void *)(uintptr_t)sid,
+                         (const void *)(uintptr_t)count);
 }
 
 /*
@@ -137,6 +144,7 @@ static Bool
 AppleDRIClientRemoveSurface(ClientPtr client, xp_surface_id sid, Bool *last)
 {
     AppleDRIClientPtr priv = AppleDRIClientPriv(client);
+    const void *val;
     unsigned int count;
 
     *last = FALSE;
@@ -145,18 +153,24 @@ AppleDRIClientRemoveSurface(ClientPtr client, xp_surface_id sid, Bool *last)
         return FALSE;
 
     /* The table never stores 0, so 0 means no entry. A saturated count stays. */
-    count = x_cvt_vptr_to_uint(x_hash_table_lookup(priv->surfaces, x_cvt_uint_to_vptr(sid), NULL));
+    if (!CFDictionaryGetValueIfPresent(priv->surfaces,
+                                       (const void *)(uintptr_t)sid,
+                                       &val))
+        return FALSE;
+    count = (unsigned int)(uintptr_t)val;
     if (count == 0)
         return FALSE;
     if (count == UINT_MAX)
         return TRUE;
 
     if (--count == 0) {
-        x_hash_table_remove(priv->surfaces, x_cvt_uint_to_vptr(sid));
+        CFDictionaryRemoveValue(priv->surfaces, (const void *)(uintptr_t)sid);
         *last = TRUE;
     }
     else {
-        x_hash_table_insert(priv->surfaces, x_cvt_uint_to_vptr(sid), x_cvt_uint_to_vptr(count));
+        CFDictionarySetValue(priv->surfaces,
+                             (const void *)(uintptr_t)sid,
+                             (const void *)(uintptr_t)count);
     }
 
     return TRUE;
@@ -168,7 +182,7 @@ AppleDRIClientForgetSurface(ClientPtr client, xp_surface_id sid)
     AppleDRIClientPtr priv = AppleDRIClientPriv(client);
 
     if (priv != NULL && priv->surfaces != NULL)
-        x_hash_table_remove(priv->surfaces, x_cvt_uint_to_vptr(sid));
+        CFDictionaryRemoveValue(priv->surfaces, (const void *)(uintptr_t)sid);
 }
 
 /*ARGSUSED*/
@@ -377,7 +391,7 @@ surface_notify(void *_arg,
                void *data)
 {
     DRISurfaceNotifyArg *arg = _arg;
-    int client_index = (int)x_cvt_vptr_to_uint(data);
+    int client_index = (int)(uintptr_t)data;
     ClientPtr client;
     xAppleDRINotifyEvent se;
 
@@ -443,7 +457,7 @@ ProcAppleDRISelectSurfaceShape(ClientPtr client)
         if (!was_enabled || !priv->resend_valid || now - priv->resend_time >= AppleDRIShapeResendIntervalMs) {
             priv->resend_valid = TRUE;
             priv->resend_time = now;
-            DRIForEachSurfaceNotifier(surface_notify, x_cvt_uint_to_vptr(client->index), resend_surface_shape,
+            DRIForEachSurfaceNotifier(surface_notify, (void *)(uintptr_t)client->index, resend_surface_shape,
                                       client);
         }
     }
@@ -482,7 +496,7 @@ ProcAppleDRICreateSurface(ClientPtr client)
                           (Drawable)stuff->drawable, pDrawable,
                           stuff->client_id, &sid, key,
                           surface_notify,
-                          x_cvt_uint_to_vptr(client->index))) {
+                          (void *)(uintptr_t)client->index)) {
         return BadValue;
     }
 
@@ -547,7 +561,7 @@ ProcAppleDRIDestroySurface(register ClientPtr client)
 
     if (last) {
         notify = surface_notify;
-        notify_data = x_cvt_uint_to_vptr(client->index);
+        notify_data = (void *)(uintptr_t)client->index;
     }
 
     if (!DRIDestroySurface(screenInfo.screens[stuff->screen],
@@ -833,9 +847,9 @@ SProcAppleDRIDispatch(register ClientPtr client)
 }
 
 static void
-release_client_surface(void *key, void *value, void *data)
+release_client_surface(const void *key, const void *value, void *data)
 {
-    DRIReleaseSurface((xp_surface_id)x_cvt_vptr_to_uint(key), x_cvt_vptr_to_uint(value));
+    DRIReleaseSurface((xp_surface_id)(uintptr_t)key, (unsigned int)(uintptr_t)value);
 }
 
 static void
@@ -848,7 +862,7 @@ AppleDRIClientState(CallbackListPtr *pcbl, void *unused, void *calldata)
         return;
 
     /* A later client in the same slot must not get the events of these surfaces. */
-    DRIRemoveSurfaceNotifiers(surface_notify, x_cvt_uint_to_vptr(client->index));
+    DRIRemoveSurfaceNotifiers(surface_notify, (void *)(uintptr_t)client->index);
 
     /*
      * The client cannot destroy its surfaces any more, so release its references here. The notifiers are gone, so
@@ -861,11 +875,11 @@ AppleDRIClientState(CallbackListPtr *pcbl, void *unused, void *calldata)
     }
 
     if (priv != NULL && priv->surfaces != NULL) {
-        x_hash_table *surfaces = priv->surfaces;
+        CFMutableDictionaryRef surfaces = priv->surfaces;
 
         priv->surfaces = NULL;
-        x_hash_table_foreach(surfaces, release_client_surface, NULL);
-        x_hash_table_free(surfaces);
+        CFDictionaryApplyFunction(surfaces, release_client_surface, NULL);
+        CFRelease(surfaces);
     }
 }
 

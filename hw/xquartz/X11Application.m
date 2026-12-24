@@ -52,8 +52,6 @@
 #include <pthread.h>
 #include <stdatomic.h>
 
-#include <Xplugin.h>
-
 // pbproxy/pbproxy.h
 extern int
 xpbproxy_run(void);
@@ -185,10 +183,10 @@ X11Application *X11App;
 
 @interface X11Application ()
 @property (nonatomic, readwrite, assign) OSX_BOOL x_active;
-@property (nonatomic, readwrite, retain) NSMutableArray<X11AccessibilityWindow *> *ax_windows;
-@property (nonatomic, readwrite, retain) NSMutableDictionary<NSNumber *, X11AccessibilityWindow *> *ax_windows_by_id;
-@property (nonatomic, readwrite, retain) id ax_main_element;
-@property (nonatomic, readwrite, retain) id ax_focused_element;
+@property (nonatomic, readwrite, strong) NSMutableArray<X11AccessibilityWindow *> *ax_windows;
+@property (nonatomic, readwrite, strong) NSMutableDictionary<NSNumber *, X11AccessibilityWindow *> *ax_windows_by_id;
+@property (nonatomic, readwrite, strong) id ax_main_element;
+@property (nonatomic, readwrite, strong) id ax_focused_element;
 
 /* The open Dock request. A request id is valid only until activation ends the request, and id 0 is valid, so a
  * separate flag tells whether a request is open.
@@ -202,7 +200,7 @@ X11Application *X11App;
  * input and a cancel needs no modal loop. A new offer starts a new generation, so the timeout of an earlier alert
  * cannot close a later one. The owner is the index of the client that sent the offer.
  */
-@property (nonatomic, readwrite, retain) NSAlert *force_quit_alert;
+@property (nonatomic, readwrite, strong) NSAlert *force_quit_alert;
 @property (nonatomic, readwrite, assign) unsigned long force_quit_window;
 @property (nonatomic, readwrite, assign) int force_quit_owner;
 @property (nonatomic, readwrite, assign) OSX_BOOL force_quit_x_was_active;
@@ -216,13 +214,6 @@ X11Application *X11App;
 
 @implementation X11Application
 
-typedef struct message_struct message;
-struct message_struct {
-    mach_msg_header_t hdr;
-    SEL selector;
-    NSObject *arg;
-};
-
 @dynamic delegate;
 
 /* NSApplication.h does not declare these as IBOutlet. Interface Builder needs the declaration. */
@@ -232,11 +223,6 @@ struct message_struct {
 @dynamic windowsMenu;
 @dynamic servicesMenu;
 
-/* Quartz mode initialization routine. This is often dynamically loaded
-   but is statically linked into this X server. */
-Bool
-QuartzModeBundleInit(void);
-
 - (instancetype) init
 {
     self = [super init];
@@ -245,17 +231,6 @@ QuartzModeBundleInit(void);
         self.delegate = _controller;
     }
     return self;
-}
-
-- (void) dealloc
-{
-    [_controller release];
-    _controller = nil;
-    self.ax_windows = nil;
-    self.ax_windows_by_id = nil;
-    self.ax_main_element = nil;
-    self.ax_focused_element = nil;
-    [super dealloc];
 }
 
 - (void) orderFrontStandardAboutPanel: (id) sender
@@ -523,7 +498,7 @@ window_cycle_hotkey(NSEvent *e, int *request)
                     for_appkit = NO;
                     DarwinSendDDXEvent(kXquartzControllerNotify, 1, cycle_request);
                 } else if (XQuartzEnableKeyEquivalents &&
-                         xp_is_symbolic_hotkey_event([e eventRef])) {
+                           quartzProcs->IsSymbolicHotkeyEvent([e eventRef])) {
                     swallow_keycode = [e keyCode];
                     do_swallow = YES;
                     for_x = NO;
@@ -654,16 +629,14 @@ window_cycle_hotkey(NSEvent *e, int *request)
     [self.controller set_apps_menu:list];
 }
 
-#if XPLUGIN_VERSION >= 7
 /* Return the native (CoreGraphics) window id of this process's frontmost
- * on-screen X11 window, or XP_NULL_NATIVE_WINDOW_ID if there is none. The window
- * list is ordered front-to-back, so the first of our X11 windows is the
- * frontmost one.
+ * on-screen X11 window, or 0 if there is none. The window list is ordered
+ * front-to-back, so the first of our X11 windows is the frontmost one.
  */
-static xp_native_window_id
+static int
 x11_front_window_id(void)
 {
-    xp_native_window_id ret = XP_NULL_NATIVE_WINDOW_ID;
+    int ret = 0;
     CFArrayRef windows = CGWindowListCopyWindowInfo(
         kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
         kCGNullWindowID);
@@ -678,7 +651,7 @@ x11_front_window_id(void)
 
         if (numRef != NULL && CFNumberGetValue(numRef, kCFNumberIntType, &num)
             && quartzProcs->IsX11Window(num)) {
-            ret = (xp_native_window_id)num;
+            ret = num;
             break;
         }
     }
@@ -686,29 +659,19 @@ x11_front_window_id(void)
     CFRelease(windows);
     return ret;
 }
-#endif
 
 - (void) set_front_process:unused
 {
     OSX_BOOL activated = NO;
 
-#if XPLUGIN_VERSION >= 7
     /* -[NSApplication activateIgnoringOtherApps:] is no longer honored under the
      * macOS cooperative activation model (it defers and ultimately drops the
-     * request), so use the libXplugin API instead where available.
+     * request), so let the display mode activate the frontmost X11 window where
+     * supported.
      */
-#if XPLUGIN_VERSION_MIN_REQUIRED < 7
-    /* xp_window_activate() is weakly linked here; only call it if the loaded
-     * Xplugin actually provides it.
-     */
-    if (xp_api_version() >= 7)
-#endif
-    {
-        xp_native_window_id const wid = x11_front_window_id();
-        if (wid != XP_NULL_NATIVE_WINDOW_ID)
-            activated = (xp_window_activate(wid) == XP_Success);
-    }
-#endif
+    int const wid = x11_front_window_id();
+    if (wid != 0)
+        activated = quartzProcs->ActivateWindow(wid);
 
     if (!activated)
         [NSApp activateIgnoringOtherApps:YES];
@@ -887,10 +850,10 @@ force_quit_title(NSString *title)
 /* KIND is the event kind to send, or -1 for no event. */
 - (void) end_force_quit:(int)kind
 {
-    /* The property holds the only reference. The autorelease keeps the alert and its button alive until the click
+    /* The property holds the only reference. Autoreleasing keeps the alert and its button alive until the click
      * that called this method ends.
      */
-    NSAlert *alert = [[self.force_quit_alert retain] autorelease];
+    NSAlert * __autoreleasing alert = self.force_quit_alert;
     unsigned long xid = self.force_quit_window;
 
     if (alert == nil)
@@ -950,7 +913,7 @@ force_quit_title(NSString *title)
             @"unsaved changes.",
             @"Force quit alert message");
 
-    alert = [[[NSAlert alloc] init] autorelease];
+    alert = [[NSAlert alloc] init];
     alert.alertStyle = NSAlertStyleWarning;
     alert.messageText = header;
     alert.informativeText = message;
@@ -1067,7 +1030,7 @@ force_quit_title(NSString *title)
             if (window) {
                 [window updateState:state];
             } else {
-                window = [[[X11AccessibilityWindow alloc] initWithState:state] autorelease];
+                window = [[X11AccessibilityWindow alloc] initWithState:state];
                 [created addObject:window];
             }
             [windows addObject:window];
@@ -1215,7 +1178,6 @@ X11ApplicationOfferForceQuit(unsigned long xid, unsigned int flags, const char *
 
     dispatch_async(dispatch_get_main_queue(), ^{
         [X11App offer_force_quit:xid flags:flags title:string owner:owner];
-        [string release];
     });
 }
 
@@ -1426,7 +1388,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
          * The xpr Quartz mode is statically linked into this server.
          * Initialize all the Quartz functions.
          */
-        QuartzModeBundleInit();
+        if (!QuartzModeBundleInit())
+            FatalError("Could not initialize Quartz display mode.\n");
 
         /* Calculate the height of the menubar so we can avoid it. */
         RefreshMenuBarHeight(NO);
@@ -1785,18 +1748,13 @@ handle_mouse:
         }
 
         if (!XQuartzServerVisible && noTestExtensions) {
-            xp_window_id wid = 0;
-            xp_error err;
-
             /* Sigh. Need to check that we're really over one of
              * our windows. (We need to receive pointer events while
              * not in the foreground, but we don't want to receive them
              * when another window is over us or we might show a tooltip)
              */
 
-            err = xp_find_window(location.x, location.y, 0, &wid);
-
-            if (err != XP_Success || (err == XP_Success && wid == 0))
+            if (!quartzProcs->IsPointInX11Window(location.x, location.y))
             {
                 bgMouseLocation = location;
                 bgMouseLocationUpdated = TRUE;

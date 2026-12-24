@@ -77,10 +77,6 @@
 #include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"
 
-/* FIXME: Abstract this better */
-extern Bool
-QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
-
 int darwin_all_modifier_flags = 0;  // last known modifier state
 int darwin_all_modifier_mask = 0;
 int darwin_x11_modifier_mask = 0;
@@ -351,7 +347,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         break;
 
     default:
-        if (!QuartzModeEventHandler(screenNum, e, dev))
+        if (!quartzProcs->ModeEventHandler(screenNum, e, dev))
             ErrorF("Unknown application defined event type %d.\n", e->subtype);
     }
 }

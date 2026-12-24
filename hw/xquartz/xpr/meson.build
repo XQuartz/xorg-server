@@ -1,3 +1,5 @@
+xplugin_dep = cc.find_library('Xplugin')
+
 libXquartzXpr = static_library('XquartzXpr',
     [
      'appledri.c',
@@ -10,12 +12,10 @@ libXquartzXpr = static_library('XquartzXpr',
      'xprEvent.c',
      'xprFrame.c',
      'xprScreen.c',
-     'x-hash.c',
-     'x-hook.c',
-     'x-list.c',
     ],
     include_directories: [inc, '..', '../../../pseudoramiX', '../../../miext/rootless'],
     c_args: [bundle_id_def, '-DXQUARTZ'],
-    objc_args: [bundle_id_def, '-DXQUARTZ'],
-    dependencies: [xproto_dep, pixman_dep],
+    objc_args: [bundle_id_def, '-DXQUARTZ', '-fobjc-arc'],
+    dependencies: [xproto_dep, pixman_dep, xplugin_dep],
+    link_with: libxserver_miext_rootless,
 )

@@ -27,14 +27,17 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
-
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
 #endif
 
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
+#include <IOKit/graphics/IOGraphicsTypes.h>
+
 #include "inputstr.h"
 #include "quartz.h"
+#include "quartzAccessibility.h"
 #include "quartzRandR.h"
 #include "xpr.h"
 #include <pthread.h>
@@ -42,7 +45,6 @@
 #include "xprEvent.h"
 #include "pseudoramiX.h"
 #include "darwinEvents.h"
-#include "rootless.h"
 #include "dri.h"
 #include "globals.h"
 #include <Xplugin.h>
@@ -66,6 +68,22 @@ static const char *xprOpenGLBundle = "glxCGL.bundle";
 
 /* The thread that runs the X server. DRI surface state is not thread safe, so only this thread changes it. */
 static pthread_t xprServerThread;
+
+static void
+dispatch_surface_notify(unsigned int arg_size, const void *arg, int kind)
+{
+    xp_surface_id sid;
+
+    if (arg_size != sizeof(xp_surface_id))
+        return;
+
+    sid = *(const xp_surface_id *)arg;
+    /* Xplugin can call this handler on its own thread, so hand the event to the server thread. */
+    if (pthread_equal(pthread_self(), xprServerThread))
+        DRISurfaceNotify(sid, kind);
+    else
+        DarwinSendDDXEvent(kXquartzSurfaceNotify, 2, sid, kind);
+}
 
 /*
  * eventHandler
@@ -107,23 +125,12 @@ eventHandler(unsigned int type, const void *arg,
 
     case XP_EVENT_SURFACE_DESTROYED:
         DEBUG_LOG("XP_EVENT_SURFACE_DESTROYED\n");
+        dispatch_surface_notify(arg_size, arg, AppleDRISurfaceNotifyDestroyed);
+        break;
 
     case XP_EVENT_SURFACE_CHANGED:
         DEBUG_LOG("XP_EVENT_SURFACE_CHANGED\n");
-        if (arg_size == sizeof(xp_surface_id)) {
-            int kind;
-
-            if (type == XP_EVENT_SURFACE_DESTROYED)
-                kind = AppleDRISurfaceNotifyDestroyed;
-            else
-                kind = AppleDRISurfaceNotifyChanged;
-
-            /* Xplugin can call this handler on its own thread, so hand the event to the server thread. */
-            if (pthread_equal(pthread_self(), xprServerThread))
-                DRISurfaceNotify(*(xp_surface_id *)arg, kind);
-            else
-                DarwinSendDDXEvent(kXquartzSurfaceNotify, 2, *(xp_surface_id *)arg, kind);
-        }
+        dispatch_surface_notify(arg_size, arg, AppleDRISurfaceNotifyChanged);
         break;
 
 #ifdef XP_EVENT_SPACE_CHANGED
@@ -450,10 +457,104 @@ xprUpdateScreen(ScreenPtr pScreen)
     rootlessGlobalOffsetX = darwinMainScreenX;
     rootlessGlobalOffsetY = darwinMainScreenY;
 
-    AppleWMSetScreenOrigin(pScreen->root);
-
     RootlessMoveWindows(pScreen);
     RootlessUpdateScreenPixmap(pScreen);
+}
+
+/*
+ * xprShowFullscreen
+ *  Show or hide X11 windows when toggling fullscreen visibility.
+ */
+static void
+xprShowFullscreen(Bool state)
+{
+    int i;
+
+    xp_disable_update();
+
+    if (!state)
+        RootlessHideAllWindows();
+
+    RootlessUpdateRooted(state);
+
+    if (state) {
+        RootlessShowAllWindows();
+        for (i = 0; i < screenInfo.numScreens; i++) {
+            ScreenPtr pScreen = screenInfo.screens[i];
+            RootlessRepositionWindows(pScreen);
+            // JH: I don't think this is necessary, but keeping it here as a reminder
+            //RootlessUpdateScreenPixmap(pScreen);
+        }
+    }
+
+    xp_reenable_update();
+
+    if (XQuartzFullscreenDisableHotkeys)
+        xp_disable_hot_keys(state);
+}
+
+/*
+ * xprSetRootless
+ *  Switch between rootless and rooted/fullscreen modes.
+ */
+static void
+xprSetRootless(Bool state)
+{
+    xp_disable_update();
+
+    /* When in rootless, the menubar is not part of the screen, so we need to update our screens on toggle */
+    QuartzUpdateScreens();
+
+    if (state) {
+        RootlessShowAllWindows();
+    }
+    else {
+        RootlessHideAllWindows();
+    }
+
+    xp_reenable_update();
+
+    xp_disable_hot_keys(FALSE);
+}
+
+/*
+ * xprIsSymbolicHotkeyEvent
+ *  Check if an event matches a macOS symbolic hotkey.
+ */
+static Bool
+xprIsSymbolicHotkeyEvent(const void *eventRef)
+{
+    return xp_is_symbolic_hotkey_event(eventRef);
+}
+
+/*
+ * xprActivateWindow
+ *  Activate a specific native window via Xplugin when supported.
+ */
+static Bool
+xprActivateWindow(int windowNumber)
+{
+#if XPLUGIN_VERSION >= 7
+#if XPLUGIN_VERSION_MIN_REQUIRED < 7
+    if (xp_api_version() < 7)
+        return FALSE;
+#endif
+    return xp_window_activate((xp_native_window_id)windowNumber) == XP_Success;
+#else
+    return FALSE;
+#endif
+}
+
+/*
+ * xprIsPointInX11Window
+ *  Return TRUE if the given global screen coordinates are over one of our X11 windows.
+ */
+static Bool
+xprIsPointInX11Window(int x, int y)
+{
+    xp_window_id wid = 0;
+    xp_error err = xp_find_window(x, y, 0, &wid);
+    return err == XP_Success && wid != 0;
 }
 
 /*
@@ -475,7 +576,7 @@ xprInitInput(int argc, char **argv)
 /*
  * Quartz display mode function list.
  */
-static QuartzModeProcsRec xprModeProcs = {
+static const QuartzModeProcsRec xprModeProcs = {
     xprDisplayInit,
     xprAddScreen,
     xprSetupScreen,
@@ -485,12 +586,19 @@ static QuartzModeProcsRec xprModeProcs = {
     QuartzResumeXCursor,
     xprAddPseudoramiXScreens,
     xprUpdateScreen,
+    xprShowFullscreen,
+    xprSetRootless,
+    QuartzModeEventHandler,
+    QuartzAccessibilityInit,
+    QuartzAccessibilityWindowsChanged,
+    QuartzAccessibilityFlush,
+    xprIsSymbolicHotkeyEvent,
     xprIsX11Window,
+    xprActivateWindow,
+    xprIsPointInX11Window,
     xprHideWindows,
-    RootlessFrameForWindow,
-    TopLevelParent,
-    DRICreateSurface,
-    DRIDestroySurface
+    DRIAttachGLContext,
+    DRIDetachGLContext
 };
 
 /*
@@ -500,7 +608,9 @@ static QuartzModeProcsRec xprModeProcs = {
 Bool
 QuartzModeBundleInit(void)
 {
-    quartzProcs = &xprModeProcs;
+    if (!QuartzRegisterModeProcs(&xprModeProcs))
+        return FALSE;
+
     quartzOpenGLBundle = xprOpenGLBundle;
     return TRUE;
 }

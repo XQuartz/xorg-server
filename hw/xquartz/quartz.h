@@ -40,6 +40,10 @@
 #include "screenint.h"
 #include "window.h"
 #include "pixmap.h"
+#include "input.h"
+#include "events.h"
+
+struct _XQuartzEvent;
 
 /*------------------------------------------
    Quartz display mode function types
@@ -70,26 +74,36 @@ typedef void (*ResumeScreenProc)(ScreenPtr pScreen);
 typedef void (*AddPseudoramiXScreensProc)
     (int *x, int *y, int *width, int *height, ScreenPtr pScreen);
 typedef void (*UpdateScreenProc)(ScreenPtr pScreen);
+typedef void (*ShowFullscreenProc)(Bool state);
+typedef void (*SetRootlessProc)(Bool state);
 
 /*
- * Rootless helper functions
+ * Event handling
  */
+typedef Bool (*ModeEventHandlerProc)(int screenNum, struct _XQuartzEvent *e,
+                                     DeviceIntPtr dev);
+
+/*
+ * Accessibility support
+ */
+typedef void (*AccessibilityInitProc)(void);
+typedef void (*AccessibilityWindowsChangedProc)(void);
+typedef void (*AccessibilityFlushProc)(void *pTimeout);
+
+/*
+ * Window-server / mode helper functions
+ */
+typedef Bool (*IsSymbolicHotkeyEventProc)(const void *eventRef);
 typedef Bool (*IsX11WindowProc)(int windowNumber);
+typedef Bool (*ActivateWindowProc)(int windowNumber);
+typedef Bool (*IsPointInX11WindowProc)(int x, int y);
 typedef void (*HideWindowsProc)(Bool hide);
 
 /*
- * Rootless functions for optional export to GLX layer
+ * GLX context / drawable surface binding
  */
-typedef void * (*FrameForWindowProc)(WindowPtr pWin, Bool create);
-typedef WindowPtr (*TopLevelParentProc)(WindowPtr pWindow);
-typedef Bool (*CreateSurfaceProc)
-    (ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
-    unsigned int client_id, unsigned int *surface_id,
-    unsigned int key[2], void (*notify)(void *arg, void *data),
-    void *notify_data);
-typedef Bool (*DestroySurfaceProc)
-    (ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
-    void (*notify)(void *arg, void *data), void *notify_data);
+typedef Bool (*AttachGLContextProc)(void *glContext, DrawablePtr pDrawable);
+typedef void (*DetachGLContextProc)(void *glContext);
 
 /*
  * Quartz display mode function list
@@ -107,14 +121,23 @@ typedef struct _QuartzModeProcs {
 
     AddPseudoramiXScreensProc AddPseudoramiXScreens;
     UpdateScreenProc UpdateScreen;
+    ShowFullscreenProc ShowFullscreen;
+    SetRootlessProc SetRootless;
 
+    ModeEventHandlerProc ModeEventHandler;
+
+    AccessibilityInitProc AccessibilityInit;
+    AccessibilityWindowsChangedProc AccessibilityWindowsChanged;
+    AccessibilityFlushProc AccessibilityFlush;
+
+    IsSymbolicHotkeyEventProc IsSymbolicHotkeyEvent;
     IsX11WindowProc IsX11Window;
+    ActivateWindowProc ActivateWindow;
+    IsPointInX11WindowProc IsPointInX11Window;
     HideWindowsProc HideWindows;
 
-    FrameForWindowProc FrameForWindow;
-    TopLevelParentProc TopLevelParent;
-    CreateSurfaceProc CreateSurface;
-    DestroySurfaceProc DestroySurface;
+    AttachGLContextProc AttachGLContext;
+    DetachGLContextProc DetachGLContext;
 } QuartzModeProcsRec, *QuartzModeProcsPtr;
 
 extern QuartzModeProcsPtr quartzProcs;
@@ -168,6 +191,12 @@ void
 QuartzSetRootless(Bool state);
 void
 QuartzShowFullscreen(Bool state);
+
+Bool
+QuartzRegisterModeProcs(const QuartzModeProcsRec *procs);
+
+Bool
+QuartzModeBundleInit(void);
 
 int
 server_main(int argc, char **argv, char **envp);

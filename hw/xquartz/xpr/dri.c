@@ -38,8 +38,10 @@
 #include <dix-config.h>
 #endif
 
+#include <stdint.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include <CoreFoundation/CoreFoundation.h>
 
 #include <X11/X.h>
 #include <X11/Xproto.h>
@@ -65,8 +67,6 @@
 #include "mipointer.h"
 #include "rootless.h"
 #include "rootlessCommon.h"
-#include "x-hash.h"
-#include "x-hook.h"
 #include "driWrap.h"
 
 static DevPrivateKeyRec DRIScreenPrivKeyRec;
@@ -80,8 +80,10 @@ static DevPrivateKeyRec DRIPixmapBufferPrivKeyRec;
 
 static RESTYPE DRIDrawablePrivResType;
 
-static x_hash_table *surface_hash;      /* maps surface ids -> drawablePrivs */
-static int DRIShapeListeners;           /* clients that asked for shape events */
+static CFMutableDictionaryRef surface_hash;      /* maps surface ids -> drawablePrivs */
+static CFMutableDictionaryRef gl_surface_hash;   /* maps surface ids -> CFMutableSetRef of CGLContextObj */
+static CFMutableDictionaryRef gl_context_hash;   /* maps CGLContextObj -> surface id */
+static int DRIShapeListeners;                    /* clients that asked for shape events */
 
 static Bool
 DRIFreePixmapImp(DrawablePtr pDrawable);
@@ -97,6 +99,101 @@ typedef struct {
     size_t length; /* length of buffer */
     void *buffer;
 } DRIPixmapBuffer, *DRIPixmapBufferPtr;
+
+typedef void (*DRINotifierProc)(void *arg, void *data);
+
+typedef struct {
+    DRINotifierProc notify;
+    void *data;
+} DRINotifierRec;
+
+static void
+DRINotifierRelease(CFAllocatorRef allocator, const void *value)
+{
+    free((void *)value);
+}
+
+static Boolean
+DRINotifierEqual(const void *value1, const void *value2)
+{
+    const DRINotifierRec *a = value1;
+    const DRINotifierRec *b = value2;
+
+    return a->notify == b->notify && a->data == b->data;
+}
+
+static const CFArrayCallBacks driNotifierArrayCallBacks = {
+    .version = 0,
+    .retain = NULL,
+    .release = DRINotifierRelease,
+    .copyDescription = NULL,
+    .equal = DRINotifierEqual,
+};
+
+static void
+DRIAddNotifier(DRIDrawablePrivPtr pDRIDrawablePriv, DRINotifierProc notify, void *data)
+{
+    DRINotifierRec *rec = malloc(sizeof(*rec));
+
+    if (rec == NULL)
+        return;
+
+    rec->notify = notify;
+    rec->data = data;
+
+    if (pDRIDrawablePriv->notifiers == NULL) {
+        pDRIDrawablePriv->notifiers = CFArrayCreateMutable(
+            kCFAllocatorDefault, 0, &driNotifierArrayCallBacks);
+        if (pDRIDrawablePriv->notifiers == NULL) {
+            free(rec);
+            return;
+        }
+    }
+
+    CFArrayInsertValueAtIndex(pDRIDrawablePriv->notifiers, 0, rec);
+}
+
+static void
+DRIRemoveNotifier(CFMutableArrayRef notifiers, DRINotifierProc notify, void *data)
+{
+    DRINotifierRec target = { notify, data };
+
+    if (notifiers == NULL)
+        return;
+
+    for (CFIndex i = CFArrayGetCount(notifiers); i-- > 0; ) {
+        if (DRINotifierEqual(CFArrayGetValueAtIndex(notifiers, i), &target))
+            CFArrayRemoveValueAtIndex(notifiers, i);
+    }
+}
+
+static Bool
+DRIContainsNotifier(CFArrayRef notifiers, DRINotifierProc notify, void *data)
+{
+    DRINotifierRec target = { notify, data };
+
+    if (notifiers == NULL)
+        return FALSE;
+
+    return CFArrayContainsValue(notifiers,
+                                CFRangeMake(0, CFArrayGetCount(notifiers)),
+                                &target) != FALSE;
+}
+
+static void
+DRIRunNotifiers(CFArrayRef notifiers, DRISurfaceNotifyArg *arg)
+{
+    CFIndex count;
+
+    if (notifiers == NULL)
+        return;
+
+    count = CFArrayGetCount(notifiers);
+    for (CFIndex i = 0; i < count; i++) {
+        const DRINotifierRec *rec = CFArrayGetValueAtIndex(notifiers, i);
+        rec->notify(arg, rec->data);
+    }
+}
 
 Bool
 DRIScreenInit(ScreenPtr pScreen)
@@ -322,8 +419,10 @@ DRIInvalidateSurfaceShape(xp_surface_id id)
 {
     DRIDrawablePrivPtr pDRIDrawablePriv = NULL;
 
-    if (surface_hash != NULL)
-        pDRIDrawablePriv = x_hash_table_lookup(surface_hash, x_cvt_uint_to_vptr(id), NULL);
+    if (surface_hash != NULL) {
+        pDRIDrawablePriv = (DRIDrawablePrivPtr)CFDictionaryGetValue(
+            surface_hash, (const void *)(uintptr_t)id);
+    }
 
     if (pDRIDrawablePriv != NULL)
         pDRIDrawablePriv->shape_valid = FALSE;
@@ -362,7 +461,8 @@ CreateSurfaceForWindow(ScreenPtr pScreen, WindowPtr pWin,
         pDRIDrawablePriv->shape_valid = FALSE;
 
         /* find the physical window */
-        wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWin, TRUE));
+        RootlessFrameID frame = RootlessFrameForWindow(pWin, TRUE);
+        wid = (xp_window_id)(uintptr_t)frame;
 
         if (wid == 0) {
             ErrorF("%s: RootlessFrameForWindow returned 0 for window 0x%x "
@@ -536,10 +636,10 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
 
         /* and stash it by surface id */
         if (surface_hash == NULL)
-            surface_hash = x_hash_table_new(NULL, NULL, NULL, NULL);
-        x_hash_table_insert(surface_hash,
-                            x_cvt_uint_to_vptr(
-                                pDRIDrawablePriv->sid), pDRIDrawablePriv);
+            surface_hash = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, NULL, NULL);
+        CFDictionarySetValue(surface_hash,
+                             (const void *)(uintptr_t)pDRIDrawablePriv->sid,
+                             pDRIDrawablePriv);
 
         /* track this in case this window is destroyed */
         AddResource(id, DRIDrawablePrivResType, (void *)pDrawable);
@@ -559,10 +659,8 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
 
     if (notify != NULL) {
         /* A client that creates the surface again must not get each event twice. */
-        pDRIDrawablePriv->notifiers = x_hook_remove(pDRIDrawablePriv->notifiers,
-                                                    notify, notify_data);
-        pDRIDrawablePriv->notifiers = x_hook_add(pDRIDrawablePriv->notifiers,
-                                                 notify, notify_data);
+        DRIRemoveNotifier(pDRIDrawablePriv->notifiers, notify, notify_data);
+        DRIAddNotifier(pDRIDrawablePriv, notify, notify_data);
     }
 
     return TRUE;
@@ -582,18 +680,18 @@ DRIGetSurfaceID(DrawablePtr pDrawable)
 }
 
 typedef struct {
-    x_hook_function *notify;
+    DRINotifierProc notify;
     void *notify_data;
 } DRINotifierMatch;
 
 static void
-DRIRemoveSurfaceNotifier(void *key, void *value, void *data)
+DRIRemoveSurfaceNotifier(const void *key, const void *value, void *data)
 {
-    DRIDrawablePrivPtr pDRIDrawablePriv = value;
+    DRIDrawablePrivPtr pDRIDrawablePriv = (DRIDrawablePrivPtr)value;
     DRINotifierMatch *match = data;
 
-    pDRIDrawablePriv->notifiers = x_hook_remove(pDRIDrawablePriv->notifiers,
-                                                match->notify, match->notify_data);
+    DRIRemoveNotifier(pDRIDrawablePriv->notifiers,
+                      match->notify, match->notify_data);
 }
 
 void
@@ -602,7 +700,7 @@ DRIRemoveSurfaceNotifiers(void (*notify)(void *arg, void *data), void *notify_da
     DRINotifierMatch match = { notify, notify_data };
 
     if (surface_hash != NULL)
-        x_hash_table_foreach(surface_hash, DRIRemoveSurfaceNotifier, &match);
+        CFDictionaryApplyFunction(surface_hash, DRIRemoveSurfaceNotifier, &match);
 }
 
 typedef struct {
@@ -612,13 +710,14 @@ typedef struct {
 } DRINotifierVisit;
 
 static void
-DRIVisitSurfaceNotifier(void *key, void *value, void *data)
+DRIVisitSurfaceNotifier(const void *key, const void *value, void *data)
 {
-    DRIDrawablePrivPtr pDRIDrawablePriv = value;
+    DRIDrawablePrivPtr pDRIDrawablePriv = (DRIDrawablePrivPtr)value;
     DRINotifierVisit *visit = data;
     DRISurfaceNotifyArg arg;
 
-    if (!x_hook_contains(pDRIDrawablePriv->notifiers, visit->match.notify, visit->match.notify_data))
+    if (!DRIContainsNotifier(pDRIDrawablePriv->notifiers,
+                             visit->match.notify, visit->match.notify_data))
         return;
 
     arg.id = pDRIDrawablePriv->sid;
@@ -634,7 +733,7 @@ DRIForEachSurfaceNotifier(void (*notify)(void *arg, void *data), void *notify_da
     DRINotifierVisit visit = { { notify, notify_data }, fn, closure };
 
     if (surface_hash != NULL)
-        x_hash_table_foreach(surface_hash, DRIVisitSurfaceNotifier, &visit);
+        CFDictionaryApplyFunction(surface_hash, DRIVisitSurfaceNotifier, &visit);
 }
 
 /* Drop references that a client held on a surface. A surface that is already gone is ignored. */
@@ -643,8 +742,10 @@ DRIReleaseSurface(xp_surface_id id, unsigned int count)
 {
     DRIDrawablePrivPtr pDRIDrawablePriv = NULL;
 
-    if (surface_hash != NULL)
-        pDRIDrawablePriv = x_hash_table_lookup(surface_hash, x_cvt_uint_to_vptr(id), NULL);
+    if (surface_hash != NULL) {
+        pDRIDrawablePriv = (DRIDrawablePrivPtr)CFDictionaryGetValue(
+            surface_hash, (const void *)(uintptr_t)id);
+    }
 
     if (pDRIDrawablePriv == NULL)
         return;
@@ -676,11 +777,8 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
 
     if (pDRIDrawablePriv != NULL) {
         /* A caller passes its notifier when it releases its last reference. */
-        if (notify != NULL) {
-            pDRIDrawablePriv->notifiers = x_hook_remove(
-                pDRIDrawablePriv->notifiers,
-                notify, notify_data);
-        }
+        if (notify != NULL)
+            DRIRemoveNotifier(pDRIDrawablePriv->notifiers, notify, notify_data);
 
         --pDRIDrawablePriv->refCount;
 
@@ -699,6 +797,179 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
     }
 
     return TRUE;
+}
+
+static void
+detach_gl_context(const void *value, void *context)
+{
+    if (gl_context_hash != NULL)
+        CFDictionaryRemoveValue(gl_context_hash, value);
+}
+
+static void
+update_gl_context(const void *value, void *context)
+{
+    xp_update_gl_context((void *)value);
+}
+
+static void
+gl_surface_notify(void *_arg, void *data)
+{
+    DRISurfaceNotifyArg *arg = (DRISurfaceNotifyArg *)_arg;
+    CFMutableSetRef contexts;
+
+    if (arg == NULL)
+        return;
+
+    switch (arg->kind) {
+    case AppleDRISurfaceNotifyDestroyed:
+        if (gl_surface_hash != NULL) {
+            contexts = (CFMutableSetRef)CFDictionaryGetValue(
+                gl_surface_hash, (const void *)(uintptr_t)arg->id);
+            if (contexts != NULL) {
+                CFSetApplyFunction(contexts, detach_gl_context, NULL);
+                CFDictionaryRemoveValue(gl_surface_hash,
+                                        (const void *)(uintptr_t)arg->id);
+            }
+        }
+        break;
+
+    case AppleDRISurfaceNotifyChanged:
+        if (gl_surface_hash != NULL) {
+            contexts = (CFMutableSetRef)CFDictionaryGetValue(
+                gl_surface_hash, (const void *)(uintptr_t)arg->id);
+            if (contexts != NULL)
+                CFSetApplyFunction(contexts, update_gl_context, NULL);
+        }
+        break;
+
+    default:
+        ErrorF("%s: unknown kind %d\n", __func__, arg->kind);
+        break;
+    }
+}
+
+static Bool
+DRIHasGLSurfaceNotifier(xp_surface_id sid)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv;
+
+    if (sid == 0 || surface_hash == NULL)
+        return FALSE;
+
+    pDRIDrawablePriv = (DRIDrawablePrivPtr)CFDictionaryGetValue(
+        surface_hash, (const void *)(uintptr_t)sid);
+    if (pDRIDrawablePriv == NULL)
+        return FALSE;
+
+    return DRIContainsNotifier(pDRIDrawablePriv->notifiers,
+                               gl_surface_notify, NULL);
+}
+
+Bool
+DRIAttachGLContext(void *glContext, DrawablePtr pDrawable)
+{
+    xp_surface_id sid;
+    xp_surface_id old_sid = 0;
+    Bool need_surface;
+    xp_error xp_err;
+    CFMutableSetRef contexts;
+
+    if (glContext == NULL || pDrawable == NULL)
+        return FALSE;
+
+    if (gl_context_hash != NULL) {
+        const void *val;
+
+        if (CFDictionaryGetValueIfPresent(gl_context_hash, glContext, &val))
+            old_sid = (xp_surface_id)(uintptr_t)val;
+    }
+
+    sid = DRIGetSurfaceID(pDrawable);
+    if (sid != 0 && old_sid == sid)
+        return TRUE;
+
+    need_surface = (sid == 0) || !DRIHasGLSurfaceNotifier(sid);
+
+    if (need_surface) {
+        if (!DRICreateSurface(pDrawable->pScreen, pDrawable->id, pDrawable,
+                              0, &sid, NULL, gl_surface_notify, NULL)) {
+            ErrorF("%s: DRICreateSurface failed for drawable 0x%x\n",
+                   __func__, (unsigned int)pDrawable->id);
+            return FALSE;
+        }
+    }
+
+    xp_err = xp_attach_gl_context(glContext, sid);
+    if (xp_err != Success) {
+        ErrorF("%s: xp_attach_gl_context(ctx %p, sid 0x%x) failed: %d\n",
+               __func__, glContext, (unsigned int)sid, xp_err);
+        if (need_surface) {
+            DRIDestroySurface(pDrawable->pScreen, pDrawable->id, pDrawable,
+                              gl_surface_notify, NULL);
+        }
+        return FALSE;
+    }
+
+    if (old_sid != 0 && gl_surface_hash != NULL) {
+        CFMutableSetRef old_contexts = (CFMutableSetRef)CFDictionaryGetValue(
+            gl_surface_hash, (const void *)(uintptr_t)old_sid);
+        if (old_contexts != NULL) {
+            CFSetRemoveValue(old_contexts, glContext);
+            if (CFSetGetCount(old_contexts) == 0)
+                CFDictionaryRemoveValue(gl_surface_hash,
+                                        (const void *)(uintptr_t)old_sid);
+        }
+    }
+
+    if (gl_surface_hash == NULL) {
+        gl_surface_hash = CFDictionaryCreateMutable(
+            kCFAllocatorDefault, 0, NULL, &kCFTypeDictionaryValueCallBacks);
+    }
+    if (gl_context_hash == NULL) {
+        gl_context_hash = CFDictionaryCreateMutable(
+            kCFAllocatorDefault, 0, NULL, NULL);
+    }
+
+    contexts = (CFMutableSetRef)CFDictionaryGetValue(
+        gl_surface_hash, (const void *)(uintptr_t)sid);
+    if (contexts == NULL) {
+        contexts = CFSetCreateMutable(kCFAllocatorDefault, 0, NULL);
+        CFDictionarySetValue(gl_surface_hash,
+                             (const void *)(uintptr_t)sid, contexts);
+        CFRelease(contexts);
+    }
+    CFSetAddValue(contexts, glContext);
+    CFDictionarySetValue(gl_context_hash, glContext,
+                         (const void *)(uintptr_t)sid);
+
+    return TRUE;
+}
+
+void
+DRIDetachGLContext(void *glContext)
+{
+    const void *val;
+    xp_surface_id sid;
+    CFMutableSetRef contexts;
+
+    if (glContext == NULL || gl_context_hash == NULL)
+        return;
+
+    sid = CFDictionaryGetValueIfPresent(gl_context_hash, glContext, &val)
+        ? (xp_surface_id)(uintptr_t)val : 0;
+    CFDictionaryRemoveValue(gl_context_hash, glContext);
+
+    if (sid != 0 && gl_surface_hash != NULL) {
+        contexts = (CFMutableSetRef)CFDictionaryGetValue(
+            gl_surface_hash, (const void *)(uintptr_t)sid);
+        if (contexts != NULL) {
+            CFSetRemoveValue(contexts, glContext);
+            if (CFSetGetCount(contexts) == 0)
+                CFDictionaryRemoveValue(gl_surface_hash,
+                                        (const void *)(uintptr_t)sid);
+        }
+    }
 }
 
 /*
@@ -743,7 +1014,7 @@ DRIDrawablePrivDelete(void *pResource, XID id)
     }
 
     if (pDRIDrawablePriv->notifiers != NULL)
-        x_hook_free(pDRIDrawablePriv->notifiers);
+        CFRelease(pDRIDrawablePriv->notifiers);
 
     RegionUninit(&pDRIDrawablePriv->shape);
     free(pDRIDrawablePriv);
@@ -843,8 +1114,8 @@ DRISurfaceNotify(xp_surface_id id, int kind)
     arg.shape_changed = FALSE;
 
     if (surface_hash != NULL) {
-        pDRIDrawablePriv = x_hash_table_lookup(surface_hash,
-                                               x_cvt_uint_to_vptr(id), NULL);
+        pDRIDrawablePriv = (DRIDrawablePrivPtr)CFDictionaryGetValue(
+            surface_hash, (const void *)(uintptr_t)id);
     }
 
     if (pDRIDrawablePriv == NULL)
@@ -863,10 +1134,10 @@ DRISurfaceNotify(xp_surface_id id, int kind)
     }
 
     if (kind == AppleDRISurfaceNotifyDestroyed) {
-        x_hash_table_remove(surface_hash, x_cvt_uint_to_vptr(id));
+        CFDictionaryRemoveValue(surface_hash, (const void *)(uintptr_t)id);
     }
 
-    x_hook_run(pDRIDrawablePriv->notifiers, &arg);
+    DRIRunNotifiers(pDRIDrawablePriv->notifiers, &arg);
 
     if (kind == AppleDRISurfaceNotifyDestroyed) {
         xp_error error;
@@ -915,9 +1186,27 @@ DRICreatePixmap(ScreenPtr pScreen, Drawable id,
     else if (pDrawable->bitsPerPixel <= 16) {
         shared->bytesPerPixel = 2;
     }
+    else {
+        free(shared);
+        return FALSE;
+    }
+
+    if (pDrawable->width == 0 || pDrawable->height == 0) {
+        free(shared);
+        return FALSE;
+    }
 
     shared->width = pDrawable->width;
     shared->height = pDrawable->height;
+
+    if ((size_t)shared->width > SIZE_MAX / (size_t)shared->height ||
+        (size_t)shared->width * (size_t)shared->height >
+            (size_t)INT64_MAX / (size_t)shared->bytesPerPixel) {
+        free(shared);
+        return FALSE;
+    }
+    shared->length = (size_t)shared->width * (size_t)shared->height *
+                     (size_t)shared->bytesPerPixel;
 
     if (-1 == snprintf(shared->shmPath, sizeof(shared->shmPath),
                        "%d_0x%lx", getpid(),
@@ -933,8 +1222,6 @@ DRICreatePixmap(ScreenPtr pScreen, Drawable id,
         free(shared);
         return FALSE;
     }
-
-    shared->length = shared->width * shared->height * shared->bytesPerPixel;
 
     if (-1 == ftruncate(shared->fd, shared->length)) {
         ErrorF("failed to ftruncate (extend) file.");

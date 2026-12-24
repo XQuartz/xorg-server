@@ -35,8 +35,9 @@
 #ifndef DRI_STRUCT_H
 #define DRI_STRUCT_H
 
+#include <CoreFoundation/CoreFoundation.h>
+
 #include "dri.h"
-#include "x-list.h"
 
 #define DRI_MAX_DRAWABLES 256
 
@@ -57,7 +58,7 @@ typedef struct _DRIDrawablePrivRec {
     ScreenPtr pScreen;
     int refCount;
     unsigned int key[2];
-    x_list          *notifiers;     /* list of (FUN . DATA) */
+    CFMutableArrayRef notifiers;    /* array of DRINotifierRec * */
     RegionRec shape;                /* last visible region, relative to the surface origin */
     int shape_width, shape_height;  /* surface size of the last notification */
     Bool shape_unknown;             /* the region had too many boxes to store */

@@ -293,18 +293,15 @@ GlxPushProvider(__GLXprovider * provider)
 }
 
 static Bool
-checkScreenVisuals(void)
+screenHasGlxVisual(ScreenPtr screen)
 {
-    int i, j;
+    int j;
 
-    for (i = 0; i < screenInfo.numScreens; i++) {
-        ScreenPtr screen = screenInfo.screens[i];
-        for (j = 0; j < screen->numVisuals; j++) {
-            if ((screen->visuals[j].class == TrueColor ||
-                 screen->visuals[j].class == DirectColor) &&
-                screen->visuals[j].nplanes > 12)
-                return TRUE;
-        }
+    for (j = 0; j < screen->numVisuals; j++) {
+        if ((screen->visuals[j].class == TrueColor ||
+             screen->visuals[j].class == DirectColor) &&
+            screen->visuals[j].nplanes > 12)
+            return TRUE;
     }
 
     return FALSE;
@@ -483,10 +480,6 @@ static Bool
 xorgGlxServerPreInit(const ExtensionEntry *extEntry)
 {
     if (glxGeneration != serverGeneration) {
-        /* Mesa requires at least one True/DirectColor visual */
-        if (!checkScreenVisuals())
-            return FALSE;
-
         __glXContextRes = CreateNewResourceType((DeleteType) ContextGone,
                                                 "GLXContext");
         __glXDrawableRes = CreateNewResourceType((DeleteType) DrawableGone,
@@ -554,6 +547,13 @@ xorgGlxServerInit(CallbackListPtr *pcbl, void *param, void *ext)
         if (glxServer.getVendorForScreen(NULL, pScreen) != NULL) {
             // There's already a vendor registered.
             LogMessage(X_INFO, "GLX: Another vendor is already registered for screen %d\n", i);
+            continue;
+        }
+
+        /* Mesa requires at least one True/DirectColor visual > 12 planes */
+        if (!screenHasGlxVisual(pScreen)) {
+            LogMessage(X_INFO,
+                       "GLX: no compatible visuals found for screen %d\n", i);
             continue;
         }
 

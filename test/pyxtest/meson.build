@@ -57,6 +57,7 @@ if pytest.found()
     tests_pyxtest = [
         'test_bigreq.py',
         'test_damage.py',
+        'test_extinit.py',
         'test_fb.py',
         'test_font.py',
         'test_glamor.py',

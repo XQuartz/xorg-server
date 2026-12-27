@@ -174,6 +174,7 @@ if build_xorg
      '../mi/micmap.c',
      '../mi/micmap.h',
      'damage-pixmap.c',
+     'rootcomp.c',
      'fixes.c',
      'input.c',
      'list.c',
@@ -245,7 +246,7 @@ if build_xorg
          dependencies: [x11_dep, pixman_dep, randrproto_dep, inputproto_dep, libxcvt_dep],
          include_directories: unit_includes,
          link_args: ldwraps,
-         link_with: xorg_link,
+         link_with: [xorg_link, libxserver_miext_rootcomp],
     )
 
     test('unit', unit)

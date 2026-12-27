@@ -19,6 +19,7 @@ main(int argc, char **argv)
 
 #ifdef XORG_TESTS
     run_test(damage_pixmap_test);
+    run_test(rootcomp_test);
     run_test(fixes_test);
     run_test(input_test);
     run_test(misc_test);

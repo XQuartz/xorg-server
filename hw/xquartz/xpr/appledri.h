@@ -54,6 +54,7 @@
 #define X_AppleDRISelectSurfaceShape          9
 #define X_AppleDRICreateSharedSurface         10
 #define X_AppleDRIPresentSharedSurface        11
+#define X_AppleDRICreateHostedSurface         12
 
 /* Requests up to and including 18 were used in a previous version */
 
@@ -77,6 +78,7 @@
 
 /* Capability bits in xAppleDRIQueryVersionReply.capabilities (valid when the reply version is 1.2 or later) */
 #define APPLE_DRI_CAP_IOSURFACE   (1u << 0)     /* CreateSharedSurface with IOSurface buffers */
+#define APPLE_DRI_CAP_CALAYERHOST (1u << 1)     /* CreateHostedSurface with a CAContext hosting token */
 
 /* Limits and values of the shared surface requests */
 #define QuartzDRISharedSurfaceMinBuffers 2

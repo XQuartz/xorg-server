@@ -44,7 +44,7 @@
 #define APPLEDRINAME            "Apple-DRI"
 
 #define APPLE_DRI_MAJOR_VERSION 1       /* current version numbers */
-#define APPLE_DRI_MINOR_VERSION 2
+#define APPLE_DRI_MINOR_VERSION 3
 #define APPLE_DRI_PATCH_VERSION 0
 
 typedef struct _AppleDRIQueryVersion {
@@ -230,6 +230,35 @@ typedef struct {
 #define sz_xAppleDRICreateSharedSurfaceReply 32
 _Static_assert(sizeof(xAppleDRICreateSharedSurfaceReply) == sz_xAppleDRICreateSharedSurfaceReply,
                "xAppleDRICreateSharedSurfaceReply must match the wire size");
+
+/* Protocol 1.3: a hosted surface.  The request has the layout of CreateSharedSurface.  The cookie names a hosting token
+ * (an xpc dictionary from -[CAHostingToken createXPCRepresentation]) in the registry.  width and height are the size of
+ * the layer of the client in X pixels.  nbuffers and format must be 0.  The window server composites the layer inside
+ * the window, so there is no present request and no BufferIdle event.
+ */
+typedef struct _AppleDRICreateHostedSurface {
+    CARD8 reqType;               /* always DRIReqCode */
+    CARD8 driReqType;            /* always X_AppleDRICreateHostedSurface */
+    CARD16 length B16;           /* 10 */
+    CARD32 screen B32;
+    CARD32 drawable B32;
+    CARD32 client_id B32;        /* not used */
+    CARD8 cookie[16];            /* raw bytes, never swapped */
+    CARD16 width B16;            /* pixels, not 0 */
+    CARD16 height B16;           /* pixels, not 0 */
+    CARD8 nbuffers;              /* must be 0 */
+    CARD8 format;                /* must be 0 */
+    CARD16 pad1 B16;
+} xAppleDRICreateHostedSurfaceReq;
+#define sz_xAppleDRICreateHostedSurfaceReq 40
+_Static_assert(sizeof(xAppleDRICreateHostedSurfaceReq) == sz_xAppleDRICreateHostedSurfaceReq,
+               "xAppleDRICreateHostedSurfaceReq must match the wire size");
+
+/* The reply has the shape of xAppleDRICreateSharedSurfaceReply: uid is nonzero on success, and the whole reply is zero
+ * on failure.
+ */
+typedef xAppleDRICreateSharedSurfaceReply xAppleDRICreateHostedSurfaceReply;
+#define sz_xAppleDRICreateHostedSurfaceReply sz_xAppleDRICreateSharedSurfaceReply
 
 /* No reply.  The damage is in pixels of the surface.  All four damage fields zero mean the whole surface. */
 typedef struct _AppleDRIPresentSharedSurface {

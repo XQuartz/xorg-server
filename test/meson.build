@@ -173,6 +173,7 @@ if build_xorg
      '../mi/miinitext.h',
      '../mi/micmap.c',
      '../mi/micmap.h',
+     'damage-pixmap.c',
      'fixes.c',
      'input.c',
      'list.c',

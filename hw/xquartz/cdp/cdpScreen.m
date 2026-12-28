@@ -61,6 +61,7 @@ cdpDisplayInit(void)
     darwinScreensFound = 1;
     XQuartzIsRootless = XQuartzRootlessDefault;
     cdpAppleWMInit();
+    cdpWmSetEnabled(XQuartzInternalWMEnabled);
     cdpStartGlobalPointerMonitor();
 }
 
@@ -125,6 +126,9 @@ cdpSetupScreen(int index, ScreenPtr pScreen)
         return FALSE;
 
     if (!cdpFrameScreenInit(pScreen))
+        return FALSE;
+
+    if (!cdpWmArbitratorScreenInit(pScreen))
         return FALSE;
 
     return cdpPixmapScreenInit(pScreen);

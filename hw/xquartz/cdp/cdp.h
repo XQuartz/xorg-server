@@ -66,4 +66,21 @@ Bool cdpAppleWMGetNativeDecorations(void);
 long cdpAppleWMWindowLevel(int level);
 void cdpAppleWMFillProcs(void *procsOut);
 
+Bool cdpWmArbitratorScreenInit(ScreenPtr pScreen);
+Bool cdpWmArbitratorStartNow(void);
+void cdpWmArbitratorTeardown(void);
+Bool cdpWmIsActive(void);
+Bool cdpWmIsEnabled(void);
+void cdpWmSetEnabled(Bool enabled);
+Bool cdpWmYieldNow(void);
+Bool cdpWmTryReengage(void);
+ClientPtr cdpWmGetClient(void);
+WindowPtr cdpWmGetSentinelWindow(int screenIndex);
+
+void cdpWmDeliverEvent(ClientPtr client, int count, const void *buf, void *userdata);
+void cdpWmAdoptScreen(ScreenPtr pScreen, WindowPtr pSentinel, ClientPtr wmClient);
+void cdpWmClearScreenProperties(ScreenPtr pScreen, ClientPtr wmClient);
+void cdpWmSyncWindowTitle(WindowPtr pWin);
+void cdpWmSyncWindowTransient(WindowPtr pWin);
+
 #endif /* _CDP_H_ */

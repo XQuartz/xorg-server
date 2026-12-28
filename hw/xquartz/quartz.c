@@ -251,6 +251,7 @@ QuartzRegisterModeProcs(const QuartzModeProcsRec *procs)
 }
 
 Bool XQuartzUsingCDP = FALSE;
+Bool XQuartzInternalWMEnabled = TRUE;
 
 #ifdef HAVE_XQUARTZ_CDP
 extern Bool CDPModeBundleInit(void);

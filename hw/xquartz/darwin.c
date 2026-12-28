@@ -736,6 +736,12 @@ ddxProcessArgument(int argc, char *argv[], int i)
         return 1;
     }
 
+    if (!strcmp(argv[i], "-no-internal-wm")) {
+        XQuartzInternalWMEnabled = FALSE;
+        ErrorF("Internal window manager disabled\n");
+        return 1;
+    }
+
     if (!strcmp(argv[i], "-fakemouse2")) {
         if (i == argc - 1) {
             FatalError("-fakemouse2 must be followed by a modifier list\n");

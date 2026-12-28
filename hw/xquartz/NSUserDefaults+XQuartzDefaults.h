@@ -43,6 +43,7 @@ extern NSString * const XQuartzPrefKeySyncPasteboardConcealed;
 extern NSString * const XQuartzPrefKeySyncPasteboardFromUntrustedClients;
 extern NSString * const XQuartzPrefKeyDragAndDrop;
 extern NSString * const XQuartzPrefKeyUseCDPBackend;
+extern NSString * const XQuartzPrefKeyInternalWM;
 
 @interface NSUserDefaults (XQuartzDefaults)
 

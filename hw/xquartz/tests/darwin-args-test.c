@@ -26,6 +26,7 @@
 char *bundle_id_prefix = NULL;
 Bool XQuartzRootlessDefault = TRUE;
 Bool XQuartzIsRootless = TRUE;
+Bool XQuartzInternalWMEnabled = TRUE;
 int darwin_all_modifier_flags = 0;
 
 void QuartzInitOutput(int argc, char **argv) { (void)argc; (void)argv; }
@@ -79,6 +80,11 @@ main(void)
     /* Composite/DAMAGE stay pass-through so cdp->xpr fallback continues to work. */
     assert(ddxProcessArgument(3, composite, 1) == 0);
     assert(ddxProcessArgument(3, damage, 1) == 0);
+
+    char *noInternalWm[] = { "X11", "-no-internal-wm" };
+    XQuartzInternalWMEnabled = TRUE;
+    assert(ddxProcessArgument(2, noInternalWm, 1) == 1);
+    assert(XQuartzInternalWMEnabled == FALSE);
 
     return 0;
 }

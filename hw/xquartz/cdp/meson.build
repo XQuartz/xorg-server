@@ -8,6 +8,8 @@ libXquartzCdp = static_library('XquartzCdp',
      'cdpFrame.m',
      'cdpPixmap.m',
      'cdpScreen.m',
+     'cdpWM.m',
+     'cdpWmArbitrator.m',
     ],
     include_directories: [inc, '..', '../../../pseudoramiX', top_dir_inc],
     c_args: [bundle_id_def, '-DXQUARTZ'],
@@ -76,4 +78,14 @@ if get_option('tests')
         link_with: cdp_test_libs,
     )
     test('cdp-applewm', cdp_applewm_test, suite: 'xquartz')
+
+    cdp_wm_test = executable('cdp-wm-test',
+        ['test/cdp-wm-test.m'] + cdp_test_sources,
+        include_directories: [inc, '..', '../../../pseudoramiX', top_dir_inc],
+        c_args: [bundle_id_def, '-DXQUARTZ'],
+        objc_args: [bundle_id_def, '-DXQUARTZ', '-fobjc-arc'],
+        dependencies: cdp_test_deps,
+        link_with: cdp_test_libs,
+    )
+    test('cdp-wm', cdp_wm_test, suite: 'xquartz')
 endif

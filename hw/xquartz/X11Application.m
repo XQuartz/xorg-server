@@ -1430,6 +1430,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
          * Select the statically linked Quartz backend (xpr by default, or cdp
          * when opted in via compositeDamagePresent, with fallback to xpr if available).
          */
+        if (XQuartzInternalWMEnabled)
+            XQuartzInternalWMEnabled = [NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeyInternalWM];
         BOOL useCDP = [NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeyUseCDPBackend];
         if (!QuartzSelectModeBundle(useCDP))
             FatalError("Could not initialize Quartz display mode.\n");

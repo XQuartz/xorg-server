@@ -45,10 +45,13 @@ srcs_libxquartz = [
     'X11AccessibilityWindow.m',
     'X11Application.m',
     'X11Controller.m',
+    'appledri.c',
     'applewm.c',
     'darwin.c',
     'darwinEvents.c',
     'darwinXinput.c',
+    'dri.c',
+    'driWrap.c',
     'keysym2ucs.c',
     'quartz.c',
     'quartzKeyboard.c',
@@ -56,6 +59,16 @@ srcs_libxquartz = [
     'quartzStartup.c',
     'quartzRandR.c',
     'utf8Support.c',
+    'x-hash.c',
+    'x-hook.c',
+    'x-list.c',
+    'xprAccessibility.m',
+    'xprAppleWM.c',
+    'xprCursor.c',
+    'xprDrag.m',
+    'xprEvent.c',
+    'xprFrame.c',
+    'xprScreen.c',
     '../../mi/miinitext.c',
     '../../mi/miinitext.h',
 ]
@@ -88,7 +101,6 @@ if build_glx
     subdir('GL')
 endif
 subdir('pbproxy')
-subdir('xpr')
 subdir('mach-startup')
 
 # manpage

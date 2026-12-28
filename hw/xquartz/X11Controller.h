@@ -38,7 +38,7 @@
 #if __OBJC__
 
 #include "sanitizedCocoa.h"
-#include "xpr/x-list.h"
+#include "x-list.h"
 
 #ifdef XQUARTZ_SPARKLE
 #define BOOL OSX_BOOL

@@ -55,6 +55,9 @@ static NSHashTable<XQuartzCDPWindow *> *gCdpLiveWindows = nil;
 /* X11-thread only: windows with coalesced updates awaiting cdpFrameFlushBatch(). */
 static NSMutableSet<XQuartzCDPWindow *> *gCdpPendingWindows = nil;
 
+/* X11-thread only: suppresses echoing AppKit-initiated configure back to setFrame:. */
+static Bool gCdpInAppKitConfigure = FALSE;
+
 typedef struct {
     ScreenBlockHandlerProcPtr BlockHandler;
     CloseScreenProcPtr CloseScreen;
@@ -362,6 +365,7 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
     surfaceLayer.contentsGravity = kCAGravityTopLeft;
     /* shortcut: 1.0 until X11 screen/IOSurface backing supports HiDPI scaling */
     surfaceLayer.contentsScale = 1.0;
+    surfaceLayer.masksToBounds = YES;
     surfaceLayer.frame = contentView.bounds;
     [contentView.layer addSublayer:surfaceLayer];
 
@@ -376,7 +380,7 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
 
 - (void)applyFrameOnMainWithRectX:(int)x y:(int)y width:(unsigned int)w height:(unsigned int)h
 {
-    if (self.destroyed || !self.window)
+    if (self.destroyed || !self.window || self.window.inLiveResize)
         return;
 
     NSRect contentRect = cdpX11RectToCocoa(x, y, w, h, cdpPrimaryScreenHeight());
@@ -464,7 +468,9 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
             vlist[i++] = (XID)ch;
             mask |= CWWidth | CWHeight;
         }
+        gCdpInAppKitConfigure = TRUE;
         ConfigureWindow(pWin, mask, vlist, serverClient);
+        gCdpInAppKitConfigure = FALSE;
     });
 }
 
@@ -514,6 +520,19 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
 }
 
 - (void)windowDidResize:(NSNotification *)notification
+{
+    (void)notification;
+    if (_suppressDelegateUpdates || self.destroyed || !self.window)
+        return;
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    self.surfaceLayer.frame = self.window.contentView.bounds;
+    [CATransaction commit];
+    [self dispatchConfigureToX11IncludeSize:YES];
+}
+
+- (void)windowDidEndLiveResize:(NSNotification *)notification
 {
     (void)notification;
     if (_suppressDelegateUpdates || self.destroyed || !self.window)
@@ -666,7 +685,7 @@ cdpFrameMoveWindow(RootcompWindowPtr pRcWin, int x, int y)
 {
     (void)x;
     (void)y;
-    if (!pRcWin || !pRcWin->ddx_priv || !pRcWin->pWin)
+    if (gCdpInAppKitConfigure || !pRcWin || !pRcWin->ddx_priv || !pRcWin->pWin)
         return;
 
     int rx, ry;
@@ -689,7 +708,7 @@ cdpFrameResizeWindow(RootcompWindowPtr pRcWin, int x, int y,
     (void)y;
     (void)w;
     (void)h;
-    if (!pRcWin || !pRcWin->ddx_priv || !pRcWin->pWin)
+    if (gCdpInAppKitConfigure || !pRcWin || !pRcWin->ddx_priv || !pRcWin->pWin)
         return;
 
     int rx, ry;

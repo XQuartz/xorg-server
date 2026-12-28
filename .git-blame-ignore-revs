@@ -22,3 +22,42 @@ d84d71029ae9e462559d64eff7259e2cc7732fac
 
 # indent fixes (OMG SO UGLY), and nuke old RCS keywords.
 6d7083bd69724586338d79784655328f1fcd2ae5
+
+# xquartz: Rename the xpr symbols to xq
+af1047a14717f4641de435630ec1f805d5f4e414
+
+# xquartz: Rename the xpr files to xq
+8e9aa5e3f87c369f21d211d169df21fb7f6db9cf
+
+# xquartz: Rename QuartzModeEventHandler to xqEventHandler
+2239f8cd9d6d980c77c06350cc5b967d9a9654ab
+
+# xquartz: Rename the frame functions to xqFrame
+3be0dea7995bccaab3bcd5e469059c1db3eff138
+
+# xquartz: Rename the rootless symbols to xq
+467d9d1b3139d75de8ec941e5d6a5559ade9e7cf
+
+# xquartz: Rename the rootless files to xqRootless
+dc97d305819ce67e24767bec22df9ee23160e495
+
+# xquartz: Rename the Quartz symbols to xq
+f76bda2c47c1202b960aa1864c68df68d1912162
+
+# xquartz: Rename the quartz files to xq
+c4933c47d569fe736d3ed9f6820c1ed3aa127959
+
+# xquartz: Rename the types and macros to XQ
+9d2b801d3156e726457fa2bafce8956449b30a89
+
+# xquartz: Rename the event, accessibility and preference constants to XQ
+f4f4e5de1db525a2ed52db4bfab010598433eb25
+
+# xquartz: Rename the functions and variables to xq
+0d552ae39d3183637be2f3b7849fd135617c58be
+
+# xquartz: Rename the darwin, dri and other source files to xq
+7c1a2d56c6d09b58c03a7d06fa08264ccc8e6532
+
+# xquartz: Rename the remaining unprefixed macros and globals to xq
+06cb621b5c6a0a5294dae50c533005be49eaac52

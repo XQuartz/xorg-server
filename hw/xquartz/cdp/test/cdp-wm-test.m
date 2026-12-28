@@ -263,10 +263,16 @@ main(void)
     @autoreleasepool {
         setup_test_server();
 
-        /* 1. Start active, verify sentinel, SubstructureRedirectMask, WM_S0, EWMH root prop. */
+        /* 1. Start active, verify sentinel, SubstructureRedirectMask, WM_S0, EWMH root prop, and Xft.dpi. */
+        XQuartzBackingScale = 2;
         assert(cdpWmArbitratorStartNow() == TRUE);
         assert(cdpWmIsActive() == TRUE);
         assert(cdpAppleWMGetNativeDecorations() == TRUE);
+
+        PropertyPtr rmProp = QuartzReadProperty(&gRootWin, XA_RESOURCE_MANAGER, XA_STRING, 8);
+        assert(rmProp != NULL && rmProp->data != NULL && rmProp->size > 0);
+        assert(strncmp((const char *)rmProp->data, "Xft.dpi:\t192\n", (size_t)rmProp->size) == 0);
+        XQuartzBackingScale = 1;
 
         ClientPtr wmClient = cdpWmGetClient();
         assert(wmClient != NULL && OsIsInternalClient(wmClient) == TRUE);

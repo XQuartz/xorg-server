@@ -38,6 +38,7 @@
 #include <X11/X.h>
 #include <X11/Xatom.h>
 #include <X11/Xproto.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -159,11 +160,53 @@ cdpWmUpdateClientList(ScreenPtr pScreen, ClientPtr wmClient)
         free(ids);
 }
 
+static void
+cdpWmSeedXftDpi(ScreenPtr pScreen, ClientPtr wmClient)
+{
+    CGFloat s = cdpGetBackingScale();
+    int scale = (int)s;
+    if (!pScreen || !pScreen->root || !wmClient || scale <= 1)
+        return;
+
+    PropertyPtr existing = QuartzReadProperty(pScreen->root, XA_RESOURCE_MANAGER,
+                                              XA_STRING, 8);
+    if (existing && existing->data && existing->size > 0) {
+        char *cur = malloc((size_t)existing->size + 1u);
+        if (!cur)
+            return;
+        memcpy(cur, existing->data, (size_t)existing->size);
+        cur[existing->size] = '\0';
+        Bool hasXftDpi = (strstr(cur, "Xft.dpi:") != NULL);
+        free(cur);
+        if (hasXftDpi)
+            return;
+
+        char entry[32];
+        int elen = snprintf(entry, sizeof(entry), "\nXft.dpi:\t%d\n", 96 * scale);
+        if (elen > 0) {
+            dixChangeWindowProperty(wmClient, pScreen->root, XA_RESOURCE_MANAGER,
+                                    XA_STRING, 8, PropModeAppend,
+                                    (unsigned long)elen, entry, TRUE);
+        }
+        return;
+    }
+
+    char entry[32];
+    int elen = snprintf(entry, sizeof(entry), "Xft.dpi:\t%d\n", 96 * scale);
+    if (elen > 0) {
+        dixChangeWindowProperty(wmClient, pScreen->root, XA_RESOURCE_MANAGER,
+                                XA_STRING, 8, PropModeReplace,
+                                (unsigned long)elen, entry, TRUE);
+    }
+}
+
 void
 cdpWmAdoptScreen(ScreenPtr pScreen, WindowPtr pSentinel, ClientPtr wmClient)
 {
     if (!pScreen || !pScreen->root || !pSentinel || !wmClient)
         return;
+
+    cdpWmSeedXftDpi(pScreen, wmClient);
 
     Atom supportingAtom = cdpWmAtom("_NET_SUPPORTING_WM_CHECK");
     Atom netWmNameAtom = cdpWmAtom("_NET_WM_NAME");

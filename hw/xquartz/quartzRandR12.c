@@ -150,6 +150,8 @@ QuartzRandR12Update(ScreenPtr pScreen)
 
     CGDirectDisplayID mainID = CGMainDisplayID();
     RROutputPtr primaryOutput = NULL;
+    double primaryMmW = 0.0, primaryMmH = 0.0;
+    double primaryW = 0.0, primaryH = 0.0;
 
     for (int i = 0; i < count; i++) {
         QuartzDisplayInfo *info = &displays[i];
@@ -166,6 +168,12 @@ QuartzRandR12Update(ScreenPtr pScreen)
             RROutputSetPhysicalSize(entry->output,
                                     (int)llround(mm.width),
                                     (int)llround(mm.height));
+            if (primaryMmW <= 0.0 || info->displayID == mainID) {
+                primaryMmW = mm.width;
+                primaryMmH = mm.height;
+                primaryW = info->bounds.size.width;
+                primaryH = info->bounds.size.height;
+            }
         }
 
         int width = (int)llround(info->bounds.size.width);
@@ -209,6 +217,13 @@ QuartzRandR12Update(ScreenPtr pScreen)
     }
 
     free(displays);
+
+    if (primaryMmW > 0.0 && primaryMmH > 0.0 && primaryW > 0.0 && primaryH > 0.0) {
+        double screenMmW = primaryMmW * ((double)uw / primaryW);
+        double screenMmH = primaryMmH * ((double)uh / primaryH);
+        pScreen->mmWidth = (int)(screenMmW >= 1.0 ? llround(screenMmW) : 1);
+        pScreen->mmHeight = (int)(screenMmH >= 1.0 ? llround(screenMmH) : 1);
+    }
 
     rrScrPrivPtr pScrPriv = rrGetScrPriv(pScreen);
     if (pScrPriv)

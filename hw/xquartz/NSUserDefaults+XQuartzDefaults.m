@@ -144,7 +144,7 @@ NSString * const XQuartzPrefKeyHiDPI = @"enable_hidpi";
             XQuartzPrefKeyDragAndDrop : @(YES),
             XQuartzPrefKeyUseCDPBackend : @(NO),
             XQuartzPrefKeyInternalWM : @(YES),
-            XQuartzPrefKeyHiDPI : @(YES),
+            XQuartzPrefKeyHiDPI : @(NO),
         };
 
         [defaults registerDefaults:defaultDefaultsDict];

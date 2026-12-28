@@ -721,6 +721,9 @@ extern char *bundle_id_prefix;
     } else if (sender == self.enable_fullscreen_menu) {
         XQuartzFullscreenMenu = !!self.enable_fullscreen_menu.state;
         [defaults setBool:XQuartzFullscreenMenu forKey:XQuartzPrefKeyFullscreenMenu];
+    } else if (sender == self.enable_hidpi) {
+        XQuartzHiDPIEnabled = !!self.enable_hidpi.state;
+        [defaults setBool:XQuartzHiDPIEnabled forKey:XQuartzPrefKeyHiDPI];
     } else if (sender == self.option_sends_alt) {
         BOOL prev_opt_sends_alt = XQuartzOptionSendsAlt;
 
@@ -820,6 +823,27 @@ extern char *bundle_id_prefix;
     [self.enable_fullscreen_menu setIntValue:XQuartzFullscreenMenu];
     [self.enable_fullscreen_menu setEnabled:!XQuartzRootlessDefault];
     [self.enable_fullscreen_menu_text setTextColor:!XQuartzRootlessDefault ? NSColor.controlTextColor : NSColor.disabledControlTextColor];
+
+    /* Add HiDPI toggle programmatically so compiled Base.lproj/main.nib stays untouched. */
+    if (!self.enable_hidpi && self.enable_fullscreen_menu && self.enable_fullscreen.superview) {
+        NSView *container = self.enable_fullscreen.superview;
+        NSRect refFrame = self.enable_fullscreen_menu.frame;
+        NSRect hidpiFrame = NSMakeRect(NSMinX(self.enable_fullscreen.frame),
+                                       NSMinY(refFrame) - 24.0,
+                                       container.bounds.size.width - NSMinX(self.enable_fullscreen.frame) - 16.0,
+                                       18.0);
+        NSButton *btn = [NSButton checkboxWithTitle:NSLocalizedString(@"Enable HiDPI (Retina, requires restart)", @"Enable HiDPI (Retina, requires restart)")
+                                             target:self
+                                             action:@selector(prefs_changed:)];
+        btn.frame = hidpiFrame;
+        btn.autoresizingMask = NSViewMaxXMargin | NSViewMinYMargin;
+        [container addSubview:btn];
+        self.enable_hidpi = btn;
+    }
+    if (self.enable_hidpi) {
+        [self.enable_hidpi setEnabled:XQuartzUsingCDP];
+        [self.enable_hidpi setIntValue:[NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeyHiDPI]];
+    }
 
     [self.prefs_panel makeKeyAndOrderFront:sender];
 }

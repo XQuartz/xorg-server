@@ -236,13 +236,12 @@ cdpWmHandleMapRequest(ClientPtr client, const xEvent *ev)
     if (dixLookupWindow(&pWin, ev->u.mapRequest.window, client, DixSetAttrAccess) != Success || !pWin)
         return;
 
+    MapWindow(pWin, client);
     if (!pWin->overrideRedirect && pWin->drawable.class != InputOnly) {
         EventSelectForWindow(pWin, client, PropertyChangeMask);
         cdpWmSyncWindowTitle(pWin);
         cdpWmSyncWindowTransient(pWin);
     }
-
-    MapWindow(pWin, client);
     if (pWin->drawable.pScreen)
         cdpWmUpdateClientList(pWin->drawable.pScreen, client);
 }

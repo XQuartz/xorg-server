@@ -667,6 +667,54 @@ AbortClient(ClientPtr client)
     }
 }
 
+Bool
+OsIsInternalClient(ClientPtr client)
+{
+    if (!client || client == serverClient || !client->osPrivate)
+        return FALSE;
+
+    OsCommPtr oc = (OsCommPtr)client->osPrivate;
+    return (oc->flags & OS_COMM_INTERNAL) != 0;
+}
+
+ClientPtr
+OsCreateInternalClient(OsInternalClientWriteFunc write_fn, void *userdata)
+{
+    OsCommPtr oc = calloc(1, sizeof(*oc));
+    if (!oc)
+        return NULL;
+
+    oc->fd = -1;
+    oc->flags = OS_COMM_INTERNAL;
+    oc->internal_write = write_fn;
+    oc->internal_userdata = userdata;
+
+    ClientPtr client = NextAvailableClient(oc);
+    if (!client) {
+        free(oc);
+        return NULL;
+    }
+
+    FreeOsBuffers(oc);
+    oc->input = NULL;
+    oc->output = NULL;
+    mark_client_not_ready(client);
+    client->clientState = ClientStateRunning;
+    client->requestVector = ProcVector;
+    client->swapped = FALSE;
+    client->big_requests = FALSE;
+    return client;
+}
+
+void
+OsDestroyInternalClient(ClientPtr client)
+{
+    if (!OsIsInternalClient(client))
+        return;
+
+    CloseDownClient(client);
+}
+
 /*****************
  * WriteToClient
  *    Copies buf into ClientPtr.buf if it fits (with padding), else
@@ -695,6 +743,11 @@ WriteToClient(ClientPtr who, int count, const void *__buf)
     if (!count || !who || who == serverClient || who->clientGone)
         return 0;
     oc = who->osPrivate;
+    if (oc && (oc->flags & OS_COMM_INTERNAL)) {
+        if (oc->internal_write)
+            oc->internal_write(who, count, buf, oc->internal_userdata);
+        return count;
+    }
     oco = oc->output;
 #ifdef DEBUG_COMMUNICATION
     {

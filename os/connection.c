@@ -780,9 +780,16 @@ CloseDownConnection(ClientPtr client)
     if (FlushCallback)
         CallCallbacks(&FlushCallback, client);
 
-    if (oc->output)
-	FlushClient(client, oc, (char *) NULL, 0);
-    CloseDownFileDescriptor(oc);
+    if (oc->flags & OS_COMM_INTERNAL) {
+        /* Internal clients never incremented nClients; reset clientState so
+         * dix/dispatch.c:CloseDownClient() does not decrement nClients below 0. */
+        client->clientState = ClientStateInitial;
+    }
+    else {
+        if (oc->output)
+            FlushClient(client, oc, (char *) NULL, 0);
+        CloseDownFileDescriptor(oc);
+    }
     FreeOsBuffers(oc);
     free(client->osPrivate);
     client->osPrivate = (void *) NULL;

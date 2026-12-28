@@ -52,7 +52,7 @@
 @property (nonatomic, readwrite, strong) IBOutlet NSButton *enable_fullscreen;
 @property (nonatomic, readwrite, strong) IBOutlet NSButton *enable_fullscreen_menu;
 @property (nonatomic, readwrite, strong) IBOutlet NSTextField *enable_fullscreen_menu_text;
-@property (nonatomic, readwrite, strong) NSButton *enable_hidpi;
+@property (nonatomic, readwrite, strong) IBOutlet NSButton *enable_hidpi;
 @property (nonatomic, readwrite, strong) IBOutlet NSButton *enable_keyequivs;
 @property (nonatomic, readwrite, strong) IBOutlet NSButton *sync_keymap;
 @property (nonatomic, readwrite, strong) IBOutlet NSButton *option_sends_alt;

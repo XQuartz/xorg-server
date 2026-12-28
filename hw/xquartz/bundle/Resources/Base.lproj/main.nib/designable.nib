@@ -19,6 +19,7 @@
                 <outlet property="enable_auth" destination="374" id="387"/>
                 <outlet property="enable_fullscreen" destination="541" id="546"/>
                 <outlet property="enable_fullscreen_menu" destination="300472" id="300474"/>
+                <outlet property="enable_hidpi" destination="300500" id="300503"/>
                 <outlet property="enable_keyequivs" destination="368" id="393"/>
                 <outlet property="enable_tcp" destination="375" id="388"/>
                 <outlet property="fake_buttons" destination="363" id="391"/>
@@ -363,6 +364,26 @@
                                             <rect key="frame" x="36" y="112" width="385" height="31"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Enables the X11 root window. Use the Command-Option-A keystroke to enter and leave full screen mode." id="100543">
+                                                <font key="font" metaFont="smallSystem"/>
+                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
+                                            </textFieldCell>
+                                        </textField>
+                                        <button imageHugsTitle="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="300500">
+                                            <rect key="frame" x="18" y="48" width="409" height="23"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <buttonCell key="cell" type="check" title="Enable HiDPI (Retina)" bezelStyle="regularSquare" imagePosition="leading" alignment="left" inset="2" id="300501">
+                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                                <font key="font" metaFont="system"/>
+                                            </buttonCell>
+                                            <connections>
+                                                <action selector="prefs_changed:" target="-2" id="300502"/>
+                                            </connections>
+                                        </button>
+                                        <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" preferredMaxLayoutWidth="381" translatesAutoresizingMaskIntoConstraints="NO" id="300504">
+                                            <rect key="frame" x="36" y="18" width="385" height="28"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Uses native Retina pixel density for X11 windows. Takes effect on the next server generation." id="300505">
                                                 <font key="font" metaFont="smallSystem"/>
                                                 <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>

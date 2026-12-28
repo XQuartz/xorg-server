@@ -253,6 +253,7 @@ QuartzRegisterModeProcs(const QuartzModeProcsRec *procs)
 Bool XQuartzUsingCDP = FALSE;
 Bool XQuartzInternalWMEnabled = TRUE;
 Bool XQuartzHiDPIEnabled = FALSE;
+int XQuartzMaxBackingScale = 1;
 int XQuartzBackingScale = 1;
 
 #ifdef HAVE_XQUARTZ_CDP

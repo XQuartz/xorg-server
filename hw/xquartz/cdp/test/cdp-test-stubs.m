@@ -44,6 +44,7 @@ Bool XQuartzInternalWMEnabled = TRUE;
 Bool XQuartzFullscreenVisible = FALSE;
 Bool XQuartzUsingCDP = TRUE;
 Bool XQuartzHiDPIEnabled = TRUE;
+int XQuartzMaxBackingScale = 1;
 int XQuartzBackingScale = 1;
 DevPrivateKeyRec darwinScreenKeyRec;
 int darwinScreensFound = 0;

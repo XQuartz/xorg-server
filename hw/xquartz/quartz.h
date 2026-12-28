@@ -152,6 +152,7 @@ extern Bool XQuartzIsRootless;       /* Is our current mode rootless (or FS)? */
 extern Bool XQuartzUsingCDP;         /* TRUE when cdp backend is active */
 extern Bool XQuartzInternalWMEnabled; /* FALSE when disabled via -no-internal-wm or prefs */
 extern Bool XQuartzHiDPIEnabled;     /* TRUE when cdp HiDPI backing is enabled */
+extern int XQuartzMaxBackingScale;   /* Max integer backingScaleFactor across NSScreen.screens */
 extern int XQuartzBackingScale;      /* Uniform integer scale (>= 1) for cdp */
 extern Bool XQuartzFullscreenMenu;   /* Show the menu bar (autohide) while in FS */
 extern Bool XQuartzFullscreenDisableHotkeys;

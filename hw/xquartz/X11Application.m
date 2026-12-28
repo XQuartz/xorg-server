@@ -259,11 +259,8 @@ X11Application *X11App;
 }
 
 static int
-cdp_compute_backing_scale(void)
+cdp_compute_max_backing_scale(void)
 {
-    if (!XQuartzUsingCDP || !XQuartzHiDPIEnabled)
-        return 1;
-
     int maxScale = 1;
     for (NSScreen *scr in NSScreen.screens) {
         int s = (int)ceil(scr.backingScaleFactor);
@@ -1454,8 +1451,10 @@ X11ApplicationMain(int argc, char **argv, char **envp)
             FatalError("Could not initialize Quartz display mode.\n");
 
         /* Calculate the height of the menubar so we can avoid it. */
-        if (XQuartzUsingCDP)
-            XQuartzBackingScale = cdp_compute_backing_scale();
+        if (XQuartzUsingCDP) {
+            XQuartzMaxBackingScale = cdp_compute_max_backing_scale();
+            XQuartzBackingScale = XQuartzHiDPIEnabled ? XQuartzMaxBackingScale : 1;
+        }
         RefreshMenuBarHeight(NO);
 
         /* The user can change the menu bar auto-hide setting while we run. */
@@ -1465,7 +1464,7 @@ X11ApplicationMain(int argc, char **argv, char **envp)
                          queue:NSOperationQueue.mainQueue
                     usingBlock:^(NSNotification *note) {
             if (XQuartzUsingCDP)
-                XQuartzBackingScale = cdp_compute_backing_scale();
+                XQuartzMaxBackingScale = cdp_compute_max_backing_scale();
             RefreshMenuBarHeight(YES);
         }];
 

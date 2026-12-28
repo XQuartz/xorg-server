@@ -61,6 +61,9 @@ cdpDisplayInit(void)
     /* cdp relies on read-only RandR 1.2/1.5 + RRXinerama instead of PseudoramiX. */
     darwinScreensFound = 1;
     XQuartzIsRootless = XQuartzRootlessDefault;
+    XQuartzBackingScale = (XQuartzHiDPIEnabled && XQuartzMaxBackingScale > 1)
+                          ? XQuartzMaxBackingScale
+                          : 1;
     cdpAppleWMInit();
     cdpWmSetEnabled(XQuartzInternalWMEnabled);
     cdpStartGlobalPointerMonitor();

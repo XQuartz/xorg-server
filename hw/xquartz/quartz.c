@@ -609,10 +609,9 @@ QuartzShowFullscreen(Bool state)
 
     quartzProcs->ShowFullscreen(XQuartzFullscreenVisible);
 
-    /* Somehow the menubar manages to interfere with our event stream
-     * in fullscreen mode, even though it's not visible.
-     */
-    X11ApplicationShowHideMenubar(!XQuartzFullscreenVisible);
+    /* Under cdp, NSWindow Fullscreen Space manages menu bar and Dock visibility per Space. */
+    if (!XQuartzUsingCDP)
+        X11ApplicationShowHideMenubar(!XQuartzFullscreenVisible);
 }
 
 void
@@ -630,7 +629,8 @@ QuartzSetRootless(Bool state)
 
     quartzProcs->SetRootless(state);
 
-    X11ApplicationShowHideMenubar(TRUE);
+    if (!XQuartzUsingCDP)
+        X11ApplicationShowHideMenubar(TRUE);
 }
 
 /*

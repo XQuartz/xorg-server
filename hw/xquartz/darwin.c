@@ -200,7 +200,7 @@ DarwinScreenInit(ScreenPtr pScreen, int argc, char **argv)
     // SCREEN_PRIV(pScreen) = dfb;
     dixSetPrivate(&pScreen->devPrivates, darwinScreenKey, dfb);
 
-    // setup hardware/mode specific details
+    // setup hardware details
     ret = QuartzAddScreen(foundIndex, pScreen);
     foundIndex++;
     if (!ret)
@@ -256,7 +256,7 @@ DarwinScreenInit(ScreenPtr pScreen, int argc, char **argv)
     ShmRegisterFbFuncs(pScreen);
 #endif
 
-    // finish mode dependent screen setup including cursor support
+    // finish screen setup including cursor support
     if (!QuartzSetupScreen(pScreen->myNum, pScreen)) {
         return FALSE;
     }
@@ -646,7 +646,7 @@ InitOutput(ScreenInfo *pScreenInfo, int argc, char **argv)
     for (i = 0; i < ARRAY_SIZE(formats); i++)
         pScreenInfo->formats[i] = formats[i];
 
-    // Discover screens and do mode specific initialization
+    // Discover screens and initialize them
     QuartzInitOutput(argc, argv);
 
     // Add screens

@@ -114,7 +114,7 @@ int32_t XQuartzShieldingWindowLevel = 0;
 
 /*
  * QuartzAddScreen
- *  Do mode dependent initialization of each screen for Quartz.
+ *  Do Quartz initialization of each screen.
  */
 Bool
 QuartzAddScreen(int index,
@@ -129,19 +129,17 @@ QuartzAddScreen(int index,
     dixSetPrivate(&pScreen->devPrivates, quartzScreenKey, displayInfo);
 #endif /* __clang_analyzer__ */
 
-    // do Quartz mode specific initialization
     return xqAddScreen(index, pScreen);
 }
 
 /*
  * QuartzSetupScreen
- *  Finalize mode specific setup of each screen.
+ *  Finalize setup of each screen.
  */
 Bool
 QuartzSetupScreen(int index,
                   ScreenPtr pScreen)
 {
-    // do Quartz mode specific setup
     if (!xqSetupScreen(index, pScreen))
         return FALSE;
 
@@ -454,8 +452,7 @@ QuartzSetRootless(Bool state)
 /*
  * QuartzShow
  *  Show the X server on screen. Does nothing if already shown.
- *  Calls mode specific screen resume to restore the X clip regions
- *  (if needed) and the X server cursor state.
+ *  Restores the X server cursor on each screen.
  */
 void
 QuartzShow(void)
@@ -479,8 +476,7 @@ QuartzShow(void)
 /*
  * QuartzHide
  *  Remove the X server display from the screen. Does nothing if already
- *  hidden. Calls mode specific screen suspend to set X clip regions to
- *  prevent drawing (if needed) and restore the Aqua cursor.
+ *  hidden. Restores the Aqua cursor.
  */
 void
 QuartzHide(void)

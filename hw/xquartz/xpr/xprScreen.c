@@ -43,7 +43,6 @@
 #include <pthread.h>
 
 #include "xprEvent.h"
-#include "pseudoramiX.h"
 #include "darwinEvents.h"
 #include "dri.h"
 #include "globals.h"
@@ -149,45 +148,18 @@ eventHandler(unsigned int type, const void *arg,
 }
 
 /*
- * displayAtIndex
- *  Return the display ID for a particular display index.
- */
-static CGDirectDisplayID
-displayAtIndex(int index)
-{
-    CGError err;
-    CGDisplayCount cnt;
-    CGDirectDisplayID dpy[index + 1];
-
-    err = CGGetActiveDisplayList(index + 1, dpy, &cnt);
-    if (err == kCGErrorSuccess && cnt == index + 1)
-        return dpy[index];
-    else
-        return kCGNullDirectDisplay;
-}
-
-/*
  * xprDisplayInit
- *  Find number of CoreGraphics displays and initialize Xplugin.
+ *  Initialize PseudoramiX and Xplugin.
  */
 static void
 xprDisplayInit(void)
 {
-    CGDisplayCount displayCount;
-
     TRACE();
-
-    CGGetActiveDisplayList(0, NULL, &displayCount);
 
     /* With PseudoramiX, the X server only sees one screen; only PseudoramiX
        itself knows about all of the screens. */
-
-    if (noPseudoramiXExtension) {
-        darwinScreensFound = displayCount;
-    } else {
-        PseudoramiXExtensionInit();
-        darwinScreensFound = 1;
-    }
+    PseudoramiXExtensionInit();
+    darwinScreensFound = 1;
 
     xprServerThread = pthread_self();
 
@@ -279,26 +251,8 @@ have_depth:
         break;
     }
 
-    if (noPseudoramiXExtension) {
-        CGDirectDisplayID dpy;
-        CGRect frame;
-
-        ErrorF("Warning: noPseudoramiXExtension!\n");
-
-        dpy = displayAtIndex(index);
-        QuartzCopyDisplayIDs(pScreen, 1, &dpy);
-
-		frame = QuartzDisplayScreenBounds(dpy);
-
-        dfb->x = frame.origin.x;
-        dfb->y = frame.origin.y;
-        dfb->width = frame.size.width;
-        dfb->height = frame.size.height;
-    }
-    else {
-		QuartzAddPseudoramiXScreens(&dfb->x, &dfb->y, &dfb->width, &dfb->height,
-									pScreen);
-    }
+    QuartzAddPseudoramiXScreens(&dfb->x, &dfb->y, &dfb->width, &dfb->height,
+                                pScreen);
 
     /* Passing zero width (pitch) makes miCreateScreenResources set the
        screen pixmap to the framebuffer pointer, i.e. NULL. The generic

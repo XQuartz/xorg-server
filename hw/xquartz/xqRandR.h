@@ -1,5 +1,5 @@
 /*
- * quartzRandR.h
+ * xqRandR.h
  *
  * Copyright (c) 2010 Jan Hauffa.
  *               2010-2012 Apple Inc.

@@ -35,7 +35,7 @@
 #include <dix-config.h>
 #endif
 
-#include "quartzRandR.h"
+#include "xqRandR.h"
 #include "darwin.h"
 
 #include "X11Application.h"

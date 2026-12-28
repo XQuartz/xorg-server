@@ -43,7 +43,7 @@
 #include   "mipointer.h"
 
 #include "darwin.h"
-#include "quartzKeyboard.h"
+#include "xqKeyboard.h"
 #include "darwinEvents.h"
 
 #include <sys/types.h>
@@ -54,7 +54,7 @@
 
 #include "xqRootless.h"
 #include "xqEvent.h"
-#include "quartzAccessibility.h"
+#include "xqAccessibility.h"
 
 Bool
 xqEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)

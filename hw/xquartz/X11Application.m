@@ -40,7 +40,7 @@
 
 #include "darwin.h"
 #include "darwinEvents.h"
-#include "quartzKeyboard.h"
+#include "xqKeyboard.h"
 #include <X11/extensions/applewmconst.h>
 #include "micmap.h"
 #include "exglobals.h"

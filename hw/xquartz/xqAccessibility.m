@@ -45,8 +45,8 @@
 #include "scrnintstr.h"
 
 #include "darwin.h"
-#include "quartzAccessibility.h"
-#include "quartzProperty.h"
+#include "xqAccessibility.h"
+#include "xqProperty.h"
 #include "utf8Support.h"
 #import "X11AccessibilityWindow.h"
 #import "X11Application.h"

@@ -33,7 +33,7 @@
 
 #include <X11/Xdefs.h>
 
-#include "quartzAccessibility.h"
+#include "xqAccessibility.h"
 
 #if __OBJC__
 

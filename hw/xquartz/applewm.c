@@ -36,7 +36,7 @@
 
 #include <errno.h>
 
-#include "quartzProperty.h"
+#include "xqProperty.h"
 
 #include "misc.h"
 #include "dixstruct.h"

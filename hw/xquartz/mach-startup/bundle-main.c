@@ -104,7 +104,7 @@ static char *server_bootstrap_name = NULL;
 
 #define DEBUG 1
 
-/* This is in quartzStartup.c */
+/* This is in xqStartup.c */
 int
 server_main(int argc, char **argv, char **envp);
 

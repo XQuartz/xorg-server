@@ -77,11 +77,11 @@
 
 #include "darwin.h"
 #include "darwinEvents.h"
-#include "quartzKeyboard.h"
+#include "xqKeyboard.h"
 
 #include "X11Application.h"
 
-#include "quartzRandR.h"
+#include "xqRandR.h"
 #include "pseudoramiX.h"
 #include "extension.h"
 #include "nonsdk_extinit.h"

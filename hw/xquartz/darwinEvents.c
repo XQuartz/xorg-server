@@ -60,8 +60,8 @@
 #include "exglobals.h"
 
 #include "darwin.h"
-#include "quartzKeyboard.h"
-#include "quartzRandR.h"
+#include "xqKeyboard.h"
+#include "xqRandR.h"
 #include "darwinEvents.h"
 
 #include <sys/types.h>

@@ -1,5 +1,5 @@
 /*
-   quartzKeyboard.c: Keyboard support for Xquartz
+   xqKeyboard.c: Keyboard support for Xquartz
 
    Copyright (c) 2003-2012 Apple Inc.
    Copyright (c) 2001-2004 Torrey T. Lyons. All Rights Reserved.
@@ -50,7 +50,7 @@
 #include "darwin.h"
 #include "darwinEvents.h"
 
-#include "quartzKeyboard.h"
+#include "xqKeyboard.h"
 
 #include "X11Application.h"
 

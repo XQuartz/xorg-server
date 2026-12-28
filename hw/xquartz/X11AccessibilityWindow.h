@@ -31,7 +31,7 @@
 
 #import "sanitizedCocoa.h"
 
-#include "quartzAccessibility.h"
+#include "xqAccessibility.h"
 
 /* The state of one managed X11 window. The server thread makes it, and the main thread reads it. It never changes after
  * init, so both threads can use it without a lock.

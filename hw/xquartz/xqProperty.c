@@ -34,7 +34,7 @@
 #include "dix.h"
 #include "dixstruct.h"
 
-#include "quartzProperty.h"
+#include "xqProperty.h"
 
 PropertyPtr
 xqReadProperty(WindowPtr pWin, Atom name, Atom type, int format)

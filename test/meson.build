@@ -165,6 +165,14 @@ endif
 subdir('bugs')
 subdir('pyxtest')
 
+internal_client_test = executable('os-internal-client-test',
+    '../os/test/internal-client-test.c',
+    include_directories: [inc, '../os'],
+    dependencies: [common_dep, os_dep],
+    link_with: [libxserver, libxserver_xkb_stubs],
+)
+test('os-internal-client', internal_client_test, suite: 'os')
+
 if build_xorg
 # Tests that require at least some DDX functions in order to fully link
 # For now, requires xf86 ddx, could be adjusted to use another

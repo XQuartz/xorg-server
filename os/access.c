@@ -1132,9 +1132,11 @@ GetLocalClientCreds(ClientPtr client, LocalClientCredRec ** lccp)
 #endif
 #endif
 
-    if (client == NULL)
+    if (client == NULL || client->osPrivate == NULL)
         return -1;
     ci = ((OsCommPtr) client->osPrivate)->trans_conn;
+    if (ci == NULL)
+        return -1;
 #if !(defined(__sun) && defined(HAVE_GETPEERUCRED))
     /* Most implementations can only determine peer credentials for Unix
      * domain sockets - Solaris getpeerucred can work with a bit more, so
@@ -1578,9 +1580,17 @@ GetClientFd(ClientPtr client)
 Bool
 ClientIsLocal(ClientPtr client)
 {
-    XtransConnInfo ci = ((OsCommPtr) client->osPrivate)->trans_conn;
+    OsCommPtr oc;
+    XtransConnInfo ci;
 
-    return _XSERVTransIsLocal(ci);
+    if (!client || !client->osPrivate)
+        return FALSE;
+    oc = (OsCommPtr) client->osPrivate;
+    if (oc->flags & OS_COMM_INTERNAL)
+        return TRUE;
+    ci = oc->trans_conn;
+
+    return ci && _XSERVTransIsLocal(ci);
 }
 
 /*****************************************************************************

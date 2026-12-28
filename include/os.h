@@ -112,6 +112,14 @@ extern _X_EXPORT void SetCriticalOutputPending(void);
 extern _X_EXPORT int WriteToClient(ClientPtr /*who */ , int /*count */ ,
                                    const void * /*buf */ );
 
+typedef void (*OsInternalClientWriteFunc)(ClientPtr client, int count,
+                                          const void *buf, void *userdata);
+
+extern _X_EXPORT ClientPtr OsCreateInternalClient(OsInternalClientWriteFunc write_fn,
+                                                  void *userdata);
+extern _X_EXPORT void OsDestroyInternalClient(ClientPtr client);
+extern _X_EXPORT Bool OsIsInternalClient(ClientPtr client);
+
 extern _X_EXPORT void ResetOsBuffers(void);
 
 extern _X_EXPORT void NotifyParentProcess(void);

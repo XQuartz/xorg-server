@@ -105,7 +105,7 @@ DetermineClientPid(struct _Client * client)
     if (client == NullClient)
         return pid;
 
-    if (client == serverClient)
+    if (client == serverClient || OsIsInternalClient(client))
         return getpid();
 
     if (GetLocalClientCreds(client, &lcc) != -1) {

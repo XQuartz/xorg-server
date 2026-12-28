@@ -118,6 +118,8 @@ typedef void (*OsCloseFunc) (ClientPtr);
 typedef int (*OsFlushFunc) (ClientPtr who, struct _osComm * oc, char *extraBuf,
                             int extraCount);
 
+#include "os.h"
+
 typedef struct _osComm {
     int fd;
     ConnectionInputPtr input;
@@ -126,10 +128,13 @@ typedef struct _osComm {
     CARD32 conn_time;           /* timestamp if not established, else 0  */
     struct _XtransConnInfo *trans_conn; /* transport connection object */
     int flags;
+    OsInternalClientWriteFunc internal_write;
+    void *internal_userdata;
 } OsCommRec, *OsCommPtr;
 
 #define OS_COMM_GRAB_IMPERVIOUS 1
 #define OS_COMM_IGNORED         2
+#define OS_COMM_INTERNAL        4
 
 extern int FlushClient(ClientPtr /*who */ ,
                        OsCommPtr /*oc */ ,

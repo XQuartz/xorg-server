@@ -36,7 +36,7 @@ Compile-time options
       o XQ_PROTECT_ALPHA: For a color depth of 24 and 32 bits per pixel,
         fb overwrites the unused 8 bits by default. If this option is defined,
         the server protects the alpha channel of frames and does not modify
-        it when it draws. The macro xqAlphaMask(bpp) gives the bit mask of
+        it when it draws. The macro XQ_ALPHA_MASK(bpp) gives the bit mask of
         the alpha channel for a number of bits per pixel.
 
       o XQ_REDISPLAY_DELAY: The time in milliseconds between updates to
@@ -61,7 +61,7 @@ Alpha channel protection
         If the number of bits per pixel is greater than the color depth,
 the X11 protocol does not define the contents of the extra bits. macOS uses
 these bits as an alpha channel. To protect them, set XQ_PROTECT_ALPHA and
-xqAlphaMask(bpp). Then the X11 drawing functions do not overwrite the alpha
+XQ_ALPHA_MASK(bpp). Then the X11 drawing functions do not overwrite the alpha
 channel. In addition, the server must use drawing paths that are safe for
 the alpha channel. The ROOTLESS_SAFEALPHA code in the core server covers
 PaintWindow() and the fb planemask. xqComposite() in xqRootlessScreen.c

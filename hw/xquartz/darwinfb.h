@@ -45,7 +45,7 @@ typedef struct {
     Pixel redMask;
     Pixel greenMask;
     Pixel blueMask;
-} DarwinFramebufferRec, *DarwinFramebufferPtr;
+} XQFramebufferRec, *XQFramebufferPtr;
 
 #define MASK_LH(l, h)       (((1 << (1 + (h) - (l))) - 1) << (l))
 #define BM_ARGB(a, r, g, b) MASK_LH(0, (b) - 1)

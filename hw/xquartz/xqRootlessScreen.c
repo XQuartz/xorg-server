@@ -61,18 +61,18 @@
  */
 
 #if XQ_PROTECT_ALPHA
-#define RL_RENDER_SAVE_FORMAT(pict)                              \
+#define XQ_RENDER_SAVE_FORMAT(pict)                              \
     CARD32 _saved_format = (pict)->format;                       \
     if ((pict)->pDrawable->type == DRAWABLE_WINDOW &&            \
         (pict)->format == PICT_x8r8g8b8)                         \
         (pict)->format = PICT_a8r8g8b8
 
-#define RL_RENDER_RESTORE_FORMAT(pict) \
+#define XQ_RENDER_RESTORE_FORMAT(pict) \
     (pict)->format = _saved_format
 
 #else
-#define RL_RENDER_SAVE_FORMAT(pict)
-#define RL_RENDER_RESTORE_FORMAT(pict)
+#define XQ_RENDER_SAVE_FORMAT(pict)
+#define XQ_RENDER_RESTORE_FORMAT(pict)
 #endif
 
 extern int xqMiValidateTree(WindowPtr pRoot, WindowPtr pChild,
@@ -97,7 +97,7 @@ DevPrivateKeyRec xqWindowOldPixmapPrivateKeyRec;
 void
 xqUpdateScreenPixmap(ScreenPtr pScreen)
 {
-    xqScreenRec *s = SCREENREC(pScreen);
+    XQScreenRec *s = XQ_SCREEN_REC(pScreen);
     PixmapPtr pPix;
     unsigned int rowbytes;
 
@@ -165,12 +165,12 @@ xqCreateScreenResources(ScreenPtr pScreen)
 {
     Bool ret = TRUE;
 
-    SCREEN_UNWRAP(pScreen, CreateScreenResources);
+    XQ_SCREEN_UNWRAP(pScreen, CreateScreenResources);
 
     if (pScreen->CreateScreenResources != NULL)
         ret = (*pScreen->CreateScreenResources) (pScreen);
 
-    SCREEN_WRAP(pScreen, CreateScreenResources);
+    XQ_SCREEN_WRAP(pScreen, CreateScreenResources);
 
     if (!ret)
         return ret;
@@ -185,9 +185,9 @@ xqCreateScreenResources(ScreenPtr pScreen)
 static Bool
 xqCloseScreen(ScreenPtr pScreen)
 {
-    xqScreenRec *s;
+    XQScreenRec *s;
 
-    s = SCREENREC(pScreen);
+    s = XQ_SCREEN_REC(pScreen);
 
     // fixme unwrap everything that was wrapped?
     pScreen->CloseScreen = s->CloseScreen;
@@ -244,7 +244,7 @@ xqGetRootImage(ScreenPtr pScreen, int sx, int sy, int w, int h,
     }
 
     for (win = root->lastChild; win != NULL; win = win->prevSib) {
-        xqWindowRec *winRec = WINREC(win);
+        XQWindowRec *winRec = XQ_WIN_REC(win);
         int x0, y0, x1, y1;
 
         if (winRec == NULL || !win->mapped)
@@ -276,7 +276,7 @@ xqGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
 {
     ScreenPtr pScreen = pDrawable->pScreen;
 
-    SCREEN_UNWRAP(pScreen, GetImage);
+    XQ_SCREEN_UNWRAP(pScreen, GetImage);
 
     if (pDrawable->type == DRAWABLE_WINDOW &&
         pDrawable == &pScreen->root->drawable) {
@@ -288,7 +288,7 @@ xqGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
 
     if (pDrawable->type == DRAWABLE_WINDOW) {
         int x0, y0, x1, y1;
-        xqWindowRec *winRec;
+        XQWindowRec *winRec;
 
         // Many apps use GetImage to sync with the visible frame buffer
         // FIXME: entire screen or just window or all screens?
@@ -298,7 +298,7 @@ xqGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
         xqStartDrawing((WindowPtr) pDrawable);
 
         /* Check that we have some place to read from. */
-        winRec = WINREC(TopLevelParent((WindowPtr) pDrawable));
+        winRec = XQ_WIN_REC(TopLevelParent((WindowPtr) pDrawable));
         if (winRec == NULL)
             goto out;
 
@@ -329,7 +329,7 @@ xqGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
     pScreen->GetImage(pDrawable, sx, sy, w, h, format, planeMask, pdstLine);
 
  out:
-    SCREEN_WRAP(pScreen, GetImage);
+    XQ_SCREEN_WRAP(pScreen, GetImage);
 }
 
 /*
@@ -343,7 +343,7 @@ static void
 xqSourceValidate(DrawablePtr pDrawable, int x, int y, int w, int h,
                  unsigned int subWindowMode)
 {
-    SCREEN_UNWRAP(pDrawable->pScreen, SourceValidate);
+    XQ_SCREEN_UNWRAP(pDrawable->pScreen, SourceValidate);
     if (pDrawable->type == DRAWABLE_WINDOW) {
         WindowPtr pWin = (WindowPtr) pDrawable;
 
@@ -351,7 +351,7 @@ xqSourceValidate(DrawablePtr pDrawable, int x, int y, int w, int h,
     }
     pDrawable->pScreen->SourceValidate(pDrawable, x, y, w, h,
                                        subWindowMode);
-    SCREEN_WRAP(pDrawable->pScreen, SourceValidate);
+    XQ_SCREEN_WRAP(pDrawable->pScreen, SourceValidate);
 }
 
 static void
@@ -373,8 +373,8 @@ xqComposite(CARD8 op, PicturePtr pSrc, PicturePtr pMask, PicturePtr pDst,
     dstWin = (pDst->pDrawable->type == DRAWABLE_WINDOW) ?
         (WindowPtr) pDst->pDrawable : NULL;
 
-    // SCREEN_UNWRAP(ps, Composite);
-    ps->Composite = SCREENREC(pScreen)->Composite;
+    // XQ_SCREEN_UNWRAP(ps, Composite);
+    ps->Composite = XQ_SCREEN_REC(pScreen)->Composite;
 
     if (srcWin && IsFramedWindow(srcWin))
         xqStartDrawing(srcWin);
@@ -383,17 +383,17 @@ xqComposite(CARD8 op, PicturePtr pSrc, PicturePtr pMask, PicturePtr pDst,
     if (dstWin && IsFramedWindow(dstWin))
         xqStartDrawing(dstWin);
 
-    RL_RENDER_SAVE_FORMAT(pDst);
+    XQ_RENDER_SAVE_FORMAT(pDst);
     ps->Composite(op, pSrc, pMask, pDst,
                   xSrc, ySrc, xMask, yMask, xDst, yDst, width, height);
-    RL_RENDER_RESTORE_FORMAT(pDst);
+    XQ_RENDER_RESTORE_FORMAT(pDst);
 
     if (dstWin && IsFramedWindow(dstWin)) {
         xqDamageRect(dstWin, xDst, yDst, width, height);
     }
 
     ps->Composite = xqComposite;
-    // SCREEN_WRAP(ps, Composite);
+    // XQ_SCREEN_WRAP(ps, Composite);
 }
 
 static void
@@ -418,13 +418,13 @@ xqGlyphs(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
     if (dstWin && IsFramedWindow(dstWin))
         xqStartDrawing(dstWin);
 
-    //SCREEN_UNWRAP(ps, Glyphs);
-    ps->Glyphs = SCREENREC(pScreen)->Glyphs;
-    RL_RENDER_SAVE_FORMAT(pDst);
+    //XQ_SCREEN_UNWRAP(ps, Glyphs);
+    ps->Glyphs = XQ_SCREEN_REC(pScreen)->Glyphs;
+    XQ_RENDER_SAVE_FORMAT(pDst);
     ps->Glyphs(op, pSrc, pDst, maskFormat, xSrc, ySrc, nlist, list, glyphs);
-    RL_RENDER_RESTORE_FORMAT(pDst);
+    XQ_RENDER_RESTORE_FORMAT(pDst);
     ps->Glyphs = xqGlyphs;
-    //SCREEN_WRAP(ps, Glyphs);
+    //XQ_SCREEN_WRAP(ps, Glyphs);
 
     if (dstWin && IsFramedWindow(dstWin)) {
         x = 0;
@@ -497,16 +497,16 @@ xqTrapezoids(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
     dstWin = (pDst->pDrawable->type == DRAWABLE_WINDOW) ?
         (WindowPtr) pDst->pDrawable : NULL;
 
-    ps->Trapezoids = SCREENREC(pScreen)->Trapezoids;
+    ps->Trapezoids = XQ_SCREEN_REC(pScreen)->Trapezoids;
 
     if (srcWin && IsFramedWindow(srcWin))
         xqStartDrawing(srcWin);
     if (dstWin && IsFramedWindow(dstWin))
         xqStartDrawing(dstWin);
 
-    RL_RENDER_SAVE_FORMAT(pDst);
+    XQ_RENDER_SAVE_FORMAT(pDst);
     ps->Trapezoids(op, pSrc, pDst, maskFormat, xSrc, ySrc, ntrap, traps);
-    RL_RENDER_RESTORE_FORMAT(pDst);
+    XQ_RENDER_RESTORE_FORMAT(pDst);
 
     if (dstWin && IsFramedWindow(dstWin) && ntrap > 0) {
         BoxRec box;
@@ -539,16 +539,16 @@ xqTriangles(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
     dstWin = (pDst->pDrawable->type == DRAWABLE_WINDOW) ?
         (WindowPtr) pDst->pDrawable : NULL;
 
-    ps->Triangles = SCREENREC(pScreen)->Triangles;
+    ps->Triangles = XQ_SCREEN_REC(pScreen)->Triangles;
 
     if (srcWin && IsFramedWindow(srcWin))
         xqStartDrawing(srcWin);
     if (dstWin && IsFramedWindow(dstWin))
         xqStartDrawing(dstWin);
 
-    RL_RENDER_SAVE_FORMAT(pDst);
+    XQ_RENDER_SAVE_FORMAT(pDst);
     ps->Triangles(op, pSrc, pDst, maskFormat, xSrc, ySrc, ntri, tris);
-    RL_RENDER_RESTORE_FORMAT(pDst);
+    XQ_RENDER_RESTORE_FORMAT(pDst);
 
     if (dstWin && IsFramedWindow(dstWin) && ntri > 0) {
         BoxRec box;
@@ -578,14 +578,14 @@ xqCompositeRects(CARD8 op, PicturePtr pDst, xRenderColor *color,
     dstWin = (pDst->pDrawable->type == DRAWABLE_WINDOW) ?
         (WindowPtr) pDst->pDrawable : NULL;
 
-    ps->CompositeRects = SCREENREC(pScreen)->CompositeRects;
+    ps->CompositeRects = XQ_SCREEN_REC(pScreen)->CompositeRects;
 
     if (dstWin && IsFramedWindow(dstWin))
         xqStartDrawing(dstWin);
 
-    RL_RENDER_SAVE_FORMAT(pDst);
+    XQ_RENDER_SAVE_FORMAT(pDst);
     ps->CompositeRects(op, pDst, color, nRect, rects);
-    RL_RENDER_RESTORE_FORMAT(pDst);
+    XQ_RENDER_RESTORE_FORMAT(pDst);
 
     if (dstWin && IsFramedWindow(dstWin) && nRect > 0) {
         int i;
@@ -632,22 +632,22 @@ xqValidateTree(WindowPtr pParent, WindowPtr pChild, VTKind kind)
     RegionRec saveRoot;
     ScreenPtr pScreen = pParent->drawable.pScreen;
 
-    SCREEN_UNWRAP(pScreen, ValidateTree);
-    RL_DEBUG_MSG("VALIDATETREE start ");
+    XQ_SCREEN_UNWRAP(pScreen, ValidateTree);
+    XQ_DEBUG_MSG("VALIDATETREE start ");
 
     // Use our custom version to validate from root
-    if (IsRoot(pParent)) {
-        RL_DEBUG_MSG("custom ");
+    if (XQ_IS_ROOT(pParent)) {
+        XQ_DEBUG_MSG("custom ");
         result = xqMiValidateTree(pParent, pChild, kind);
     }
     else {
-        HUGE_ROOT(pParent);
+        XQ_HUGE_ROOT(pParent);
         result = pScreen->ValidateTree(pParent, pChild, kind);
-        NORMAL_ROOT(pParent);
+        XQ_NORMAL_ROOT(pParent);
     }
 
-    SCREEN_WRAP(pScreen, ValidateTree);
-    RL_DEBUG_MSG("VALIDATETREE end\n");
+    XQ_SCREEN_WRAP(pScreen, ValidateTree);
+    XQ_DEBUG_MSG("VALIDATETREE end\n");
 
     return result;
 }
@@ -665,16 +665,16 @@ xqMarkOverlappedWindows(WindowPtr pWin, WindowPtr pFirst,
     Bool result;
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
-    SCREEN_UNWRAP(pScreen, MarkOverlappedWindows);
-    RL_DEBUG_MSG("MARKOVERLAPPEDWINDOWS start ");
+    XQ_SCREEN_UNWRAP(pScreen, MarkOverlappedWindows);
+    XQ_DEBUG_MSG("MARKOVERLAPPEDWINDOWS start ");
 
-    HUGE_ROOT(pWin);
-    if (IsRoot(pWin)) {
+    XQ_HUGE_ROOT(pWin);
+    if (XQ_IS_ROOT(pWin)) {
         // root - mark nothing
-        RL_DEBUG_MSG("is root not marking ");
+        XQ_DEBUG_MSG("is root not marking ");
         result = FALSE;
     }
-    else if (!IsTopLevel(pWin)) {
+    else if (!XQ_IS_TOP_LEVEL(pWin)) {
         // not top-level window - mark normally
         result = pScreen->MarkOverlappedWindows(pWin, pFirst, ppLayerWin);
     }
@@ -686,7 +686,7 @@ xqMarkOverlappedWindows(WindowPtr pWin, WindowPtr pFirst,
         Bool anyMarked = FALSE;
         MarkWindowProcPtr MarkWindow = pScreen->MarkWindow;
 
-        RL_DEBUG_MSG("is top level! ");
+        XQ_DEBUG_MSG("is top level! ");
         /* single layered systems are easy */
         if (ppLayerWin)
             *ppLayerWin = pWin;
@@ -721,9 +721,9 @@ xqMarkOverlappedWindows(WindowPtr pWin, WindowPtr pFirst,
             (*MarkWindow) (pWin->parent);
         result = anyMarked;
     }
-    NORMAL_ROOT(pWin);
-    SCREEN_WRAP(pScreen, MarkOverlappedWindows);
-    RL_DEBUG_MSG("MARKOVERLAPPEDWINDOWS end\n");
+    XQ_NORMAL_ROOT(pWin);
+    XQ_SCREEN_WRAP(pScreen, MarkOverlappedWindows);
+    XQ_DEBUG_MSG("MARKOVERLAPPEDWINDOWS end\n");
 
     return result;
 }
@@ -758,7 +758,7 @@ xqScreenExpose(ScreenPtr pScreen)
 ColormapPtr
 xqGetColormap(ScreenPtr pScreen)
 {
-    xqScreenRec *s = SCREENREC(pScreen);
+    XQScreenRec *s = XQ_SCREEN_REC(pScreen);
 
     return s->colormap;
 }
@@ -767,9 +767,9 @@ static void
 xqInstallColormap(ColormapPtr pMap)
 {
     ScreenPtr pScreen = pMap->pScreen;
-    xqScreenRec *s = SCREENREC(pScreen);
+    XQScreenRec *s = XQ_SCREEN_REC(pScreen);
 
-    SCREEN_UNWRAP(pScreen, InstallColormap);
+    XQ_SCREEN_UNWRAP(pScreen, InstallColormap);
 
     if (s->colormap != pMap) {
         s->colormap = pMap;
@@ -779,32 +779,32 @@ xqInstallColormap(ColormapPtr pMap)
 
     pScreen->InstallColormap(pMap);
 
-    SCREEN_WRAP(pScreen, InstallColormap);
+    XQ_SCREEN_WRAP(pScreen, InstallColormap);
 }
 
 static void
 xqUninstallColormap(ColormapPtr pMap)
 {
     ScreenPtr pScreen = pMap->pScreen;
-    xqScreenRec *s = SCREENREC(pScreen);
+    XQScreenRec *s = XQ_SCREEN_REC(pScreen);
 
-    SCREEN_UNWRAP(pScreen, UninstallColormap);
+    XQ_SCREEN_UNWRAP(pScreen, UninstallColormap);
 
     if (s->colormap == pMap)
         s->colormap = NULL;
 
     pScreen->UninstallColormap(pMap);
 
-    SCREEN_WRAP(pScreen, UninstallColormap);
+    XQ_SCREEN_WRAP(pScreen, UninstallColormap);
 }
 
 static void
 xqStoreColors(ColormapPtr pMap, int ndef, xColorItem * pdef)
 {
     ScreenPtr pScreen = pMap->pScreen;
-    xqScreenRec *s = SCREENREC(pScreen);
+    XQScreenRec *s = XQ_SCREEN_REC(pScreen);
 
-    SCREEN_UNWRAP(pScreen, StoreColors);
+    XQ_SCREEN_UNWRAP(pScreen, StoreColors);
 
     if (s->colormap == pMap && ndef > 0) {
         s->colormap_changed = TRUE;
@@ -813,13 +813,13 @@ xqStoreColors(ColormapPtr pMap, int ndef, xColorItem * pdef)
 
     pScreen->StoreColors(pMap, ndef, pdef);
 
-    SCREEN_WRAP(pScreen, StoreColors);
+    XQ_SCREEN_WRAP(pScreen, StoreColors);
 }
 
 static CARD32
 xqRedisplayCallback(OsTimerPtr timer, CARD32 time, void *arg)
 {
-    xqScreenRec *screenRec = arg;
+    XQScreenRec *screenRec = arg;
 
     if (!screenRec->redisplay_queued) {
         /* No update needed. Stop the timer. */
@@ -847,7 +847,7 @@ xqRedisplayCallback(OsTimerPtr timer, CARD32 time, void *arg)
 void
 xqQueueRedisplay(ScreenPtr pScreen)
 {
-    xqScreenRec *screenRec = SCREENREC(pScreen);
+    XQScreenRec *screenRec = XQ_SCREEN_REC(pScreen);
 
     screenRec->redisplay_queued = TRUE;
 
@@ -869,7 +869,7 @@ static void
 xqBlockHandler(void *pbdata, void *ptimeout)
 {
     ScreenPtr pScreen = pbdata;
-    xqScreenRec *screenRec = SCREENREC(pScreen);
+    XQScreenRec *screenRec = XQ_SCREEN_REC(pScreen);
 
     if (screenRec->redisplay_expired) {
         screenRec->redisplay_expired = FALSE;
@@ -887,10 +887,10 @@ xqWakeupHandler(void *data, int result)
 static Bool
 xqAllocatePrivates(ScreenPtr pScreen)
 {
-    xqScreenRec *s;
+    XQScreenRec *s;
 
     if (!dixRegisterPrivateKey
-        (&xqGCPrivateKeyRec, PRIVATE_GC, sizeof(xqGCRec)))
+        (&xqGCPrivateKeyRec, PRIVATE_GC, sizeof(XQGCRec)))
         return FALSE;
     if (!dixRegisterPrivateKey(&xqScreenPrivateKeyRec, PRIVATE_SCREEN, 0))
         return FALSE;
@@ -900,10 +900,10 @@ xqAllocatePrivates(ScreenPtr pScreen)
         (&xqWindowOldPixmapPrivateKeyRec, PRIVATE_WINDOW, 0))
         return FALSE;
 
-    s = malloc(sizeof(xqScreenRec));
+    s = malloc(sizeof(XQScreenRec));
     if (!s)
         return FALSE;
-    SETSCREENREC(pScreen, s);
+    XQ_SET_SCREEN_REC(pScreen, s);
 
     s->pixmap_data = NULL;
     s->pixmap_data_size = 0;
@@ -917,13 +917,13 @@ xqAllocatePrivates(ScreenPtr pScreen)
 static void
 xqWrapScreen(ScreenPtr pScreen)
 {
-    xqScreenRec *s = SCREENREC(pScreen);
+    XQScreenRec *s = XQ_SCREEN_REC(pScreen);
 
 #define WRAP(a) \
     if (pScreen->a) { \
         s->a = pScreen->a; \
     } else { \
-        RL_DEBUG_MSG("null screen fn " #a "\n"); \
+        XQ_DEBUG_MSG("null screen fn " #a "\n"); \
         s->a = NULL; \
     } \
     pScreen->a = xq##a
@@ -983,12 +983,12 @@ xqWrapScreen(ScreenPtr pScreen)
 Bool
 xqRootlessInit(ScreenPtr pScreen)
 {
-    xqScreenRec *s;
+    XQScreenRec *s;
 
     if (!xqAllocatePrivates(pScreen))
         return FALSE;
 
-    s = SCREENREC(pScreen);
+    s = XQ_SCREEN_REC(pScreen);
 
     s->colormap = NULL;
     s->redisplay_expired = FALSE;

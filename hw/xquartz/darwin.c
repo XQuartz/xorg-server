@@ -206,7 +206,7 @@ DarwinScreenInit(ScreenPtr pScreen, int argc, char **argv)
     int dpi;
     static int foundIndex = 0;
     Bool ret;
-    DarwinFramebufferPtr dfb;
+    XQFramebufferPtr dfb;
 
     if (!dixRegisterPrivateKey(&darwinScreenKeyRec, PRIVATE_SCREEN, 0))
         return FALSE;
@@ -220,9 +220,9 @@ DarwinScreenInit(ScreenPtr pScreen, int argc, char **argv)
     }
 
     // allocate space for private per screen storage
-    dfb = malloc(sizeof(DarwinFramebufferRec));
+    dfb = malloc(sizeof(XQFramebufferRec));
 
-    // SCREEN_PRIV(pScreen) = dfb;
+    // XQ_FRAMEBUFFER_PRIV(pScreen) = dfb;
     dixSetPrivate(&pScreen->devPrivates, darwinScreenKey, dfb);
 
     // setup hardware details
@@ -420,21 +420,21 @@ DarwinTabletProc(DeviceIntPtr pPointer, int what)
         InitProximityClassDeviceStruct(pPointer);
 
         InitValuatorAxisStruct(pPointer, 0, axes_labels[0],
-                               0, XQUARTZ_VALUATOR_LIMIT,
+                               0, XQ_VALUATOR_LIMIT,
                                1, 0, 1, Absolute);
         InitValuatorAxisStruct(pPointer, 1, axes_labels[1],
-                               0, XQUARTZ_VALUATOR_LIMIT,
+                               0, XQ_VALUATOR_LIMIT,
                                1, 0, 1, Absolute);
         InitValuatorAxisStruct(pPointer, 2, axes_labels[2],
-                               0, XQUARTZ_VALUATOR_LIMIT,
+                               0, XQ_VALUATOR_LIMIT,
                                1, 0, 1, Absolute);
         InitValuatorAxisStruct(pPointer, 3, axes_labels[3],
-                               -XQUARTZ_VALUATOR_LIMIT,
-                               XQUARTZ_VALUATOR_LIMIT,
+                               -XQ_VALUATOR_LIMIT,
+                               XQ_VALUATOR_LIMIT,
                                1, 0, 1, Absolute);
         InitValuatorAxisStruct(pPointer, 4, axes_labels[4],
-                               -XQUARTZ_VALUATOR_LIMIT,
-                               XQUARTZ_VALUATOR_LIMIT,
+                               -XQ_VALUATOR_LIMIT,
+                               XQ_VALUATOR_LIMIT,
                                1, 0, 1, Absolute);
 
         //          pPointer->use = IsXExtensionDevice;
@@ -624,7 +624,7 @@ DarwinAdjustScreenOrigins(ScreenInfo *pScreenInfo)
     darwinMainScreenX = left;
     darwinMainScreenY = top;
 
-    DEBUG_LOG("top = %d, left=%d\n", top, left);
+    XQ_DEBUG_LOG("top = %d, left=%d\n", top, left);
 
     /* Shift all screens so that there is a screen whose top left
      * is at X11 (0,0) and at global screen coordinate
@@ -635,9 +635,9 @@ DarwinAdjustScreenOrigins(ScreenInfo *pScreenInfo)
         for (i = 0; i < pScreenInfo->numScreens; i++) {
             pScreenInfo->screens[i]->x -= darwinMainScreenX;
             pScreenInfo->screens[i]->y -= darwinMainScreenY;
-            DEBUG_LOG("Screen %d placed at X11 coordinate (%d,%d).\n",
-                      i, pScreenInfo->screens[i]->x,
-                      pScreenInfo->screens[i]->y);
+            XQ_DEBUG_LOG("Screen %d placed at X11 coordinate (%d,%d).\n",
+                         i, pScreenInfo->screens[i]->x,
+                         pScreenInfo->screens[i]->y);
         }
     }
 
@@ -970,7 +970,7 @@ xqInitOutput(int argc,
         FatalError("Failed to alloc quartz screen private.\n");
 
     // Initialize the display
-    TRACE();
+    XQ_TRACE();
 
     CGGetActiveDisplayList(0, NULL, &displayCount);
 
@@ -1084,7 +1084,7 @@ xqUpdateScreens(void)
     inputInfo.pointer->spriteInfo->sprite->physLimits = bounds;
     inputInfo.pointer->spriteInfo->sprite->hotLimits = bounds;
 
-    DEBUG_LOG(
+    XQ_DEBUG_LOG(
         "Root Window: %dx%d @ (%d, %d) darwinMainScreen (%d, %d) xy (%d, %d) dixScreenOrigins (%d, %d)\n",
         width, height, x - sx, y - sy, darwinMainScreenX, darwinMainScreenY,
         x, y,
@@ -1168,7 +1168,7 @@ xqShowFullscreen(int state)
 {
     int i;
 
-    DEBUG_LOG("xqShowFullscreen: state=%d\n", state);
+    XQ_DEBUG_LOG("xqShowFullscreen: state=%d\n", state);
 
     if (XQuartzIsRootless) {
         ErrorF("xqShowFullscreen called while in rootless mode.\n");
@@ -1213,7 +1213,7 @@ xqShowFullscreen(int state)
 void
 xqSetRootless(Bool state)
 {
-    DEBUG_LOG("xqSetRootless state=%d\n", state);
+    XQ_DEBUG_LOG("xqSetRootless state=%d\n", state);
 
     if (XQuartzIsRootless == state)
         return;
@@ -1316,8 +1316,8 @@ void
 xqSpaceChanged(uint32_t space_id)
 {
     /* Do something special here, so we don't depend on quartz-wm for spaces to work... */
-    DEBUG_LOG("Space Changed (%u) ... do something interesting...\n",
-              space_id);
+    XQ_DEBUG_LOG("Space Changed (%u) ... do something interesting...\n",
+                 space_id);
 }
 
 /*
@@ -1329,7 +1329,7 @@ static void
 xqCopyDisplayIDs(ScreenPtr pScreen,
                  int displayCount, CGDirectDisplayID *displayIDs)
 {
-    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+    XQRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
 
     free(pRandRScreen->displayIDs);
     if (displayCount) {
@@ -1365,7 +1365,7 @@ eventHandler(unsigned int type, const void *arg,
 
     switch (type) {
     case XP_EVENT_DISPLAY_CHANGED:
-        DEBUG_LOG("XP_EVENT_DISPLAY_CHANGED\n");
+        XQ_DEBUG_LOG("XP_EVENT_DISPLAY_CHANGED\n");
         DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
         break;
 
@@ -1373,19 +1373,19 @@ eventHandler(unsigned int type, const void *arg,
         if (arg_size >= sizeof(xp_window_state_event)) {
             const xp_window_state_event *ws_arg = arg;
 
-            DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: id=%d, state=%d\n",
-                      ws_arg->id,
-                      ws_arg->state);
+            XQ_DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: id=%d, state=%d\n",
+                         ws_arg->id,
+                         ws_arg->state);
             DarwinSendDDXEvent(kXquartzWindowState, 2,
                                ws_arg->id, ws_arg->state);
         }
         else {
-            DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: ignored\n");
+            XQ_DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: ignored\n");
         }
         break;
 
     case XP_EVENT_WINDOW_MOVED:
-        DEBUG_LOG("XP_EVENT_WINDOW_MOVED\n");
+        XQ_DEBUG_LOG("XP_EVENT_WINDOW_MOVED\n");
         if (arg_size == sizeof(xp_window_id)) {
             xp_window_id id = *(xp_window_id *)arg;
             DarwinSendDDXEvent(kXquartzWindowMoved, 1, id);
@@ -1393,10 +1393,10 @@ eventHandler(unsigned int type, const void *arg,
         break;
 
     case XP_EVENT_SURFACE_DESTROYED:
-        DEBUG_LOG("XP_EVENT_SURFACE_DESTROYED\n");
+        XQ_DEBUG_LOG("XP_EVENT_SURFACE_DESTROYED\n");
 
     case XP_EVENT_SURFACE_CHANGED:
-        DEBUG_LOG("XP_EVENT_SURFACE_CHANGED\n");
+        XQ_DEBUG_LOG("XP_EVENT_SURFACE_CHANGED\n");
         if (arg_size == sizeof(xp_surface_id)) {
             int kind;
 
@@ -1411,7 +1411,7 @@ eventHandler(unsigned int type, const void *arg,
 
 #ifdef XP_EVENT_SPACE_CHANGED
     case  XP_EVENT_SPACE_CHANGED:
-        DEBUG_LOG("XP_EVENT_SPACE_CHANGED\n");
+        XQ_DEBUG_LOG("XP_EVENT_SPACE_CHANGED\n");
         if (arg_size == sizeof(uint32_t)) {
             uint32_t space_id = *(uint32_t *)arg;
             DarwinSendDDXEvent(kXquartzSpaceChanged, 1, space_id);
@@ -1453,9 +1453,9 @@ displayScreenBounds(CGDirectDisplayID id)
 
     frame = CGDisplayBounds(id);
 
-    DEBUG_LOG("    %dx%d @ (%d,%d).\n",
-              (int)frame.size.width, (int)frame.size.height,
-              (int)frame.origin.x, (int)frame.origin.y);
+    XQ_DEBUG_LOG("    %dx%d @ (%d,%d).\n",
+                 (int)frame.size.width, (int)frame.size.height,
+                 (int)frame.origin.x, (int)frame.origin.y);
 
     Boolean spacePerDisplay = false;
     Boolean ok;
@@ -1475,9 +1475,9 @@ displayScreenBounds(CGDirectDisplayID id)
         frame.size.height -= aquaMenuBarHeight;
     }
 
-    DEBUG_LOG("    %dx%d @ (%d,%d).\n",
-              (int)frame.size.width, (int)frame.size.height,
-              (int)frame.origin.x, (int)frame.origin.y);
+    XQ_DEBUG_LOG("    %dx%d @ (%d,%d).\n",
+                 (int)frame.size.width, (int)frame.size.height,
+                 (int)frame.origin.x, (int)frame.origin.y);
 
     return frame;
 }
@@ -1497,7 +1497,7 @@ xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
 
     // Find all the CoreGraphics displays
     CGGetActiveDisplayList(0, NULL, &displayCount);
-    DEBUG_LOG("displayCount: %d\n", (int)displayCount);
+    XQ_DEBUG_LOG("displayCount: %d\n", (int)displayCount);
 
     if (!displayCount) {
         ErrorF(
@@ -1536,8 +1536,8 @@ xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
     *width = unionRect.size.width;
     *height = unionRect.size.height;
 
-    DEBUG_LOG("  screen union origin: (%d,%d) size: (%d,%d).\n",
-              *x, *y, *width, *height);
+    XQ_DEBUG_LOG("  screen union origin: (%d,%d) size: (%d,%d).\n",
+                 *x, *y, *width, *height);
 
     /* Tell PseudoramiX about the real screens. */
     for (i = 0; i < displayCount; i++) {
@@ -1547,8 +1547,8 @@ xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
         frame.origin.x -= unionRect.origin.x;
         frame.origin.y -= unionRect.origin.y;
 
-        DEBUG_LOG("    placed at X11 coordinate (%d,%d).\n",
-                  (int)frame.origin.x, (int)frame.origin.y);
+        XQ_DEBUG_LOG("    placed at X11 coordinate (%d,%d).\n",
+                     (int)frame.origin.x, (int)frame.origin.y);
 
         PseudoramiXAddScreen(frame.origin.x, frame.origin.y,
                              frame.size.width, frame.size.height);
@@ -1564,19 +1564,19 @@ xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
 Bool
 xqAddScreen(int index, ScreenPtr pScreen)
 {
-    DarwinFramebufferPtr dfb = SCREEN_PRIV(pScreen);
+    XQFramebufferPtr dfb = XQ_FRAMEBUFFER_PRIV(pScreen);
     int depth = darwinDesiredDepth;
 
     // The clang static analyzer thinks we leak displayInfo here
 #ifndef __clang_analyzer__
     // allocate space for private per screen Quartz specific storage
-    xqRandRScreenPtr displayInfo = calloc(1, sizeof(xqRandRScreenRec));
+    XQRandRScreenPtr displayInfo = calloc(1, sizeof(XQRandRScreenRec));
 
     // XQ_RANDR_PRIV(pScreen) = displayInfo;
     dixSetPrivate(&pScreen->devPrivates, xqRandRScreenKey, displayInfo);
 #endif /* __clang_analyzer__ */
 
-    DEBUG_LOG("index=%d depth=%d\n", index, depth);
+    XQ_DEBUG_LOG("index=%d depth=%d\n", index, depth);
 
     if (depth == -1) {
         CGDisplayModeRef modeRef;
@@ -1694,7 +1694,7 @@ xqSetupScreen(int index, ScreenPtr pScreen)
 
 #if defined(RANDR)
     if (!xqRandRInit(pScreen)) {
-        DEBUG_LOG("Failed to init RandR extension.\n");
+        XQ_DEBUG_LOG("Failed to init RandR extension.\n");
         return FALSE;
     }
 #endif

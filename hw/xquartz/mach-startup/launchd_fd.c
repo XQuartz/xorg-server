@@ -51,7 +51,7 @@ launchd_display_fd(void)
             aslc, NULL, ASL_LEVEL_ERR,
             "launch_data_new_string(\"" LAUNCH_KEY_CHECKIN
             "\") Unable to create string.\n");
-        return ERROR_FD;
+        return XQ_ERROR_FD;
     }
 
     if ((checkin_response = launch_msg(checkin_request)) == NULL) {
@@ -59,7 +59,7 @@ launchd_display_fd(void)
                 "launch_msg(\"" LAUNCH_KEY_CHECKIN "\") IPC failure: %s\n",
                 strerror(
                     errno));
-        return ERROR_FD;
+        return XQ_ERROR_FD;
     }
 
     if (LAUNCH_DATA_ERRNO == launch_data_get_type(checkin_response)) {
@@ -69,7 +69,7 @@ launchd_display_fd(void)
                     "launchd check-in failed: %s\n",
                     strerror(launch_data_get_errno(
                                  checkin_response)));
-        return ERROR_FD;
+        return XQ_ERROR_FD;
     }
 
     sockets_dict = launch_data_dict_lookup(checkin_response,
@@ -77,13 +77,13 @@ launchd_display_fd(void)
     if (NULL == sockets_dict) {
         asl_log(aslc, NULL, ASL_LEVEL_ERR,
                 "launchd check-in: no sockets found to answer requests on!\n");
-        return ERROR_FD;
+        return XQ_ERROR_FD;
     }
 
     if (launch_data_dict_get_count(sockets_dict) > 1) {
         asl_log(aslc, NULL, ASL_LEVEL_ERR,
                 "launchd check-in: some sockets will be ignored!\n");
-        return ERROR_FD;
+        return XQ_ERROR_FD;
     }
 
     listening_fd_array = launch_data_dict_lookup(sockets_dict,
@@ -95,7 +95,7 @@ launchd_display_fd(void)
                 aslc, NULL, ASL_LEVEL_ERR,
                 "launchd check-in: No known sockets found to answer requests on! \"%s:0\" and \":0\" failed.\n",
                 BUNDLE_ID_PREFIX);
-            return ERROR_FD;
+            return XQ_ERROR_FD;
         }
     }
 
@@ -104,7 +104,7 @@ launchd_display_fd(void)
                 "launchd check-in: Expected 1 socket from launchd, got %u)\n",
                 (unsigned)launch_data_array_get_count(
                     listening_fd_array));
-        return ERROR_FD;
+        return XQ_ERROR_FD;
     }
 
     listening_fd = launch_data_array_get_index(listening_fd_array, 0);

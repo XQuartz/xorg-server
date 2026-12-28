@@ -65,11 +65,11 @@ TopLevelParent(WindowPtr pWindow)
 {
     WindowPtr top;
 
-    if (IsRoot(pWindow))
+    if (XQ_IS_ROOT(pWindow))
         return pWindow;
 
     top = pWindow;
-    while (top && !IsTopLevel(top))
+    while (top && !XQ_IS_TOP_LEVEL(top))
         top = top->parent;
 
     return top;
@@ -92,7 +92,7 @@ IsFramedWindow(WindowPtr pWin)
         return FALSE;
     top = TopLevelParent(pWin);
 
-    return (top && WINREC(top));
+    return (top && XQ_WIN_REC(top));
 }
 
 /*
@@ -116,7 +116,7 @@ xqWindowIsScreenBacked(WindowPtr pWin)
     /* Not IsFramedWindow(): an unrealized window still has its frame. */
     top = TopLevelParent(pWin);
 
-    return (top == NULL || WINREC(top) == NULL);
+    return (top == NULL || XQ_WIN_REC(top) == NULL);
 }
 
 /*
@@ -225,12 +225,12 @@ xqResolveColormap(ScreenPtr pScreen, int first_color,
 
 unsigned long xqWindowID(WindowPtr pWindow) {
     WindowPtr top = TopLevelParent(pWindow);
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
 
     if (top == NULL) {
         return 0;
     }
-    winRec = WINREC(top);
+    winRec = XQ_WIN_REC(top);
     if (winRec == NULL) {
         return 0;
     }
@@ -249,16 +249,16 @@ xqStartDrawing(WindowPtr pWindow)
 {
     ScreenPtr pScreen = pWindow->drawable.pScreen;
     WindowPtr top = TopLevelParent(pWindow);
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
     PixmapPtr curPixmap;
 
     if (top == NULL) {
-        RL_DEBUG_MSG("xqStartDrawing is a no-op because top == NULL.\n");
+        XQ_DEBUG_MSG("xqStartDrawing is a no-op because top == NULL.\n");
         return;
     }
-    winRec = WINREC(top);
+    winRec = XQ_WIN_REC(top);
     if (winRec == NULL) {
-        RL_DEBUG_MSG("xqStartDrawing is a no-op because winRec == NULL.\n");
+        XQ_DEBUG_MSG("xqStartDrawing is a no-op because winRec == NULL.\n");
         return;
     }
 
@@ -277,27 +277,27 @@ xqStartDrawing(WindowPtr pWindow)
                                    top->drawable.bitsPerPixel,
                                    winRec->bytesPerRow, winRec->pixelData);
 
-        RL_DEBUG_MSG("GetScratchPixmapHeader gave us %p %p (%d,%d %dx%d %d) for wid=%lu\n",
+        XQ_DEBUG_MSG("GetScratchPixmapHeader gave us %p %p (%d,%d %dx%d %d) for wid=%lu\n",
                      winRec->pixmap, winRec->pixmap->devPrivate.ptr, winRec->pixmap->drawable.x,
                      winRec->pixmap->drawable.y, winRec->pixmap->drawable.width, winRec->pixmap->drawable.height,
                      winRec->pixmap->drawable.bitsPerPixel, xqWindowID(pWindow));
 
-        SetPixmapBaseToScreen(winRec->pixmap,
-                              top->drawable.x - bw, top->drawable.y - bw);
+        XQ_SET_PIXMAP_BASE_TO_SCREEN(winRec->pixmap,
+                                     top->drawable.x - bw, top->drawable.y - bw);
 
-        RL_DEBUG_MSG("After SetPixmapBaseToScreen(%d %d %d): %p (%d,%d %dx%d %d) for wid=%lu\n",
+        XQ_DEBUG_MSG("After XQ_SET_PIXMAP_BASE_TO_SCREEN(%d %d %d): %p (%d,%d %dx%d %d) for wid=%lu\n",
                      top->drawable.x, top->drawable.y, bw, winRec->pixmap->devPrivate.ptr, winRec->pixmap->drawable.x,
                      winRec->pixmap->drawable.y, winRec->pixmap->drawable.width, winRec->pixmap->drawable.height,
                      winRec->pixmap->drawable.bitsPerPixel, xqWindowID(pWindow));
 
         winRec->is_drawing = TRUE;
     } else {
-        RL_DEBUG_MSG("Skipped call to StartDrawing (wid: %lu) because winRec->is_drawing says we already did.\n", xqWindowID(pWindow));
+        XQ_DEBUG_MSG("Skipped call to StartDrawing (wid: %lu) because winRec->is_drawing says we already did.\n", xqWindowID(pWindow));
     }
 
     curPixmap = pScreen->GetWindowPixmap(pWindow);
     if (curPixmap == winRec->pixmap) {
-        RL_DEBUG_MSG("Window %p already has winRec->pixmap %p; not pushing\n",
+        XQ_DEBUG_MSG("Window %p already has winRec->pixmap %p; not pushing\n",
                      pWindow, winRec->pixmap);
     }
     else {
@@ -305,16 +305,16 @@ xqStartDrawing(WindowPtr pWindow)
             dixLookupPrivate(&pWindow->devPrivates,
                              xqWindowOldPixmapPrivateKey);
 
-        RL_DEBUG_MSG("curPixmap is %p %p for wid=%lu\n", curPixmap, curPixmap ? curPixmap->devPrivate.ptr : NULL, xqWindowID(pWindow));
-        RL_DEBUG_MSG("oldPixmap is %p %p for wid=%lu\n", oldPixmap, oldPixmap ? oldPixmap->devPrivate.ptr : NULL, xqWindowID(pWindow));
+        XQ_DEBUG_MSG("curPixmap is %p %p for wid=%lu\n", curPixmap, curPixmap ? curPixmap->devPrivate.ptr : NULL, xqWindowID(pWindow));
+        XQ_DEBUG_MSG("oldPixmap is %p %p for wid=%lu\n", oldPixmap, oldPixmap ? oldPixmap->devPrivate.ptr : NULL, xqWindowID(pWindow));
 
         if (oldPixmap != NULL) {
             if (oldPixmap == curPixmap)
-                RL_DEBUG_MSG
+                XQ_DEBUG_MSG
                     ("Window %p's curPixmap %p is the same as its oldPixmap; strange\n",
                      pWindow, curPixmap);
             else
-                RL_DEBUG_MSG("Window %p's existing oldPixmap %p being lost!\n",
+                XQ_DEBUG_MSG("Window %p's existing oldPixmap %p being lost!\n",
                              pWindow, oldPixmap);
         }
         dixSetPrivate(&pWindow->devPrivates, xqWindowOldPixmapPrivateKey,
@@ -326,7 +326,7 @@ xqStartDrawing(WindowPtr pWindow)
 static int
 RestorePreDrawingPixmapVisitor(WindowPtr pWindow, void *data)
 {
-    xqWindowRec *winRec = (xqWindowRec *) data;
+    XQWindowRec *winRec = (XQWindowRec *) data;
     ScreenPtr pScreen = pWindow->drawable.pScreen;
     PixmapPtr exPixmap = pScreen->GetWindowPixmap(pWindow);
     PixmapPtr oldPixmap =
@@ -334,17 +334,17 @@ RestorePreDrawingPixmapVisitor(WindowPtr pWindow, void *data)
                          xqWindowOldPixmapPrivateKey);
     if (oldPixmap == NULL) {
         if (exPixmap == winRec->pixmap)
-            RL_DEBUG_MSG
+            XQ_DEBUG_MSG
                 ("Window %p appears to be in drawing mode (ex-pixmap %p equals winRec->pixmap, which is being freed) but has no oldPixmap!\n",
                  pWindow, exPixmap);
     }
     else {
         if (exPixmap != winRec->pixmap)
-            RL_DEBUG_MSG
+            XQ_DEBUG_MSG
                 ("Window %p appears to be in drawing mode (oldPixmap %p) but ex-pixmap %p not winRec->pixmap %p!\n",
                  pWindow, oldPixmap, exPixmap, winRec->pixmap);
         if (oldPixmap == winRec->pixmap)
-            RL_DEBUG_MSG
+            XQ_DEBUG_MSG
                 ("Window %p's oldPixmap %p is winRec->pixmap, which has just been freed!\n",
                  pWindow, oldPixmap);
         pScreen->SetWindowPixmap(pWindow, oldPixmap);
@@ -360,7 +360,7 @@ RestorePreDrawingPixmapVisitor(WindowPtr pWindow, void *data)
  *  frame while it drew is not below that window any more, so the caller restores it before the frame frees its pixmap.
  */
 void
-xqRestoreSubtreePixmaps(WindowPtr pWin, xqWindowPtr winRec)
+xqRestoreSubtreePixmaps(WindowPtr pWin, XQWindowPtr winRec)
 {
     TraverseTree(pWin, RestorePreDrawingPixmapVisitor, (void *) winRec);
 }
@@ -372,7 +372,7 @@ xqRestoreSubtreePixmaps(WindowPtr pWin, xqWindowPtr winRec)
  *  it does not process is_reorder_pending.
  */
 void
-xqStopDrawingFrame(xqWindowPtr winRec, Bool flush)
+xqStopDrawingFrame(XQWindowPtr winRec, Bool flush)
 {
     WindowPtr pWin = winRec->win;
 
@@ -399,11 +399,11 @@ void
 xqStopDrawing(WindowPtr pWindow, Bool flush)
 {
     WindowPtr top = TopLevelParent(pWindow);
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
 
     if (top == NULL)
         return;
-    winRec = WINREC(top);
+    winRec = XQ_WIN_REC(top);
     if (winRec == NULL)
         return;
 
@@ -426,18 +426,18 @@ xqStopDrawing(WindowPtr pWindow, Bool flush)
 void
 xqDamageRegion(WindowPtr pWindow, RegionPtr pRegion)
 {
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
     RegionRec clipped;
     WindowPtr pTop;
     BoxPtr b1, b2;
 
-    RL_DEBUG_MSG("Damaged win %p\n", pWindow);
+    XQ_DEBUG_MSG("Damaged win %p\n", pWindow);
 
     pTop = TopLevelParent(pWindow);
     if (pTop == NULL)
         return;
 
-    winRec = WINREC(pTop);
+    winRec = XQ_WIN_REC(pTop);
     if (winRec == NULL)
         return;
 
@@ -511,7 +511,7 @@ xqDamageRegion(WindowPtr pWindow, RegionPtr pRegion)
         int numBox = RegionNumRects(pRegion);
 
         for (end = box + numBox; box < end; box++) {
-            RL_DEBUG_MSG("Damage rect: %i, %i, %i, %i\n",
+            XQ_DEBUG_MSG("Damage rect: %i, %i, %i, %i\n",
                          box->x1, box->x2, box->y1, box->y2);
         }
     }
@@ -586,7 +586,7 @@ xqRepositionWindows(ScreenPtr pScreen)
         xqRepositionWindow(root);
 
         for (win = root->firstChild; win; win = win->nextSib) {
-            if (WINREC(win) != NULL)
+            if (XQ_WIN_REC(win) != NULL)
                 xqRepositionWindow(win);
         }
     }
@@ -606,7 +606,7 @@ xqMoveWindows(ScreenPtr pScreen)
         xqMoveWindowFrame(root);
 
         for (win = root->firstChild; win; win = win->nextSib) {
-            if (WINREC(win) != NULL)
+            if (XQ_WIN_REC(win) != NULL)
                 xqMoveWindowFrame(win);
         }
     }
@@ -626,7 +626,7 @@ xqRedisplayScreen(ScreenPtr pScreen)
 
         xqRedisplay(root);
         for (win = root->firstChild; win; win = win->nextSib) {
-            if (WINREC(win) != NULL) {
+            if (XQ_WIN_REC(win) != NULL) {
                 xqRedisplay(win);
             }
         }

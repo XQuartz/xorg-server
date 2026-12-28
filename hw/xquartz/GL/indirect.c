@@ -55,9 +55,9 @@
 #include "extension_string.h"
 
 #include "darwin.h"
-#define GLAQUA_DEBUG_MSG(msg, args ...) ASL_LOG(ASL_LEVEL_DEBUG, "GLXAqua", \
-                                                msg, \
-                                                ## args)
+#define GLAQUA_DEBUG_MSG(msg, args ...) XQ_ASL_LOG(ASL_LEVEL_DEBUG, "GLXAqua", \
+                                                   msg, \
+                                                   ## args)
 
 __GLXprovider *
 GlxGetDRISWrastProvider(void);
@@ -244,7 +244,7 @@ __glXAquaContextLoseCurrent(__GLXcontext *baseContext)
 static void
 surface_notify(void *_arg, void *data)
 {
-    DRISurfaceNotifyArg *arg = (DRISurfaceNotifyArg *)_arg;
+    XQDRISurfaceNotifyArg *arg = (XQDRISurfaceNotifyArg *)_arg;
     __GLXAquaDrawable *draw = (__GLXAquaDrawable *)data;
     __GLXAquaContext *context;
     x_list *lst;
@@ -606,7 +606,7 @@ __glXAquaDrawableDestroy(__GLXdrawable *base)
      */
     __GLXAquaDrawable *glxPriv = (__GLXAquaDrawable *)base;
 
-    GLAQUA_DEBUG_MSG("TRACE");
+    GLAQUA_DEBUG_MSG("XQ_TRACE");
 
     /* It doesn't work to call DRIDestroySurface here, the drawable's
        already gone.. But dri.c notices the window destruction and

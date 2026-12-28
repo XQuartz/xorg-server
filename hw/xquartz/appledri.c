@@ -71,13 +71,13 @@ static int DRIEventBase = 0;
 static void
 SNotifyEvent(xAppleDRINotifyEvent *from, xAppleDRINotifyEvent *to);
 
-typedef struct _DRIEvent *DRIEventPtr;
+typedef struct _DRIEvent *XQDRIEventPtr;
 typedef struct _DRIEvent {
-    DRIEventPtr next;
+    XQDRIEventPtr next;
     ClientPtr client;
     XID clientResource;
     unsigned int mask;
-} DRIEventRec;
+} XQDRIEventRec;
 
 /*ARGSUSED*/
 static void
@@ -180,7 +180,7 @@ static void
 surface_notify(void *_arg,
                void *data)
 {
-    DRISurfaceNotifyArg *arg = _arg;
+    XQDRISurfaceNotifyArg *arg = _arg;
     int client_index = (int)x_cvt_vptr_to_uint(data);
     xAppleDRINotifyEvent se;
 

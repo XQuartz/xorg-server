@@ -66,7 +66,7 @@ Bool xqFrameInit(ScreenPtr pScreen);
  * Create a new frame.
  *  The frame is created unmapped.
  *
- *  pFrame      xqWindowPtr for this frame should be completely
+ *  pFrame      XQWindowPtr for this frame should be completely
  *              initialized before calling except for pFrame->wid, which
  *              is set by this function.
  *  pScreen     Screen on which to place the new frame
@@ -75,7 +75,7 @@ Bool xqFrameInit(ScreenPtr pScreen);
  *              unshaped frames.
  */
 Bool
-xqFrameCreate(xqWindowPtr pFrame, ScreenPtr pScreen, int newX, int newY, RegionPtr pNewShape);
+xqFrameCreate(XQWindowPtr pFrame, ScreenPtr pScreen, int newX, int newY, RegionPtr pNewShape);
 
 /*
  * Destroy a frame.
@@ -106,7 +106,7 @@ xqFrameMove(xp_window_id wid, ScreenPtr pScreen, int newX, int newY);
  *  pScreen     Screen to move the new frame to
  *  newX, newY  New position of the frame
  *  newW, newH  New size of the frame
- *  gravity     Gravity for window contents (rl_gravity_enum).
+ *  gravity     Gravity for window contents (XQGravity).
  *
  *  Rootless does not call this for every size change. It calls this once for an unrealized window, before the frame
  *  is used.
@@ -202,7 +202,7 @@ xqFrameDamageRects(xp_window_id wid, int nrects, const BoxRec * rects, int shift
  *  oldWin      Previous window wrapped by this frame
  */
 void
-xqFrameSwitchWindow(xqWindowPtr pFrame, WindowPtr oldWin);
+xqFrameSwitchWindow(XQWindowPtr pFrame, WindowPtr oldWin);
 
 /*
  * Check if window should be reordered.
@@ -215,7 +215,7 @@ xqFrameSwitchWindow(xqWindowPtr pFrame, WindowPtr oldWin);
  *  pFrame      Frame to reorder
  */
 Bool
-xqFrameDoReorderWindow(xqWindowPtr pFrame);
+xqFrameDoReorderWindow(XQWindowPtr pFrame);
 
 /*
  * Copy area in frame to another part of frame.

@@ -76,12 +76,12 @@ static Bool windows_hidden;
 void
 xqNativeWindowStateChanged(WindowPtr pWin, unsigned int state)
 {
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
 
     if (pWin == NULL)
         return;
 
-    winRec = WINREC(pWin);
+    winRec = XQ_WIN_REC(pWin);
     if (winRec == NULL)
         return;
 
@@ -98,12 +98,12 @@ xqNativeWindowMoved(WindowPtr pWin)
     XID vlist[2];
     Mask mask;
     ClientPtr pClient;
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
 
     if (pWin == NULL)
         return;
 
-    winRec = WINREC(pWin);
+    winRec = XQ_WIN_REC(pWin);
     if (winRec == NULL)
         return;
 
@@ -153,16 +153,16 @@ xqCreateWindow(WindowPtr pWin)
     Bool result;
     RegionRec saveRoot;
 
-    SETWINREC(pWin, NULL);
+    XQ_SET_WIN_REC(pWin, NULL);
     dixSetPrivate(&pWin->devPrivates, xqWindowOldPixmapPrivateKey, NULL);
 
-    SCREEN_UNWRAP(pWin->drawable.pScreen, CreateWindow);
+    XQ_SCREEN_UNWRAP(pWin->drawable.pScreen, CreateWindow);
 
-    if (!IsRoot(pWin)) {
+    if (!XQ_IS_ROOT(pWin)) {
         /* win/border size set by DIX, not by wrapped CreateWindow, so
-           correct it here. Don't HUGE_ROOT when pWin is the root! */
+           correct it here. Don't XQ_HUGE_ROOT when pWin is the root! */
 
-        HUGE_ROOT(pWin);
+        XQ_HUGE_ROOT(pWin);
         SetWinSize(pWin);
         SetBorderSize(pWin);
     }
@@ -170,10 +170,10 @@ xqCreateWindow(WindowPtr pWin)
     result = pWin->drawable.pScreen->CreateWindow(pWin);
 
     if (pWin->parent) {
-        NORMAL_ROOT(pWin);
+        XQ_NORMAL_ROOT(pWin);
     }
 
-    SCREEN_WRAP(pWin->drawable.pScreen, CreateWindow);
+    XQ_SCREEN_WRAP(pWin->drawable.pScreen, CreateWindow);
 
     return result;
 }
@@ -183,7 +183,7 @@ xqCreateWindow(WindowPtr pWin)
  *  Destroy the physical window associated with the given window.
  */
 static void
-xqDestroyFrame(WindowPtr pWin, xqWindowPtr winRec)
+xqDestroyFrame(WindowPtr pWin, XQWindowPtr winRec)
 {
     /* Xplugin cannot destroy a frame that is locked for drawing. The block handler releases the lock only
      * after damage arms a redisplay, and a frame locked after its window was unrealized (see xqSourceValidate())
@@ -193,7 +193,7 @@ xqDestroyFrame(WindowPtr pWin, xqWindowPtr winRec)
 
     xqFrameDestroy(winRec->wid);
     free(winRec);
-    SETWINREC(pWin, NULL);
+    XQ_SET_WIN_REC(pWin, NULL);
 }
 
 /*
@@ -203,16 +203,16 @@ xqDestroyFrame(WindowPtr pWin, xqWindowPtr winRec)
 Bool
 xqDestroyWindow(WindowPtr pWin)
 {
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
     Bool result;
 
     if (winRec != NULL) {
         xqDestroyFrame(pWin, winRec);
     }
 
-    SCREEN_UNWRAP(pWin->drawable.pScreen, DestroyWindow);
+    XQ_SCREEN_UNWRAP(pWin->drawable.pScreen, DestroyWindow);
     result = pWin->drawable.pScreen->DestroyWindow(pWin);
-    SCREEN_WRAP(pWin->drawable.pScreen, DestroyWindow);
+    XQ_SCREEN_WRAP(pWin->drawable.pScreen, DestroyWindow);
 
     return result;
 }
@@ -240,7 +240,7 @@ xqGetShape(WindowPtr pWin, RegionPtr pShape)
 static void
 xqReshapeFrame(WindowPtr pWin)
 {
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
     RegionRec newShape;
     RegionPtr pShape;
 
@@ -248,7 +248,7 @@ xqReshapeFrame(WindowPtr pWin)
     if (winRec == NULL)
         return;
 
-    if (IsRoot(pWin))
+    if (XQ_IS_ROOT(pWin))
         return;
 
     xqStopDrawing(pWin, FALSE);
@@ -257,15 +257,15 @@ xqReshapeFrame(WindowPtr pWin)
     pShape = xqGetShape(pWin, &newShape) ? &newShape : NULL;
 
 #ifdef XQ_DEBUG
-    RL_DEBUG_MSG("reshaping...");
+    XQ_DEBUG_MSG("reshaping...");
     if (pShape != NULL) {
-        RL_DEBUG_MSG("numrects %d, extents %d %d %d %d ",
+        XQ_DEBUG_MSG("numrects %d, extents %d %d %d %d ",
                      RegionNumRects(&newShape),
                      newShape.extents.x1, newShape.extents.y1,
                      newShape.extents.x2, newShape.extents.y2);
     }
     else {
-        RL_DEBUG_MSG("no shape ");
+        XQ_DEBUG_MSG("no shape ");
     }
 #endif
 
@@ -286,9 +286,9 @@ xqSetShape(WindowPtr pWin, int kind)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
-    SCREEN_UNWRAP(pScreen, SetShape);
+    XQ_SCREEN_UNWRAP(pScreen, SetShape);
     pScreen->SetShape(pWin, kind);
-    SCREEN_WRAP(pScreen, SetShape);
+    XQ_SCREEN_WRAP(pScreen, SetShape);
 
     xqReshapeFrame(pWin);
 }
@@ -302,13 +302,13 @@ xqChangeWindowAttributes(WindowPtr pWin, unsigned long vmask)
     Bool result;
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
-    RL_DEBUG_MSG("change window attributes start ");
+    XQ_DEBUG_MSG("change window attributes start ");
 
-    SCREEN_UNWRAP(pScreen, ChangeWindowAttributes);
+    XQ_SCREEN_UNWRAP(pScreen, ChangeWindowAttributes);
     result = pScreen->ChangeWindowAttributes(pWin, vmask);
-    SCREEN_WRAP(pScreen, ChangeWindowAttributes);
+    XQ_SCREEN_WRAP(pScreen, ChangeWindowAttributes);
 
-    if (WINREC(pWin)) {
+    if (XQ_WIN_REC(pWin)) {
         // disallow ParentRelative background state
         if (pWin->backgroundState == ParentRelative) {
             XID pixel = 0;
@@ -317,7 +317,7 @@ xqChangeWindowAttributes(WindowPtr pWin, unsigned long vmask)
         }
     }
 
-    RL_DEBUG_MSG("change window attributes end\n");
+    XQ_DEBUG_MSG("change window attributes end\n");
     return result;
 }
 
@@ -332,10 +332,10 @@ Bool
 xqPositionWindow(WindowPtr pWin, int x, int y)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
     Bool result;
 
-    RL_DEBUG_MSG("positionwindow start (win %p (%lu) @ %i, %i)\n", pWin, xqWindowID(pWin), x, y);
+    XQ_DEBUG_MSG("positionwindow start (win %p (%lu) @ %i, %i)\n", pWin, xqWindowID(pWin), x, y);
 
     if (winRec) {
         if (winRec->is_drawing) {
@@ -343,15 +343,15 @@ xqPositionWindow(WindowPtr pWin, int x, int y)
             int bw = wBorderWidth(pWin);
 
             winRec->pixmap->devPrivate.ptr = winRec->pixelData;
-            SetPixmapBaseToScreen(winRec->pixmap, x - bw, y - bw);
+            XQ_SET_PIXMAP_BASE_TO_SCREEN(winRec->pixmap, x - bw, y - bw);
         }
     }
 
-    SCREEN_UNWRAP(pScreen, PositionWindow);
+    XQ_SCREEN_UNWRAP(pScreen, PositionWindow);
     result = pScreen->PositionWindow(pWin, x, y);
-    SCREEN_WRAP(pScreen, PositionWindow);
+    XQ_SCREEN_WRAP(pScreen, PositionWindow);
 
-    RL_DEBUG_MSG("positionwindow end\n");
+    XQ_DEBUG_MSG("positionwindow end\n");
     return result;
 }
 
@@ -362,7 +362,7 @@ xqPositionWindow(WindowPtr pWin, int x, int y)
  *  valuable.
  */
 static void
-xqInitializeFrame(WindowPtr pWin, xqWindowRec * winRec)
+xqInitializeFrame(WindowPtr pWin, XQWindowRec * winRec)
 {
     DrawablePtr d = &pWin->drawable;
     int bw = wBorderWidth(pWin);
@@ -382,24 +382,24 @@ xqInitializeFrame(WindowPtr pWin, xqWindowRec * winRec)
  *  physical window associated with it, attempt to create one. If that
  *  is unsuccessful, return NULL.
  */
-static xqWindowRec *
+static XQWindowRec *
 xqEnsureFrame(WindowPtr pWin)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
     RegionRec shape;
     RegionPtr pShape = NULL;
 
-    if (WINREC(pWin) != NULL)
-        return WINREC(pWin);
+    if (XQ_WIN_REC(pWin) != NULL)
+        return XQ_WIN_REC(pWin);
 
-    if (!IsTopLevel(pWin) && !IsRoot(pWin))
+    if (!XQ_IS_TOP_LEVEL(pWin) && !XQ_IS_ROOT(pWin))
         return NULL;
 
     if (pWin->drawable.class != InputOutput)
         return NULL;
 
-    winRec = malloc(sizeof(xqWindowRec));
+    winRec = malloc(sizeof(XQWindowRec));
 
     if (!winRec)
         return NULL;
@@ -413,21 +413,21 @@ xqEnsureFrame(WindowPtr pWin)
     winRec->wid = 0;
     winRec->level = 0;
 
-    SETWINREC(pWin, winRec);
+    XQ_SET_WIN_REC(pWin, winRec);
 
     // Set the frame's shape if the window is shaped
     if (xqGetShape(pWin, &shape))
         pShape = &shape;
 
-    RL_DEBUG_MSG("creating frame ");
+    XQ_DEBUG_MSG("creating frame ");
 
     if (!xqFrameCreate(winRec, pScreen,
                        winRec->x + SCREEN_TO_GLOBAL_X,
                        winRec->y + SCREEN_TO_GLOBAL_Y,
                        pShape)) {
-        RL_DEBUG_MSG("xqFrameCreate failed!\n");
+        XQ_DEBUG_MSG("xqFrameCreate failed!\n");
         free(winRec);
-        SETWINREC(pWin, NULL);
+        XQ_SET_WIN_REC(pWin, NULL);
         if (pShape != NULL)
             RegionUninit(&shape);
         return NULL;
@@ -454,10 +454,10 @@ xqRealizeWindow(WindowPtr pWin)
     RegionRec saveRoot;
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
-    RL_DEBUG_MSG("realizewindow start (win %p (%lu)) ", pWin, xqWindowID(pWin));
+    XQ_DEBUG_MSG("realizewindow start (win %p (%lu)) ", pWin, xqWindowID(pWin));
 
-    if ((IsTopLevel(pWin) && pWin->drawable.class == InputOutput)) {
-        xqWindowRec *winRec;
+    if ((XQ_IS_TOP_LEVEL(pWin) && pWin->drawable.class == InputOutput)) {
+        XQWindowRec *winRec;
 
         winRec = xqEnsureFrame(pWin);
         if (winRec == NULL) {
@@ -473,7 +473,7 @@ xqRealizeWindow(WindowPtr pWin)
         winRec->is_reorder_pending = TRUE;
         xqFlushPendingResize(winRec);
 
-        RL_DEBUG_MSG("Top level window ");
+        XQ_DEBUG_MSG("Top level window ");
 
         // Disallow ParentRelative background state on top-level windows.
         // This might have been set before the window was mapped.
@@ -484,15 +484,15 @@ xqRealizeWindow(WindowPtr pWin)
         }
     }
 
-    if (!IsRoot(pWin))
-        HUGE_ROOT(pWin);
-    SCREEN_UNWRAP(pScreen, RealizeWindow);
+    if (!XQ_IS_ROOT(pWin))
+        XQ_HUGE_ROOT(pWin);
+    XQ_SCREEN_UNWRAP(pScreen, RealizeWindow);
     result = pScreen->RealizeWindow(pWin);
-    SCREEN_WRAP(pScreen, RealizeWindow);
-    if (!IsRoot(pWin))
-        NORMAL_ROOT(pWin);
+    XQ_SCREEN_WRAP(pScreen, RealizeWindow);
+    if (!XQ_IS_ROOT(pWin))
+        XQ_NORMAL_ROOT(pWin);
 
-    RL_DEBUG_MSG("realizewindow end\n");
+    XQ_DEBUG_MSG("realizewindow end\n");
     return result;
 }
 
@@ -505,13 +505,13 @@ xp_window_id
 xqFrameForWindow(WindowPtr pWin, Bool create)
 {
     WindowPtr pTopWin;
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
 
     pTopWin = TopLevelParent(pWin);
     if (pTopWin == NULL)
         return 0;
 
-    winRec = WINREC(pTopWin);
+    winRec = XQ_WIN_REC(pTopWin);
 
     if (winRec == NULL && create && pWin->drawable.class == InputOutput) {
         winRec = xqEnsureFrame(pTopWin);
@@ -534,10 +534,10 @@ Bool
 xqUnrealizeWindow(WindowPtr pWin)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
     Bool result;
 
-    RL_DEBUG_MSG("unrealizewindow start ");
+    XQ_DEBUG_MSG("unrealizewindow start ");
 
     if (winRec) {
         xqStopDrawing(pWin, FALSE);
@@ -547,11 +547,11 @@ xqUnrealizeWindow(WindowPtr pWin)
         winRec->is_reorder_pending = FALSE;
     }
 
-    SCREEN_UNWRAP(pScreen, UnrealizeWindow);
+    XQ_SCREEN_UNWRAP(pScreen, UnrealizeWindow);
     result = pScreen->UnrealizeWindow(pWin);
-    SCREEN_WRAP(pScreen, UnrealizeWindow);
+    XQ_SCREEN_WRAP(pScreen, UnrealizeWindow);
 
-    RL_DEBUG_MSG("unrealizewindow end\n");
+    XQ_DEBUG_MSG("unrealizewindow end\n");
     return result;
 }
 
@@ -563,12 +563,12 @@ xqUnrealizeWindow(WindowPtr pWin)
 void
 xqReorderWindow(WindowPtr pWin)
 {
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
 
     if (pWin->realized && winRec != NULL && !winRec->is_reorder_pending &&
         !windows_hidden) {
         WindowPtr newPrevW;
-        xqWindowRec *newPrev;
+        XQWindowRec *newPrev;
         xp_window_id newPrevID;
 
         /* Check if the frame code wants the frame to not be reordered
@@ -589,11 +589,11 @@ xqReorderWindow(WindowPtr pWin)
 
         newPrevW = pWin->prevSib;
         while (newPrevW &&
-               (WINREC(newPrevW) == NULL || !newPrevW->realized ||
+               (XQ_WIN_REC(newPrevW) == NULL || !newPrevW->realized ||
                 newPrevW->unhittable != pWin->unhittable))
             newPrevW = newPrevW->prevSib;
 
-        newPrev = newPrevW != NULL ? WINREC(newPrevW) : NULL;
+        newPrev = newPrevW != NULL ? XQ_WIN_REC(newPrevW) : NULL;
         newPrevID = newPrev != NULL ? newPrev->wid : 0;
 
         /* If it exists, reorder the frame above us first. */
@@ -621,28 +621,28 @@ void
 xqRestackWindow(WindowPtr pWin, WindowPtr pOldNextSib)
 {
     RegionRec saveRoot;
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
-    RL_DEBUG_MSG("restackwindow start ");
+    XQ_DEBUG_MSG("restackwindow start ");
     if (winRec)
-        RL_DEBUG_MSG("restack top level \n");
+        XQ_DEBUG_MSG("restack top level \n");
 
-    HUGE_ROOT(pWin);
-    SCREEN_UNWRAP(pScreen, RestackWindow);
+    XQ_HUGE_ROOT(pWin);
+    XQ_SCREEN_UNWRAP(pScreen, RestackWindow);
 
     if (pScreen->RestackWindow)
         pScreen->RestackWindow(pWin, pOldNextSib);
 
-    SCREEN_WRAP(pScreen, RestackWindow);
-    NORMAL_ROOT(pWin);
+    XQ_SCREEN_WRAP(pScreen, RestackWindow);
+    XQ_NORMAL_ROOT(pWin);
 
     /* A move does not change the order of the frames, and a reorder would raise the frame above other applications. */
     if (winRec && pWin->viewable && !(xqMovingWindow && pWin->nextSib == pOldNextSib)) {
         xqReorderWindow(pWin);
     }
 
-    RL_DEBUG_MSG("restackwindow end\n");
+    XQ_DEBUG_MSG("restackwindow end\n");
 }
 
 /*
@@ -664,7 +664,7 @@ xqNoCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
     int dx = ptOldOrg.x - pWin->drawable.x;
     int dy = ptOldOrg.y - pWin->drawable.y;
 
-    RL_DEBUG_MSG("XQ_NOCOPYWINDOW ");
+    XQ_DEBUG_MSG("XQ_NOCOPYWINDOW ");
 
     RegionTranslate(prgnSrc, -dx, -dy);
 }
@@ -685,9 +685,9 @@ xqCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
     BoxPtr extents;
     int area;
 
-    RL_DEBUG_MSG("copywindowFB start (win %p (%lu)) ", pWin, xqWindowID(pWin));
+    XQ_DEBUG_MSG("copywindowFB start (win %p (%lu)) ", pWin, xqWindowID(pWin));
 
-    SCREEN_UNWRAP(pScreen, CopyWindow);
+    XQ_SCREEN_UNWRAP(pScreen, CopyWindow);
 
     dx = ptOldOrg.x - pWin->drawable.x;
     dy = ptOldOrg.y - pWin->drawable.y;
@@ -701,18 +701,18 @@ xqCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
 
     /* If the area exceeds threshold, use the accelerated version. */
     if (area > xqCopyWindowThreshold) {
-        xqWindowRec *winRec;
+        XQWindowRec *winRec;
         WindowPtr top;
 
         top = TopLevelParent(pWin);
         if (top == NULL) {
-            RL_DEBUG_MSG("no parent\n");
+            XQ_DEBUG_MSG("no parent\n");
             goto out;
         }
 
-        winRec = WINREC(top);
+        winRec = XQ_WIN_REC(top);
         if (winRec == NULL) {
-            RL_DEBUG_MSG("not framed\n");
+            XQ_DEBUG_MSG("not framed\n");
             goto out;
         }
 
@@ -750,9 +750,9 @@ xqCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
     RegionUninit(&rgnDst);
     fbValidateDrawable(&pWin->drawable);
 
-    SCREEN_WRAP(pScreen, CopyWindow);
+    XQ_SCREEN_WRAP(pScreen, CopyWindow);
 
-    RL_DEBUG_MSG("copywindowFB end\n");
+    XQ_DEBUG_MSG("copywindowFB end\n");
 }
 
 void
@@ -771,9 +771,9 @@ xqPaintWindow(WindowPtr pWin, RegionPtr prgn, int what)
         }
     }
 
-    SCREEN_UNWRAP(pScreen, PaintWindow);
+    XQ_SCREEN_UNWRAP(pScreen, PaintWindow);
     pScreen->PaintWindow(pWin, prgn, what);
-    SCREEN_WRAP(pScreen, PaintWindow);
+    XQ_SCREEN_WRAP(pScreen, PaintWindow);
 }
 
 /*
@@ -795,18 +795,18 @@ ResizeWeighting(int oldX1, int oldY1, int oldX2, int oldY2, int oldBW,
                 int newX1, int newY1, int newX2, int newY2, int newBW)
 {
     if (newBW != oldBW)
-        return RL_GRAVITY_NONE;
+        return XQ_GRAVITY_NONE;
 
     if (newX1 == oldX1 && newY1 == oldY1)
-        return RL_GRAVITY_NORTH_WEST;
+        return XQ_GRAVITY_NORTH_WEST;
     else if (newX1 == oldX1 && newY2 == oldY2)
-        return RL_GRAVITY_SOUTH_WEST;
+        return XQ_GRAVITY_SOUTH_WEST;
     else if (newX2 == oldX2 && newY2 == oldY2)
-        return RL_GRAVITY_SOUTH_EAST;
+        return XQ_GRAVITY_SOUTH_EAST;
     else if (newX2 == oldX2 && newY1 == oldY1)
-        return RL_GRAVITY_NORTH_EAST;
+        return XQ_GRAVITY_NORTH_EAST;
     else
-        return RL_GRAVITY_NORTH_WEST;
+        return XQ_GRAVITY_NORTH_WEST;
 }
 
 /*
@@ -816,7 +816,7 @@ ResizeWeighting(int oldX1, int oldY1, int oldX2, int oldY2, int oldBW,
  *  to keep, so no gravity is needed.
  */
 void
-xqFlushPendingResize(xqWindowRec *winRec)
+xqFlushPendingResize(XQWindowRec *winRec)
 {
     ScreenPtr pScreen;
 
@@ -829,7 +829,7 @@ xqFlushPendingResize(xqWindowRec *winRec)
                   winRec->x + SCREEN_TO_GLOBAL_X,
                   winRec->y + SCREEN_TO_GLOBAL_Y,
                   winRec->width, winRec->height,
-                  RL_GRAVITY_NONE);
+                  XQ_GRAVITY_NONE);
 }
 
 /*
@@ -845,7 +845,7 @@ StartFrameResize(WindowPtr pWin, Bool gravity,
                  int newX, int newY, int newW, int newH, int newBW)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
 
     unsigned int weight;
 
@@ -857,8 +857,8 @@ StartFrameResize(WindowPtr pWin, Bool gravity,
     weight = ResizeWeighting(oldX, oldY, oldW, oldH, oldBW,
                              newX, newY, newW, newH, newBW);
 
-    RL_DEBUG_MSG("RESIZE TOPLEVEL WINDOW with gravity %i ", gravity);
-    RL_DEBUG_MSG("%d %d %d %d %d   %d %d %d %d %d\n",
+    XQ_DEBUG_MSG("RESIZE TOPLEVEL WINDOW with gravity %i ", gravity);
+    XQ_DEBUG_MSG("%d %d %d %d %d   %d %d %d %d %d\n",
                  oldX, oldY, oldW, oldH, oldBW, newX, newY, newW, newH, newBW);
 
     if (!defer)
@@ -919,7 +919,7 @@ FinishFrameResize(WindowPtr pWin, Bool gravity, int oldX, int oldY,
 void
 xqMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
 {
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
     CopyWindowProcPtr oldCopyWindowProc = NULL;
     int oldX = 0, oldY = 0, newX = 0, newY = 0;
@@ -927,7 +927,7 @@ xqMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
     unsigned int newW = 0, newH = 0, newBW = 0;
     RegionRec saveRoot;
 
-    RL_DEBUG_MSG("movewindow start \n");
+    XQ_DEBUG_MSG("movewindow start \n");
 
     if (winRec) {
         if (kind == VTMove) {
@@ -937,7 +937,7 @@ xqMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
             xqStartDrawing(pWin);
         }
         else {
-            RL_DEBUG_MSG("movewindow border resizing ");
+            XQ_DEBUG_MSG("movewindow border resizing ");
 
             oldBW = winRec->borderWidth;
             oldX = winRec->x;
@@ -957,8 +957,8 @@ xqMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
         }
     }
 
-    HUGE_ROOT(pWin);
-    SCREEN_UNWRAP(pScreen, MoveWindow);
+    XQ_HUGE_ROOT(pWin);
+    XQ_SCREEN_UNWRAP(pScreen, MoveWindow);
 
     if (winRec) {
         oldCopyWindowProc = pScreen->CopyWindow;
@@ -971,8 +971,8 @@ xqMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
         pScreen->CopyWindow = oldCopyWindowProc;
     }
 
-    NORMAL_ROOT(pWin);
-    SCREEN_WRAP(pScreen, MoveWindow);
+    XQ_NORMAL_ROOT(pWin);
+    XQ_SCREEN_WRAP(pScreen, MoveWindow);
 
     if (winRec) {
         if (kind == VTMove) {
@@ -990,7 +990,7 @@ xqMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
         }
     }
 
-    RL_DEBUG_MSG("movewindow end\n");
+    XQ_DEBUG_MSG("movewindow end\n");
 }
 
 /*
@@ -1005,13 +1005,13 @@ void
 xqResizeWindow(WindowPtr pWin, int x, int y,
                unsigned int w, unsigned int h, WindowPtr pSib)
 {
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
     int oldX = 0, oldY = 0, newX = 0, newY = 0;
     unsigned int oldW = 0, oldH = 0, oldBW = 0, newW = 0, newH = 0, newBW = 0;
     RegionRec saveRoot;
 
-    RL_DEBUG_MSG("resizewindow start (win %p (%lu)) ", pWin, xqWindowID(pWin));
+    XQ_DEBUG_MSG("resizewindow start (win %p (%lu)) ", pWin, xqWindowID(pWin));
 
     if (pWin->parent) {
         if (winRec) {
@@ -1032,13 +1032,13 @@ xqResizeWindow(WindowPtr pWin, int x, int y,
                              newX, newY, newW, newH, newBW);
         }
 
-        HUGE_ROOT(pWin);
-        SCREEN_UNWRAP(pScreen, ResizeWindow);
+        XQ_HUGE_ROOT(pWin);
+        XQ_SCREEN_UNWRAP(pScreen, ResizeWindow);
         xqMovingWindow = TRUE;
         pScreen->ResizeWindow(pWin, x, y, w, h, pSib);
         xqMovingWindow = FALSE;
-        SCREEN_WRAP(pScreen, ResizeWindow);
-        NORMAL_ROOT(pWin);
+        XQ_SCREEN_WRAP(pScreen, ResizeWindow);
+        XQ_NORMAL_ROOT(pWin);
 
         if (winRec) {
             FinishFrameResize(pWin, TRUE,
@@ -1081,14 +1081,14 @@ xqResizeWindow(WindowPtr pWin, int x, int y,
             xqFrameResize(winRec->wid, pScreen,
                           x + SCREEN_TO_GLOBAL_X,
                           y + SCREEN_TO_GLOBAL_Y,
-                          w, h, RL_GRAVITY_NONE);
+                          w, h, XQ_GRAVITY_NONE);
         }
 
         miSendExposures(pWin, &pWin->borderClip,
                         pWin->drawable.x, pWin->drawable.y);
     }
 
-    RL_DEBUG_MSG("resizewindow end\n");
+    XQ_DEBUG_MSG("resizewindow end\n");
 }
 
 /*
@@ -1101,7 +1101,7 @@ xqResizeWindow(WindowPtr pWin, int x, int y,
 void
 xqRepositionWindow(WindowPtr pWin)
 {
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
     if (winRec == NULL)
@@ -1123,7 +1123,7 @@ xqRepositionWindow(WindowPtr pWin)
 void
 xqMoveWindowFrame(WindowPtr pWin)
 {
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
     if (winRec == NULL)
@@ -1148,23 +1148,23 @@ void
 xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
     WindowPtr pTopWin;
 
     /* A window that left a drawing frame still holds that frame's pixmap, and the frame's own restore walk no longer
      * reaches it.
      */
-    if (!IsRoot(pPriorParent)) {
+    if (!XQ_IS_ROOT(pPriorParent)) {
         WindowPtr pOldTop = TopLevelParent(pPriorParent);
-        xqWindowRec *oldRec = pOldTop ? WINREC(pOldTop) : NULL;
+        XQWindowRec *oldRec = pOldTop ? XQ_WIN_REC(pOldTop) : NULL;
 
         if (oldRec != NULL && oldRec->is_drawing && TopLevelParent(pWin) != pOldTop)
             xqRestoreSubtreePixmaps(pWin, oldRec);
     }
 
     /* Check that window is not top-level now, but used to be. */
-    if (IsRoot(pWin) || IsRoot(pWin->parent)
-        || IsTopLevel(pWin) || winRec == NULL) {
+    if (XQ_IS_ROOT(pWin) || XQ_IS_ROOT(pWin->parent)
+        || XQ_IS_TOP_LEVEL(pWin) || winRec == NULL) {
         goto out;
     }
 
@@ -1179,7 +1179,7 @@ xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
 
     DeleteProperty(serverClient, pWin, xa_native_window_id());
 
-    if (WINREC(pTopWin) != NULL) {
+    if (XQ_WIN_REC(pTopWin) != NULL) {
         /* We're screwed. */
         xqDestroyFrame(pWin, winRec);
     }
@@ -1197,8 +1197,8 @@ xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
          * until xqInitializeFrame(), winRec->win still names pWin, so a lookup walks the wrong subtree.
          */
 
-        SETWINREC(pWin, NULL);
-        SETWINREC(pTopWin, winRec);
+        XQ_SET_WIN_REC(pWin, NULL);
+        XQ_SET_WIN_REC(pTopWin, winRec);
 
         xqInitializeFrame(pTopWin, winRec);
         winRec->is_resize_pending = FALSE;
@@ -1208,7 +1208,7 @@ xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
                       winRec->x + SCREEN_TO_GLOBAL_X,
                       winRec->y + SCREEN_TO_GLOBAL_Y,
                       winRec->width, winRec->height,
-                      RL_GRAVITY_NONE);
+                      XQ_GRAVITY_NONE);
 
         xqFrameSwitchWindow(winRec, pWin);
 
@@ -1217,17 +1217,17 @@ xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
     }
 
  out:
-    if (SCREENREC(pScreen)->ReparentWindow) {
-        SCREEN_UNWRAP(pScreen, ReparentWindow);
+    if (XQ_SCREEN_REC(pScreen)->ReparentWindow) {
+        XQ_SCREEN_UNWRAP(pScreen, ReparentWindow);
         pScreen->ReparentWindow(pWin, pPriorParent);
-        SCREEN_WRAP(pScreen, ReparentWindow);
+        XQ_SCREEN_WRAP(pScreen, ReparentWindow);
     }
 }
 
 void
 xqFlushWindowColormap(WindowPtr pWin)
 {
-    xqWindowRec *winRec = WINREC(pWin);
+    XQWindowRec *winRec = XQ_WIN_REC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
     if (winRec == NULL)
@@ -1249,10 +1249,10 @@ xqChangeBorderWidth(WindowPtr pWin, unsigned int width)
 {
     RegionRec saveRoot;
 
-    RL_DEBUG_MSG("change border width ");
+    XQ_DEBUG_MSG("change border width ");
 
     if (width != wBorderWidth(pWin)) {
-        xqWindowRec *winRec = WINREC(pWin);
+        XQWindowRec *winRec = XQ_WIN_REC(pWin);
         int oldX = 0, oldY = 0, newX = 0, newY = 0;
         unsigned int oldW = 0, oldH = 0, oldBW = 0;
         unsigned int newW = 0, newH = 0, newBW = 0;
@@ -1275,11 +1275,11 @@ xqChangeBorderWidth(WindowPtr pWin, unsigned int width)
                              newX, newY, newW, newH, newBW);
         }
 
-        HUGE_ROOT(pWin);
-        SCREEN_UNWRAP(pWin->drawable.pScreen, ChangeBorderWidth);
+        XQ_HUGE_ROOT(pWin);
+        XQ_SCREEN_UNWRAP(pWin->drawable.pScreen, ChangeBorderWidth);
         pWin->drawable.pScreen->ChangeBorderWidth(pWin, width);
-        SCREEN_WRAP(pWin->drawable.pScreen, ChangeBorderWidth);
-        NORMAL_ROOT(pWin);
+        XQ_SCREEN_WRAP(pWin->drawable.pScreen, ChangeBorderWidth);
+        XQ_NORMAL_ROOT(pWin);
 
         if (winRec) {
             FinishFrameResize(pWin, FALSE,
@@ -1288,7 +1288,7 @@ xqChangeBorderWidth(WindowPtr pWin, unsigned int width)
         }
     }
 
-    RL_DEBUG_MSG("change border width end\n");
+    XQ_DEBUG_MSG("change border width end\n");
 }
 
 /*
@@ -1305,7 +1305,7 @@ xqOrderAllWindows(Bool include_unhitable)
     if (windows_hidden)
         return;
 
-    RL_DEBUG_MSG("xqOrderAllWindows() ");
+    XQ_DEBUG_MSG("xqOrderAllWindows() ");
     for (i = 0; i < screenInfo.numScreens; i++) {
         if (screenInfo.screens[i] == NULL)
             continue;
@@ -1323,7 +1323,7 @@ xqOrderAllWindows(Bool include_unhitable)
             xqReorderWindow(pWin);
         }
     }
-    RL_DEBUG_MSG("xqOrderAllWindows() done");
+    XQ_DEBUG_MSG("xqOrderAllWindows() done");
 }
 
 void
@@ -1342,10 +1342,10 @@ void
 xqDisableRoot(ScreenPtr pScreen)
 {
     WindowPtr pRoot;
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
 
     pRoot = pScreen->root;
-    winRec = WINREC(pRoot);
+    winRec = XQ_WIN_REC(pRoot);
 
     if (NULL == winRec)
         return;
@@ -1361,7 +1361,7 @@ xqHideAllWindows(void)
     int i;
     ScreenPtr pScreen;
     WindowPtr pWin;
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
 
     if (windows_hidden)
         return;
@@ -1382,7 +1382,7 @@ xqHideAllWindows(void)
 
             xqStopDrawing(pWin, FALSE);
 
-            winRec = WINREC(pWin);
+            winRec = XQ_WIN_REC(pWin);
             if (winRec != NULL) {
                 xqFrameHide(winRec->wid);
             }
@@ -1396,7 +1396,7 @@ xqShowAllWindows(void)
     int i;
     ScreenPtr pScreen;
     WindowPtr pWin;
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
 
     if (!windows_hidden)
         return;
@@ -1435,7 +1435,7 @@ xqSetPixmapOfAncestors(WindowPtr pWin)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
     WindowPtr topWin = TopLevelParent(pWin);
-    xqWindowRec *topWinRec = WINREC(topWin);
+    XQWindowRec *topWinRec = XQ_WIN_REC(topWin);
 
     while (pWin->backgroundState == ParentRelative) {
         if (pWin == topWin) {
@@ -1443,7 +1443,7 @@ xqSetPixmapOfAncestors(WindowPtr pWin)
             XID pixel = 0;
 
             ChangeWindowAttributes(pWin, CWBackPixel, &pixel, serverClient);
-            RL_DEBUG_MSG("Cleared ParentRelative on %p (%lu).\n", pWin, xqWindowID(pWin));
+            XQ_DEBUG_MSG("Cleared ParentRelative on %p (%lu).\n", pWin, xqWindowID(pWin));
             break;
         }
 

@@ -38,7 +38,7 @@ typedef struct {
     int refresh;
     RRScreenSizePtr pSize;
     void *ref; /* CGDisplayModeRef or CFDictionaryRef */
-} xqModeInfo, *xqModeInfoPtr;
+} XQModeInfo, *XQModeInfoPtr;
 
 // Quartz specific per screen storage structure
 typedef struct {
@@ -48,11 +48,11 @@ typedef struct {
     // No CG display will be covered by more than one X11 screen.
     int displayCount;
     CGDirectDisplayID *displayIDs;
-    xqModeInfo rootlessMode, fullscreenMode, currentMode;
-} xqRandRScreenRec, *xqRandRScreenPtr;
+    XQModeInfo rootlessMode, fullscreenMode, currentMode;
+} XQRandRScreenRec, *XQRandRScreenPtr;
 
 #define XQ_RANDR_PRIV(pScreen) \
-    ((xqRandRScreenPtr)dixLookupPrivate(&pScreen->devPrivates, xqRandRScreenKey))
+    ((XQRandRScreenPtr)dixLookupPrivate(&pScreen->devPrivates, xqRandRScreenKey))
 
 Bool
 xqRandRUpdateFakeModes(BOOL force_update);

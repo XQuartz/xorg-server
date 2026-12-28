@@ -60,20 +60,20 @@ xqReadCard32(WindowPtr pWin, Atom name, Atom type, CARD32 *value)
 }
 
 void
-xqReadAtoms(WindowPtr pWin, Atom name, xqAtomList *list)
+xqReadAtoms(WindowPtr pWin, Atom name, XQAtomList *list)
 {
     PropertyPtr pProp = xqReadProperty(pWin, name, XA_ATOM, 32);
 
     list->count = 0;
     if (!pProp)
         return;
-    list->count = pProp->size < QUARTZ_MAX_ATOMS ? (int)pProp->size : QUARTZ_MAX_ATOMS;
+    list->count = pProp->size < XQ_MAX_ATOMS ? (int)pProp->size : XQ_MAX_ATOMS;
     for (int i = 0; i < list->count; i++)
         list->atoms[i] = ((CARD32 *)pProp->data)[i];
 }
 
 Bool
-xqHasAtom(const xqAtomList *list, Atom atom)
+xqHasAtom(const XQAtomList *list, Atom atom)
 {
     for (int i = 0; i < list->count; i++)
         if (list->atoms[i] == atom)

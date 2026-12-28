@@ -53,12 +53,12 @@ typedef void (*ClipNotifyPtr)(WindowPtr, int, int);
 typedef struct {
     CopyWindowProcPtr CopyWindow;
     ClipNotifyProcPtr ClipNotify;
-} DRIWrappedFuncsRec, *DRIWrappedFuncsPtr;
+} XQDRIWrappedFuncsRec, *XQDRIWrappedFuncsPtr;
 
 typedef struct {
     xp_surface_id id;
     int kind;
-} DRISurfaceNotifyArg;
+} XQDRISurfaceNotifyArg;
 
 extern Bool
 DRIScreenInit(ScreenPtr pScreen);
@@ -98,7 +98,7 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
 extern Bool
 DRIDrawablePrivDelete(void *pResource, XID id);
 
-extern DRIWrappedFuncsRec *
+extern XQDRIWrappedFuncsRec *
 DRIGetWrappedFuncs(ScreenPtr pScreen);
 
 extern void

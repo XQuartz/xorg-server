@@ -52,9 +52,9 @@ DarwinParseModifierList(const char *constmodifiers, int separatelr);
 void
 DarwinAdjustScreenOrigins(ScreenInfo *pScreenInfo);
 
-#define SCREEN_PRIV(pScreen) ((DarwinFramebufferPtr) \
-                              dixLookupPrivate(&pScreen->devPrivates, \
-                                               darwinScreenKey))
+#define XQ_FRAMEBUFFER_PRIV(pScreen) ((XQFramebufferPtr) \
+                                      dixLookupPrivate(&pScreen->devPrivates, \
+                                                       darwinScreenKey))
 
 /*
  * Global variables from darwin.c
@@ -93,15 +93,15 @@ xq_asl_log(int level, const char *subsystem, const char *file,
            const char *function, int line, const char *fmt,
            ...);
 
-#define ASL_LOG(level, subsystem, msg, args ...) xq_asl_log(level, subsystem, \
-                                                            __FILE__, \
-                                                            __FUNCTION__, \
-                                                            __LINE__, msg, \
-                                                            ## args)
-#define DEBUG_LOG(msg, args ...)                 ASL_LOG(ASL_LEVEL_DEBUG, \
-                                                         "XQuartz", msg, \
-                                                         ## args)
-#define TRACE()                                  DEBUG_LOG("TRACE")
+#define XQ_ASL_LOG(level, subsystem, msg, args ...) xq_asl_log(level, subsystem, \
+                                                               __FILE__, \
+                                                               __FUNCTION__, \
+                                                               __LINE__, msg, \
+                                                               ## args)
+#define XQ_DEBUG_LOG(msg, args ...)                 XQ_ASL_LOG(ASL_LEVEL_DEBUG, \
+                                                               "XQuartz", msg, \
+                                                               ## args)
+#define XQ_TRACE()                                  XQ_DEBUG_LOG("XQ_TRACE")
 
 /*
  * Screen functions

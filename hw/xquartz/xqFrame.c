@@ -61,7 +61,7 @@
 
 DEFINE_ATOM_HELPER(xa_native_window_id, "_NATIVE_WINDOW_ID")
 
-/* Maps xp_window_id -> xqWindowRec */
+/* Maps xp_window_id -> XQWindowRec */
 static x_hash_table * window_hash;
 
 /* Guards window_hash, because xqIsX11Window() runs on other threads. Only the server thread frees and changes frame
@@ -81,7 +81,7 @@ xqConfigureWindow(xp_window_id id, unsigned int mask,
 }
 
 static void
-xqSetNativeProperty(xqWindowPtr pFrame)
+xqSetNativeProperty(XQWindowPtr pFrame)
 {
     xp_error err;
     unsigned int native_id;
@@ -101,7 +101,7 @@ xqSetNativeProperty(xqWindowPtr pFrame)
 
 /* Registers a frame as a drop target for Finder drags. */
 static void
-xqDragRegisterFrame(xqWindowPtr pFrame)
+xqDragRegisterFrame(XQWindowPtr pFrame)
 {
     xqDragFrameCreated(pFrame->wid);
 }
@@ -139,7 +139,7 @@ xqColormapCallback(void *data, int first_color, int n_colors,
  * Create and display a new frame.
  */
 Bool
-xqFrameCreate(xqWindowPtr pFrame, ScreenPtr pScreen,
+xqFrameCreate(XQWindowPtr pFrame, ScreenPtr pScreen,
               int newX, int newY, RegionPtr pShape)
 {
     WindowPtr pWin = pFrame->win;
@@ -176,7 +176,7 @@ xqFrameCreate(xqWindowPtr pFrame, ScreenPtr pScreen,
     }
 
     pFrame->level =
-        !IsRoot(pWin) ? AppleWMWindowLevelNormal : AppleWMNumWindowLevels;
+        !XQ_IS_ROOT(pWin) ? AppleWMWindowLevelNormal : AppleWMNumWindowLevels;
 
     if (XQuartzIsRootless)
         wc.window_level = normal_window_levels[pFrame->level];
@@ -270,7 +270,7 @@ xqFrameRestack(xp_window_id wid, xp_window_id nextWid)
     xp_window_changes wc;
     unsigned int mask = XP_STACKING;
     __block
-    xqWindowRec * winRec;
+    XQWindowRec * winRec;
 
     /* Stack frame below nextWid it if it exists, or raise
        frame above everything otherwise. */
@@ -417,7 +417,7 @@ xqFrameDamageRects(xp_window_id wid, int nrects, const BoxRec *rects,
  * to a new top-level parent.
  */
 void
-xqFrameSwitchWindow(xqWindowPtr pFrame, WindowPtr oldWin)
+xqFrameSwitchWindow(XQWindowPtr pFrame, WindowPtr oldWin)
 {
     DeleteProperty(serverClient, oldWin, xa_native_window_id());
 
@@ -429,7 +429,7 @@ xqFrameSwitchWindow(xqWindowPtr pFrame, WindowPtr oldWin)
  * Called to check if the frame should be reordered when it is restacked.
  */
 Bool
-xqFrameDoReorderWindow(xqWindowPtr pFrame)
+xqFrameDoReorderWindow(XQWindowPtr pFrame)
 {
     WindowPtr pWin = pFrame->win;
 
@@ -477,7 +477,7 @@ xqFrameInit(ScreenPtr pScreen)
 WindowPtr
 xqGetXWindow(xp_window_id wid)
 {
-    xqWindowRec *winRec __block;
+    XQWindowRec *winRec __block;
     dispatch_sync(window_hash_serial_q, ^ {
                       winRec =
                           x_hash_table_lookup(window_hash,

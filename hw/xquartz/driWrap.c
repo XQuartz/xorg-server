@@ -46,18 +46,18 @@
 
 typedef struct {
     GCOps const *originalOps;
-} DRIGCRec;
+} XQDRIGCRec;
 
 typedef struct {
     GCOps *originalOps;
     CreateGCProcPtr CreateGC;
-} DRIWrapScreenRec;
+} XQDRIWrapScreenRec;
 
 typedef struct {
     Bool didSave;
     int devKind;
     DevUnion devPrivate;
-} DRISavedDrawableState;
+} XQDRISavedDrawableState;
 
 static DevPrivateKeyRec driGCKeyRec;
 #define driGCKey (&driGCKeyRec)
@@ -76,7 +76,7 @@ static GCOps driGCOps;
         real->member = priv->member; \
 }
 
-static DRIGCRec *
+static XQDRIGCRec *
 DRIGetGCPriv(GCPtr pGC)
 {
     return dixLookupPrivate(&pGC->devPrivates, driGCKey);
@@ -85,7 +85,7 @@ DRIGetGCPriv(GCPtr pGC)
 static void
 DRIUnwrapGC(GCPtr pGC)
 {
-    DRIGCRec *pGCPriv = DRIGetGCPriv(pGC);
+    XQDRIGCRec *pGCPriv = DRIGetGCPriv(pGC);
 
     pGC->ops = pGCPriv->originalOps;
 }
@@ -98,7 +98,7 @@ DRIWrapGC(GCPtr pGC)
 
 static void
 DRISurfaceSetDrawable(DrawablePtr pDraw,
-                      DRISavedDrawableState *saved)
+                      XQDRISavedDrawableState *saved)
 {
     saved->didSave = FALSE;
 
@@ -122,7 +122,7 @@ DRISurfaceSetDrawable(DrawablePtr pDraw,
 
 static void
 DRISurfaceRestoreDrawable(DrawablePtr pDraw,
-                          DRISavedDrawableState *saved)
+                          XQDRISavedDrawableState *saved)
 {
     PixmapPtr pPix = (PixmapPtr)pDraw;
 
@@ -138,7 +138,7 @@ DRIFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
              DDXPointPtr pptInit, int *pwidthInit,
              int sorted)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -156,7 +156,7 @@ DRISetSpans(DrawablePtr dst, GCPtr pGC, char *pSrc,
             DDXPointPtr pptInit, int *pwidthInit,
             int nspans, int sorted)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -174,7 +174,7 @@ DRIPutImage(DrawablePtr dst, GCPtr pGC,
             int depth, int x, int y, int w, int h,
             int leftPad, int format, char *pBits)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -193,7 +193,7 @@ DRICopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
             int dstx, int dsty)
 {
     RegionPtr pReg;
-    DRISavedDrawableState pSrcSaved, dstSaved;
+    XQDRISavedDrawableState pSrcSaved, dstSaved;
 
     DRISurfaceSetDrawable(pSrc, &pSrcSaved);
     DRISurfaceSetDrawable(dst, &dstSaved);
@@ -217,7 +217,7 @@ DRICopyPlane(DrawablePtr pSrc, DrawablePtr dst,
              unsigned long plane)
 {
     RegionPtr pReg;
-    DRISavedDrawableState pSrcSaved, dstSaved;
+    XQDRISavedDrawableState pSrcSaved, dstSaved;
 
     DRISurfaceSetDrawable(pSrc, &pSrcSaved);
     DRISurfaceSetDrawable(dst, &dstSaved);
@@ -239,7 +239,7 @@ static void
 DRIPolyPoint(DrawablePtr dst, GCPtr pGC,
              int mode, int npt, DDXPointPtr pptInit)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -256,7 +256,7 @@ static void
 DRIPolylines(DrawablePtr dst, GCPtr pGC,
              int mode, int npt, DDXPointPtr pptInit)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -273,7 +273,7 @@ static void
 DRIPolySegment(DrawablePtr dst, GCPtr pGC,
                int nseg, xSegment *pSeg)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -290,7 +290,7 @@ static void
 DRIPolyRectangle(DrawablePtr dst, GCPtr pGC,
                  int nRects, xRectangle *pRects)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -305,7 +305,7 @@ DRIPolyRectangle(DrawablePtr dst, GCPtr pGC,
 static void
 DRIPolyArc(DrawablePtr dst, GCPtr pGC, int narcs, xArc *parcs)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -323,7 +323,7 @@ DRIFillPolygon(DrawablePtr dst, GCPtr pGC,
                int shape, int mode, int count,
                DDXPointPtr pptInit)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -340,7 +340,7 @@ static void
 DRIPolyFillRect(DrawablePtr dst, GCPtr pGC,
                 int nRectsInit, xRectangle *pRectsInit)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -357,7 +357,7 @@ static void
 DRIPolyFillArc(DrawablePtr dst, GCPtr pGC,
                int narcsInit, xArc *parcsInit)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -375,7 +375,7 @@ DRIPolyText8(DrawablePtr dst, GCPtr pGC,
              int x, int y, int count, char *chars)
 {
     int ret;
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -395,7 +395,7 @@ DRIPolyText16(DrawablePtr dst, GCPtr pGC,
               int x, int y, int count, unsigned short *chars)
 {
     int ret;
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -414,7 +414,7 @@ static void
 DRIImageText8(DrawablePtr dst, GCPtr pGC,
               int x, int y, int count, char *chars)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -431,7 +431,7 @@ static void
 DRIImageText16(DrawablePtr dst, GCPtr pGC,
                int x, int y, int count, unsigned short *chars)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -449,7 +449,7 @@ DRIImageGlyphBlt(DrawablePtr dst, GCPtr pGC,
                  int x, int y, unsigned int nglyphInit,
                  CharInfoPtr *ppciInit, void *unused)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -467,7 +467,7 @@ DRIPolyGlyphBlt(DrawablePtr dst, GCPtr pGC,
                 int x, int y, unsigned int nglyph,
                 CharInfoPtr *ppci, void *pglyphBase)
 {
-    DRISavedDrawableState saved;
+    XQDRISavedDrawableState saved;
 
     DRISurfaceSetDrawable(dst, &saved);
 
@@ -484,7 +484,7 @@ static void
 DRIPushPixels(GCPtr pGC, PixmapPtr pBitMap, DrawablePtr dst,
               int dx, int dy, int xOrg, int yOrg)
 {
-    DRISavedDrawableState bitMapSaved, dstSaved;
+    XQDRISavedDrawableState bitMapSaved, dstSaved;
 
     DRISurfaceSetDrawable(&pBitMap->drawable, &bitMapSaved);
     DRISurfaceSetDrawable(dst, &dstSaved);
@@ -526,8 +526,8 @@ static Bool
 DRICreateGC(GCPtr pGC)
 {
     ScreenPtr pScreen = pGC->pScreen;
-    DRIWrapScreenRec *pScreenPriv;
-    DRIGCRec *pGCPriv;
+    XQDRIWrapScreenRec *pScreenPriv;
+    XQDRIGCRec *pGCPriv;
     Bool ret;
 
     pScreenPriv = dixLookupPrivate(&pScreen->devPrivates, driWrapScreenKey);
@@ -551,13 +551,13 @@ DRICreateGC(GCPtr pGC)
 Bool
 DRIWrapInit(ScreenPtr pScreen)
 {
-    DRIWrapScreenRec *pScreenPriv;
+    XQDRIWrapScreenRec *pScreenPriv;
 
-    if (!dixRegisterPrivateKey(&driGCKeyRec, PRIVATE_GC, sizeof(DRIGCRec)))
+    if (!dixRegisterPrivateKey(&driGCKeyRec, PRIVATE_GC, sizeof(XQDRIGCRec)))
         return FALSE;
 
     if (!dixRegisterPrivateKey(&driWrapScreenKeyRec, PRIVATE_SCREEN,
-                               sizeof(DRIWrapScreenRec)))
+                               sizeof(XQDRIWrapScreenRec)))
         return FALSE;
 
     pScreenPriv = dixGetPrivateAddr(&pScreen->devPrivates,

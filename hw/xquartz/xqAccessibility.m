@@ -177,7 +177,7 @@ find_client(WindowPtr pTop)
 static Bool
 frame_native_id(WindowPtr pTop, uint32_t *native_id)
 {
-    xqWindowRec *winRec = WINREC(pTop);
+    XQWindowRec *winRec = XQ_WIN_REC(pTop);
     unsigned int id;
 
     if (!winRec || !winRec->wid)
@@ -193,11 +193,11 @@ frame_native_id(WindowPtr pTop, uint32_t *native_id)
  */
 static X11AccessibilityWindowState *
 describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm_state, CARD32 active,
-                const xqAtomList *supported, Bool want_title)
+                const XQAtomList *supported, Bool want_title)
 {
     ScreenPtr pScreen = pTop->drawable.pScreen;
     int bw = wBorderWidth(pTop);
-    xqAtomList list;
+    XQAtomList list;
     Bool can_close, can_minimize, can_move, can_resize;
     uint8_t subrole = XQuartzAXSubroleStandard;
     uint32_t flags = 0;
@@ -249,7 +249,7 @@ describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm
     if (xqHasAtom(supported, xa_net_active_window()))
         flags |= XQuartzAXWindowCanRaise;
     if (can_close) {
-        xqAtomList protocols;
+        XQAtomList protocols;
         xqReadAtoms(pClient, xa_wm_protocols(), &protocols);
         if (xqHasAtom(supported, xa_net_close_window()) || xqHasAtom(&protocols, xa_wm_delete_window()))
             flags |= XQuartzAXWindowCanClose;
@@ -286,7 +286,7 @@ build_snapshot(void)
 
     for (int s = 0; s < screenInfo.numScreens; s++) {
         WindowPtr pRoot = screenInfo.screens[s]->root;
-        xqAtomList supported;
+        XQAtomList supported;
         CARD32 active = None;
 
         if (!pRoot || !has_window_manager(pRoot))
@@ -416,7 +416,7 @@ find_managed_window(uint32_t native_id, WindowPtr *pTopOut, WindowPtr *pClientOu
 
     for (int s = 0; s < screenInfo.numScreens; s++) {
         WindowPtr pRoot = screenInfo.screens[s]->root;
-        xqAtomList supported;
+        XQAtomList supported;
         CARD32 active = None;
 
         if (!pRoot || !has_window_manager(pRoot))
@@ -533,7 +533,7 @@ xqAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t 
         break;
 
     case XQuartzAXActionClose: {
-        xqAtomList supported, protocols;
+        XQAtomList supported, protocols;
 
         if (!(flags & XQuartzAXWindowCanClose))
             break;

@@ -53,12 +53,12 @@ typedef struct {
     int cursorVisible;
     QueryBestSizeProcPtr QueryBestSize;
     miPointerSpriteFuncPtr spriteFuncs;
-} xqCursorScreenRec, *xqCursorScreenPtr;
+} XQCursorScreenRec, *XQCursorScreenPtr;
 
 static DevPrivateKeyRec darwinCursorScreenKeyRec;
 #define darwinCursorScreenKey (&darwinCursorScreenKeyRec)
 
-#define CURSOR_PRIV(pScreen) ((xqCursorScreenPtr) \
+#define CURSOR_PRIV(pScreen) ((XQCursorScreenPtr) \
                               dixLookupPrivate(&pScreen->devPrivates, \
                                                darwinCursorScreenKey))
 
@@ -221,7 +221,7 @@ xqSetCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor,
             int x,
             int y)
 {
-    xqCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
+    XQCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
 
     if (!XQuartzServerVisible)
         return;
@@ -320,7 +320,7 @@ static void
 xqCursorQueryBestSize(int class, unsigned short *width,
                       unsigned short *height, ScreenPtr pScreen)
 {
-    xqCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
+    XQCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
 
     if (class == CursorShape) {
         /* FIXME: query window server? */
@@ -339,7 +339,7 @@ xqCursorQueryBestSize(int class, unsigned short *width,
 Bool
 xqInitCursor(ScreenPtr pScreen)
 {
-    xqCursorScreenPtr ScreenPriv;
+    XQCursorScreenPtr ScreenPriv;
     miPointerScreenPtr PointPriv;
 
     /* initialize software cursor handling (always needed as backup) */
@@ -349,7 +349,7 @@ xqInitCursor(ScreenPtr pScreen)
     if (!dixRegisterPrivateKey(&darwinCursorScreenKeyRec, PRIVATE_SCREEN, 0))
         return FALSE;
 
-    ScreenPriv = calloc(1, sizeof(xqCursorScreenRec));
+    ScreenPriv = calloc(1, sizeof(XQCursorScreenRec));
     if (ScreenPriv == NULL)
         return FALSE;
 

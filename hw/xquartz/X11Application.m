@@ -263,7 +263,7 @@ struct message_struct {
     if (x_active == state)
         return;
 
-    DEBUG_LOG("state=%d, x_active=%d, \n", state, x_active);
+    XQ_DEBUG_LOG("state=%d, x_active=%d, \n", state, x_active);
     if (state) {
         if (bgMouseLocationUpdated) {
             DarwinSendPointerEvents(darwinPointer, MotionNotify, 0,

@@ -78,7 +78,7 @@
 int
 SetDeviceMode(ClientPtr client, DeviceIntPtr dev, int mode)
 {
-    DEBUG_LOG("SetDeviceMode(%p, %p, %d)\n", client, dev, mode);
+    XQ_DEBUG_LOG("SetDeviceMode(%p, %p, %d)\n", client, dev, mode);
     return BadMatch;
 }
 
@@ -98,8 +98,8 @@ int
 SetDeviceValuators(ClientPtr client, DeviceIntPtr dev,
                    int *valuators, int first_valuator, int num_valuators)
 {
-    DEBUG_LOG("SetDeviceValuators(%p, %p, %p, %d, %d)\n", client,
-              dev, valuators, first_valuator, num_valuators);
+    XQ_DEBUG_LOG("SetDeviceValuators(%p, %p, %p, %d, %d)\n", client,
+                 dev, valuators, first_valuator, num_valuators);
     return BadMatch;
 }
 
@@ -116,7 +116,7 @@ ChangeDeviceControl(ClientPtr client, DeviceIntPtr dev,
                     xDeviceCtl * control)
 {
 
-    DEBUG_LOG("ChangeDeviceControl(%p, %p, %p)\n", client, dev, control);
+    XQ_DEBUG_LOG("ChangeDeviceControl(%p, %p, %p)\n", client, dev, control);
     return BadMatch;
 }
 
@@ -131,7 +131,7 @@ int
 NewInputDeviceRequest(InputOption *options, InputAttributes *attrs,
                       DeviceIntPtr *pdev)
 {
-    DEBUG_LOG("NewInputDeviceRequest(%p, %p)\n", options, pdev);
+    XQ_DEBUG_LOG("NewInputDeviceRequest(%p, %p)\n", options, pdev);
     return BadValue;
 }
 
@@ -145,7 +145,7 @@ NewInputDeviceRequest(InputOption *options, InputAttributes *attrs,
 void
 DeleteInputDeviceRequest(DeviceIntPtr dev)
 {
-    DEBUG_LOG("DeleteInputDeviceRequest(%p)\n", dev);
+    XQ_DEBUG_LOG("DeleteInputDeviceRequest(%p)\n", dev);
 }
 
 /****************************************************************************
@@ -160,5 +160,5 @@ DeleteInputDeviceRequest(DeviceIntPtr dev)
 void
 RemoveInputDeviceTraces(const char *config_info)
 {
-    DEBUG_LOG("RemoveInputDeviceTraces(%s)\n", config_info);
+    XQ_DEBUG_LOG("RemoveInputDeviceTraces(%s)\n", config_info);
 }

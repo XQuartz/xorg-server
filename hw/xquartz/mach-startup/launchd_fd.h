@@ -29,7 +29,7 @@
 #ifndef _XQUARTZ_LAUNCHD_FD_H_
 #define _XQUARTZ_LAUNCHD_FD_H_
 
-#define ERROR_FD -1
+#define XQ_ERROR_FD -1
 
 int
 launchd_display_fd(void);

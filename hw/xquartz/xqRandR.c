@@ -59,12 +59,12 @@ static Bool ignore_next_fake_mode_update = FALSE;
 #define CALLBACK_CONTINUE       1
 #define CALLBACK_ERROR          -1
 
-typedef int (*xqModeCallback)
-    (ScreenPtr, xqModeInfoPtr, void *);
+typedef int (*XQModeCallback)
+    (ScreenPtr, XQModeInfoPtr, void *);
 
 static void
 xqRandRGetModeInfo(CGDisplayModeRef modeRef,
-                   xqModeInfoPtr pMode)
+                   XQModeInfoPtr pMode)
 {
     pMode->width = CGDisplayModeGetWidth(modeRef);
     pMode->height = CGDisplayModeGetHeight(modeRef);
@@ -77,7 +77,7 @@ xqRandRGetModeInfo(CGDisplayModeRef modeRef,
 
 static Bool
 xqRandRCopyCurrentModeInfo(CGDirectDisplayID screenId,
-                           xqModeInfoPtr pMode)
+                           XQModeInfoPtr pMode)
 {
     CGDisplayModeRef curModeRef = CGDisplayCopyDisplayMode(screenId);
     if (!curModeRef)
@@ -90,7 +90,7 @@ xqRandRCopyCurrentModeInfo(CGDirectDisplayID screenId,
 
 static Bool
 xqRandRSetCGMode(CGDirectDisplayID screenId,
-                 xqModeInfoPtr pMode)
+                 XQModeInfoPtr pMode)
 {
     CGDisplayModeRef modeRef = (CGDisplayModeRef)pMode->ref;
     if (!modeRef)
@@ -102,11 +102,11 @@ xqRandRSetCGMode(CGDirectDisplayID screenId,
 
 static Bool
 xqRandREnumerateModes(ScreenPtr pScreen,
-                      xqModeCallback callback,
+                      XQModeCallback callback,
                       void *data)
 {
     Bool retval = FALSE;
-    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+    XQRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
 
     /* Just an 800x600 fallback if we have no attached heads */
     if (pRandRScreen->displayIDs) {
@@ -114,7 +114,7 @@ xqRandREnumerateModes(ScreenPtr pScreen,
         CFStringRef curPixelEnc, pixelEnc;
         CFComparisonResult pixelEncEqual;
         CFArrayRef modes;
-        xqModeInfo modeInfo;
+        XQModeInfo modeInfo;
         int i;
         CGDirectDisplayID screenId = pRandRScreen->displayIDs[0];
 
@@ -199,8 +199,8 @@ xqRandREnumerateModes(ScreenPtr pScreen,
 }
 
 static Bool
-xqRandRModesEqual(xqModeInfoPtr pMode1,
-                  xqModeInfoPtr pMode2)
+xqRandRModesEqual(XQModeInfoPtr pMode1,
+                  XQModeInfoPtr pMode2)
 {
     return (pMode1->width == pMode2->width) &&
            (pMode1->height == pMode2->height) &&
@@ -209,9 +209,9 @@ xqRandRModesEqual(xqModeInfoPtr pMode1,
 
 static Bool
 xqRandRRegisterMode(ScreenPtr pScreen,
-                    xqModeInfoPtr pMode)
+                    XQModeInfoPtr pMode)
 {
-    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+    XQRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
     Bool isCurrentMode = xqRandRModesEqual(&pRandRScreen->currentMode,
                                            pMode);
 
@@ -220,7 +220,7 @@ xqRandRRegisterMode(ScreenPtr pScreen,
         RRRegisterSize(pScreen, pMode->width, pMode->height, pScreen->mmWidth,
                        pScreen->mmHeight);
     if (pMode->pSize) {
-        //DEBUG_LOG("registering: %d x %d @ %d %s\n", (int)pMode->width, (int)pMode->height, (int)pMode->refresh, isCurrentMode ? "*" : "");
+        //XQ_DEBUG_LOG("registering: %d x %d @ %d %s\n", (int)pMode->width, (int)pMode->height, (int)pMode->refresh, isCurrentMode ? "*" : "");
         RRRegisterRate(pScreen, pMode->pSize, pMode->refresh);
 
         if (isCurrentMode)
@@ -234,7 +234,7 @@ xqRandRRegisterMode(ScreenPtr pScreen,
 
 static int
 xqRandRRegisterModeCallback(ScreenPtr pScreen,
-                            xqModeInfoPtr pMode,
+                            XQModeInfoPtr pMode,
                             void *data __unused)
 {
     if (xqRandRRegisterMode(pScreen, pMode)) {
@@ -246,10 +246,10 @@ xqRandRRegisterModeCallback(ScreenPtr pScreen,
 }
 
 static Bool
-xqRandRSetMode(ScreenPtr pScreen, xqModeInfoPtr pMode,
+xqRandRSetMode(ScreenPtr pScreen, XQModeInfoPtr pMode,
                BOOL doRegister)
 {
-    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+    XQRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
     Bool captureDisplay =
         (pMode->refresh != FAKE_REFRESH_FULLSCREEN && pMode->refresh !=
     FAKE_REFRESH_ROOTLESS);
@@ -264,19 +264,19 @@ xqRandRSetMode(ScreenPtr pScreen, xqModeInfoPtr pMode,
             return FALSE;
         CGCaptureAllDisplays();
         XQuartzShieldingWindowLevel = CGShieldingWindowLevel(); // 2147483630
-        DEBUG_LOG("Display captured.  ShieldWindowID: %u, Shield level: %d\n",
-                  CGShieldingWindowID(screenId), XQuartzShieldingWindowLevel);
+        XQ_DEBUG_LOG("Display captured.  ShieldWindowID: %u, Shield level: %d\n",
+                     CGShieldingWindowID(screenId), XQuartzShieldingWindowLevel);
     }
 
     if (pRandRScreen->currentMode.ref &&
         CFEqual(pMode->ref, pRandRScreen->currentMode.ref)) {
-        DEBUG_LOG("Requested RandR resolution matches current CG mode\n");
+        XQ_DEBUG_LOG("Requested RandR resolution matches current CG mode\n");
     }
     if (xqRandRSetCGMode(screenId, pMode)) {
         ignore_next_fake_mode_update = TRUE;
     }
     else {
-        DEBUG_LOG("Error while requesting CG resolution change.\n");
+        XQ_DEBUG_LOG("Error while requesting CG resolution change.\n");
         return FALSE;
     }
 
@@ -304,16 +304,16 @@ xqRandRSetMode(ScreenPtr pScreen, xqModeInfoPtr pMode,
 
 static int
 xqRandRSetModeCallback(ScreenPtr pScreen,
-                       xqModeInfoPtr pMode,
+                       XQModeInfoPtr pMode,
                        void *data)
 {
-    xqModeInfoPtr pReqMode = (xqModeInfoPtr)data;
+    XQModeInfoPtr pReqMode = (XQModeInfoPtr)data;
 
     if (!xqRandRModesEqual(pMode, pReqMode))
         return CALLBACK_CONTINUE;  /* continue enumeration */
 
-    DEBUG_LOG("Found a match for requested RandR resolution (%dx%d@%d).\n",
-              (int)pMode->width, (int)pMode->height, (int)pMode->refresh);
+    XQ_DEBUG_LOG("Found a match for requested RandR resolution (%dx%d@%d).\n",
+                 (int)pMode->width, (int)pMode->height, (int)pMode->refresh);
 
     if (xqRandRSetMode(pScreen, pMode, FALSE))
         return CALLBACK_SUCCESS;
@@ -336,8 +336,8 @@ xqRandRSetConfig(ScreenPtr pScreen,
                  int rate,
                  RRScreenSizePtr pSize)
 {
-    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
-    xqModeInfo reqMode;
+    XQRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+    XQModeInfo reqMode;
 
     reqMode.width = pSize->width;
     reqMode.height = pSize->height;
@@ -352,17 +352,17 @@ xqRandRSetConfig(ScreenPtr pScreen,
         return TRUE;
     }
 
-    DEBUG_LOG("Unable to find a matching config: %d x %d @ %d\n",
-              (int)reqMode.width, (int)reqMode.height,
-              (int)reqMode.refresh);
+    XQ_DEBUG_LOG("Unable to find a matching config: %d x %d @ %d\n",
+                 (int)reqMode.width, (int)reqMode.height,
+                 (int)reqMode.refresh);
     return FALSE;
 }
 
 static Bool
 _xqRandRUpdateFakeModes(ScreenPtr pScreen)
 {
-    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
-    xqModeInfo activeMode;
+    XQRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+    XQModeInfo activeMode;
 
     if (pRandRScreen->displayCount > 0) {
         if (!xqRandRCopyCurrentModeInfo(pRandRScreen->displayIDs[0],
@@ -410,14 +410,14 @@ _xqRandRUpdateFakeModes(ScreenPtr pScreen)
     if (pRandRScreen->currentMode.ref)
         CFRetain(pRandRScreen->currentMode.ref);
 
-    DEBUG_LOG("rootlessMode: %d x %d\n",
-              (int)pRandRScreen->rootlessMode.width,
-              (int)pRandRScreen->rootlessMode.height);
-    DEBUG_LOG("fullscreenMode: %d x %d\n",
-              (int)pRandRScreen->fullscreenMode.width,
-              (int)pRandRScreen->fullscreenMode.height);
-    DEBUG_LOG("currentMode: %d x %d\n", (int)pRandRScreen->currentMode.width,
-              (int)pRandRScreen->currentMode.height);
+    XQ_DEBUG_LOG("rootlessMode: %d x %d\n",
+                 (int)pRandRScreen->rootlessMode.width,
+                 (int)pRandRScreen->rootlessMode.height);
+    XQ_DEBUG_LOG("fullscreenMode: %d x %d\n",
+                 (int)pRandRScreen->fullscreenMode.width,
+                 (int)pRandRScreen->fullscreenMode.height);
+    XQ_DEBUG_LOG("currentMode: %d x %d\n", (int)pRandRScreen->currentMode.width,
+                 (int)pRandRScreen->currentMode.height);
 
     return TRUE;
 }
@@ -428,7 +428,7 @@ xqRandRUpdateFakeModes(BOOL force_update)
     ScreenPtr pScreen = screenInfo.screens[0];
 
     if (ignore_next_fake_mode_update) {
-        DEBUG_LOG(
+        XQ_DEBUG_LOG(
             "Ignoring update request caused by RandR resolution change.\n");
         ignore_next_fake_mode_update = FALSE;
         return TRUE;
@@ -462,11 +462,11 @@ xqRandRSetFakeRootless(void)
 {
     int i;
 
-    DEBUG_LOG("xqRandRSetFakeRootless called.\n");
+    XQ_DEBUG_LOG("xqRandRSetFakeRootless called.\n");
 
     for (i = 0; i < screenInfo.numScreens; i++) {
         ScreenPtr pScreen = screenInfo.screens[i];
-        xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+        XQRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
 
         xqRandRSetMode(pScreen, &pRandRScreen->rootlessMode, TRUE);
     }
@@ -477,11 +477,11 @@ xqRandRSetFakeFullscreen(BOOL state)
 {
     int i;
 
-    DEBUG_LOG("xqRandRSetFakeFullscreen called.\n");
+    XQ_DEBUG_LOG("xqRandRSetFakeFullscreen called.\n");
 
     for (i = 0; i < screenInfo.numScreens; i++) {
         ScreenPtr pScreen = screenInfo.screens[i];
-        xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+        XQRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
 
         xqRandRSetMode(pScreen, &pRandRScreen->fullscreenMode, TRUE);
     }
@@ -498,7 +498,7 @@ void
 xqRandRToggleFullscreen(void)
 {
     ScreenPtr pScreen = screenInfo.screens[0];
-    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+    XQRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
 
     if (pRandRScreen->currentMode.ref == NULL) {
         ErrorF(

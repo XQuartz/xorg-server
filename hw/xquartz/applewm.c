@@ -342,7 +342,7 @@ xqSetWindowLevel(WindowPtr pWin, int level)
 {
     xp_window_id wid;
     xp_window_changes wc;
-    xqWindowRec *winRec;
+    XQWindowRec *winRec;
 
     // AppleWMNumWindowLevels is allowed, but is only set by the server
     // for the root window.
@@ -355,7 +355,7 @@ xqSetWindowLevel(WindowPtr pWin, int level)
         return BadWindow;
 
     xqStopDrawing(pWin, FALSE);
-    winRec = WINREC(pWin);
+    winRec = XQ_WIN_REC(pWin);
 
     if (!winRec)
         return BadWindow;

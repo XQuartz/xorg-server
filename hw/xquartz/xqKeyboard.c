@@ -188,13 +188,13 @@ const static struct {
     { UKEYSYM(0x31b), XK_dead_horn                                 }, /* COMBINING HORN */
 };
 
-typedef struct darwinKeyboardInfo_struct {
+typedef struct XQKeyboardInfoStruct {
     CARD8 modMap[MAP_LENGTH];
     KeySym keyMap[MAP_LENGTH * GLYPHS_PER_KEY];
     unsigned char modifierKeycodes[32][2];
-} darwinKeyboardInfo;
+} XQKeyboardInfo;
 
-darwinKeyboardInfo keyInfo;
+XQKeyboardInfo keyInfo;
 pthread_mutex_t keyInfo_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 static void
@@ -214,7 +214,7 @@ DarwinChangeKeyboardControl(DeviceIntPtr device, KeybdCtrl *ctrl)
  *      the modMap and modifierKeycodes fields.
  */
 static void
-DarwinBuildModifierMaps(darwinKeyboardInfo *info)
+DarwinBuildModifierMaps(XQKeyboardInfo *info)
 {
     int i;
     KeySym *k;
@@ -480,7 +480,7 @@ DarwinKeyboardReloadHandler(void)
     const char *homedir = getenv("HOME");
     char usermodmap[PATH_MAX], cmd[PATH_MAX];
 
-    DEBUG_LOG("DarwinKeyboardReloadHandler\n");
+    XQ_DEBUG_LOG("DarwinKeyboardReloadHandler\n");
 
     DarwinKeyboardReadRepeat(&initialKeyRepeatValue, &keyRepeatValue);
 
@@ -807,7 +807,7 @@ make_dead_key(KeySym in)
 }
 
 static Bool
-xqReadSystemKeymap(darwinKeyboardInfo *info)
+xqReadSystemKeymap(XQKeyboardInfo *info)
 {
     __block const void *chr_data = NULL;
     int num_keycodes = NUM_KEYCODES;

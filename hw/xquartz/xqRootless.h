@@ -54,7 +54,7 @@
 /* Bit mask for alpha channel with a particular number of bits per
    pixel. Note that we only care for 32bpp data. Mac OS X uses planar
    alpha for 16bpp. */
-#define xqAlphaMask(bpp) ((bpp) == 32 ? 0xFF000000 : 0)
+#define XQ_ALPHA_MASK(bpp) ((bpp) == 32 ? 0xFF000000 : 0)
 
 /*
    Each top-level rootless window has a one-to-one correspondence to a physical
@@ -62,11 +62,11 @@
  */
 
 /*
- * xqWindowRec
+ * XQWindowRec
  *  This structure stores the per-frame data used by the rootless code.
- *  Each top-level X window has one xqWindowRec associated with it.
+ *  Each top-level X window has one XQWindowRec associated with it.
  */
-typedef struct _xqWindowRec {
+typedef struct XQWindowRec {
     // Position and size includes the window border
     // Position is in per-screen coordinates
     int x, y;
@@ -90,7 +90,7 @@ typedef struct _xqWindowRec {
     unsigned int is_resize_pending:1;
     unsigned int is_offscreen:1;
     unsigned int is_obscured:1;
-} xqWindowRec, *xqWindowPtr;
+} XQWindowRec, *XQWindowPtr;
 
 /* Offset for screen-local to global coordinate transforms */
 extern int xqGlobalOffsetX;
@@ -100,12 +100,12 @@ extern int xqGlobalOffsetY;
 extern unsigned int xqCopyWindowThreshold;
 
 /* Gravity for window contents during resizing */
-enum rl_gravity_enum {
-    RL_GRAVITY_NONE = 0,        /* no gravity, fill everything */
-    RL_GRAVITY_NORTH_WEST = 1,  /* anchor to top-left corner */
-    RL_GRAVITY_NORTH_EAST = 2,  /* anchor to top-right corner */
-    RL_GRAVITY_SOUTH_EAST = 3,  /* anchor to bottom-right corner */
-    RL_GRAVITY_SOUTH_WEST = 4,  /* anchor to bottom-left corner */
+enum XQGravity {
+    XQ_GRAVITY_NONE = 0,        /* no gravity, fill everything */
+    XQ_GRAVITY_NORTH_WEST = 1,  /* anchor to top-left corner */
+    XQ_GRAVITY_NORTH_EAST = 2,  /* anchor to top-right corner */
+    XQ_GRAVITY_SOUTH_EAST = 3,  /* anchor to bottom-right corner */
+    XQ_GRAVITY_SOUTH_WEST = 4,  /* anchor to bottom-left corner */
 };
 
 /*
@@ -163,9 +163,9 @@ void xqOrderAllWindows(Bool include_unhitable);
 
 // Debug output, or not.
 #ifdef XQ_DEBUG
-#define RL_DEBUG_MSG ErrorF
+#define XQ_DEBUG_MSG ErrorF
 #else
-#define RL_DEBUG_MSG(a, ...)
+#define XQ_DEBUG_MSG(a, ...)
 #endif
 
 // Global variables
@@ -185,14 +185,14 @@ extern DevPrivateKeyRec xqWindowOldPixmapPrivateKeyRec;
 
 #define xqWindowOldPixmapPrivateKey (&xqWindowOldPixmapPrivateKeyRec)
 
-// xqGCRec: private per-gc data
+// XQGCRec: private per-gc data
 typedef struct {
     const GCFuncs *originalFuncs;
     const GCOps *originalOps;
-} xqGCRec;
+} XQGCRec;
 
-// xqScreenRec: per-screen private data
-typedef struct _xqScreenRec {
+// XQScreenRec: per-screen private data
+typedef struct XQScreenRec {
     // Wrapped screen functions
     CreateScreenResourcesProcPtr CreateScreenResources;
     CloseScreenProcPtr CloseScreen;
@@ -240,37 +240,37 @@ typedef struct _xqScreenRec {
     unsigned int redisplay_queued:1;
     unsigned int redisplay_expired:1;
     unsigned int colormap_changed:1;
-} xqScreenRec, *xqScreenPtr;
+} XQScreenRec, *XQScreenPtr;
 
 // "Definition of the Porting Layer for the X11 Sample Server" says
 // unwrap and rewrap of screen functions is unnecessary, but
 // screen->CreateGC changes after a call to cfbCreateGC.
 
-#define SCREEN_UNWRAP(screen, fn) \
-    screen->fn = SCREENREC(screen)->fn;
+#define XQ_SCREEN_UNWRAP(screen, fn) \
+    screen->fn = XQ_SCREEN_REC(screen)->fn;
 
-#define SCREEN_WRAP(screen, fn) \
-    SCREENREC(screen)->fn = screen->fn; \
+#define XQ_SCREEN_WRAP(screen, fn) \
+    XQ_SCREEN_REC(screen)->fn = screen->fn; \
     screen->fn = xq##fn
 
 // Accessors for screen and window privates
 
-#define SCREENREC(pScreen) ((xqScreenRec *) \
+#define XQ_SCREEN_REC(pScreen) ((XQScreenRec *) \
     dixLookupPrivate(&(pScreen)->devPrivates, xqScreenPrivateKey))
 
-#define SETSCREENREC(pScreen, v) \
+#define XQ_SET_SCREEN_REC(pScreen, v) \
     dixSetPrivate(&(pScreen)->devPrivates, xqScreenPrivateKey, v)
 
-#define WINREC(pWin) ((xqWindowRec *) \
+#define XQ_WIN_REC(pWin) ((XQWindowRec *) \
     dixLookupPrivate(&(pWin)->devPrivates, xqWindowPrivateKey))
 
-#define SETWINREC(pWin, v) \
+#define XQ_SET_WIN_REC(pWin, v) \
     dixSetPrivate(&(pWin)->devPrivates, xqWindowPrivateKey, v)
 
 // BoxRec manipulators
 // Copied from shadowfb
 
-#define TRIM_BOX(box, pGC) { \
+#define XQ_TRIM_BOX(box, pGC) { \
     BoxPtr extents = &pGC->pCompositeClip->extents;\
     if(box.x1 < extents->x1) box.x1 = extents->x1; \
     if(box.x2 > extents->x2) box.x2 = extents->x2; \
@@ -278,31 +278,31 @@ typedef struct _xqScreenRec {
     if(box.y2 > extents->y2) box.y2 = extents->y2; \
 }
 
-#define TRANSLATE_BOX(box, pDraw) { \
+#define XQ_TRANSLATE_BOX(box, pDraw) { \
     box.x1 += pDraw->x; \
     box.x2 += pDraw->x; \
     box.y1 += pDraw->y; \
     box.y2 += pDraw->y; \
 }
 
-#define TRIM_AND_TRANSLATE_BOX(box, pDraw, pGC) { \
-    TRANSLATE_BOX(box, pDraw); \
-    TRIM_BOX(box, pGC); \
+#define XQ_TRIM_AND_TRANSLATE_BOX(box, pDraw, pGC) { \
+    XQ_TRANSLATE_BOX(box, pDraw); \
+    XQ_TRIM_BOX(box, pGC); \
 }
 
-#define BOX_NOT_EMPTY(box) \
+#define XQ_BOX_NOT_EMPTY(box) \
     (((box.x2 - box.x1) > 0) && ((box.y2 - box.y1) > 0))
 
-// HUGE_ROOT and NORMAL_ROOT
+// XQ_HUGE_ROOT and XQ_NORMAL_ROOT
 // We don't want to clip windows to the edge of the screen.
-// HUGE_ROOT temporarily makes the root window really big.
+// XQ_HUGE_ROOT temporarily makes the root window really big.
 // This is needed as a wrapper around any function that calls
 // SetWinSize or SetBorderSize which clip a window against its
 // parents, including the root.
 
 extern RegionRec xqHugeRoot;
 
-#define HUGE_ROOT(pWin)                         \
+#define XQ_HUGE_ROOT(pWin)                         \
     do {                                        \
         WindowPtr _w = pWin;                     \
         while (_w->parent)                       \
@@ -311,7 +311,7 @@ extern RegionRec xqHugeRoot;
         _w->winSize = xqHugeRoot;          \
     } while (0)
 
-#define NORMAL_ROOT(pWin)                       \
+#define XQ_NORMAL_ROOT(pWin)                       \
     do {                                        \
         WindowPtr _w = pWin;                     \
         while (_w->parent)                       \
@@ -321,21 +321,21 @@ extern RegionRec xqHugeRoot;
 
 // Returns TRUE if this window is a top-level window (i.e. child of the root)
 // The root is not a top-level window.
-#define IsTopLevel(pWin) \
+#define XQ_IS_TOP_LEVEL(pWin) \
     ((pWin)  &&  (pWin)->parent  &&  !(pWin)->parent->parent)
 
 // Returns TRUE if this window is a root window
-#define IsRoot(pWin) \
+#define XQ_IS_ROOT(pWin) \
     ((pWin) == (pWin)->drawable.pScreen->root)
 
 /*
- * SetPixmapBaseToScreen
+ * XQ_SET_PIXMAP_BASE_TO_SCREEN
  *  Move the given pixmap's base address to where pixel (0, 0)
  *  would be if the pixmap's actual data started at (x, y).
  *  Can't access the bits before the first word of the drawable's data in
  *  rootless mode, so make sure our base address is always 32-bit aligned.
  */
-#define SetPixmapBaseToScreen(pix, _x, _y) do { \
+#define XQ_SET_PIXMAP_BASE_TO_SCREEN(pix, _x, _y) do { \
     pix->screen_x = _x; \
     pix->screen_y = _y; \
 } while(0)
@@ -364,14 +364,14 @@ void xqDamageRect(WindowPtr pWindow, int x, int y, int w, int h);
 void xqDamageBox(WindowPtr pWindow, BoxPtr pBox);
 void xqRedisplay(WindowPtr pWindow);
 void xqRedisplayScreen(ScreenPtr pScreen);
-void xqFlushPendingResize(xqWindowRec *winRec);
+void xqFlushPendingResize(XQWindowRec *winRec);
 
 // As xqStopDrawing, but for a frame named directly. Does not process is_reorder_pending. winRec must not be NULL.
-void xqStopDrawingFrame(xqWindowPtr winRec, Bool flush);
+void xqStopDrawingFrame(XQWindowPtr winRec, Bool flush);
 
 // Give pWin and its descendants back the pixmaps they had before winRec's frame started drawing.
 // For a subtree that left the frame's window tree while the frame was drawing.
-void xqRestoreSubtreePixmaps(WindowPtr pWin, xqWindowPtr winRec);
+void xqRestoreSubtreePixmaps(WindowPtr pWin, XQWindowPtr winRec);
 
 void xqQueueRedisplay(ScreenPtr pScreen);
 

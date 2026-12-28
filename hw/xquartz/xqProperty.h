@@ -33,13 +33,13 @@
 #include "propertyst.h"
 
 /* A window manager can list many atoms in a property such as _NET_SUPPORTED, so the list has a limit. */
-#define QUARTZ_MAX_ATOMS 256
+#define XQ_MAX_ATOMS 256
 
 /* An atom list read from a property. count is 0 if the property is absent or malformed. */
 typedef struct {
-    Atom atoms[QUARTZ_MAX_ATOMS];
+    Atom atoms[XQ_MAX_ATOMS];
     int count;
-} xqAtomList;
+} XQAtomList;
 
 /* Reads a property that a client controls. Returns NULL if the property is absent, is empty, or fails the type and
  * format check. A type of None accepts any type.
@@ -51,11 +51,11 @@ xqReadProperty(WindowPtr pWin, Atom name, Atom type, int format);
 Bool
 xqReadCard32(WindowPtr pWin, Atom name, Atom type, CARD32 *value);
 
-/* Reads a property of type ATOM. Keeps at most QUARTZ_MAX_ATOMS atoms. */
+/* Reads a property of type ATOM. Keeps at most XQ_MAX_ATOMS atoms. */
 void
-xqReadAtoms(WindowPtr pWin, Atom name, xqAtomList *list);
+xqReadAtoms(WindowPtr pWin, Atom name, XQAtomList *list);
 
 Bool
-xqHasAtom(const xqAtomList *list, Atom atom);
+xqHasAtom(const XQAtomList *list, Atom atom);
 
 #endif /* QUARTZ_PROPERTY_H */

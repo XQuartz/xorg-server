@@ -257,7 +257,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
 
     switch (e->subtype) {
     case kXquartzControllerNotify:
-        DEBUG_LOG("kXquartzControllerNotify\n");
+        XQ_DEBUG_LOG("kXquartzControllerNotify\n");
         AppleWMSendEvent(AppleWMControllerNotify,
                          AppleWMControllerNotifyMask,
                          e->data[0],
@@ -265,7 +265,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         break;
 
     case kXquartzPasteboardNotify:
-        DEBUG_LOG("kXquartzPasteboardNotify\n");
+        XQ_DEBUG_LOG("kXquartzPasteboardNotify\n");
         AppleWMSendEvent(AppleWMPasteboardNotify,
                          AppleWMPasteboardNotifyMask,
                          e->data[0],
@@ -273,7 +273,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         break;
 
     case kXquartzActivate:
-        DEBUG_LOG("kXquartzActivate\n");
+        XQ_DEBUG_LOG("kXquartzActivate\n");
         xqShow();
         AppleWMSendEvent(AppleWMActivationNotify,
                          AppleWMActivationNotifyMask,
@@ -281,7 +281,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         break;
 
     case kXquartzDeactivate:
-        DEBUG_LOG("kXquartzDeactivate\n");
+        XQ_DEBUG_LOG("kXquartzDeactivate\n");
         AppleWMSendEvent(AppleWMActivationNotify,
                          AppleWMActivationNotifyMask,
                          AppleWMIsInactive, 0);
@@ -289,14 +289,14 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         break;
 
     case kXquartzReloadPreferences:
-        DEBUG_LOG("kXquartzReloadPreferences\n");
+        XQ_DEBUG_LOG("kXquartzReloadPreferences\n");
         AppleWMSendEvent(AppleWMActivationNotify,
                          AppleWMActivationNotifyMask,
                          AppleWMReloadPreferences, 0);
         break;
 
     case kXquartzToggleFullscreen:
-        DEBUG_LOG("kXquartzToggleFullscreen\n");
+        XQ_DEBUG_LOG("kXquartzToggleFullscreen\n");
         if (XQuartzIsRootless)
             ErrorF(
                 "Ignoring kXquartzToggleFullscreen because of rootless mode.");
@@ -305,7 +305,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         break;
 
     case kXquartzSetRootless:
-        DEBUG_LOG("kXquartzSetRootless\n");
+        XQ_DEBUG_LOG("kXquartzSetRootless\n");
         if (e->data[0]) {
             xqRandRSetFakeRootless();
         }
@@ -323,7 +323,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         break;
 
     case kXquartzSpaceChanged:
-        DEBUG_LOG("kXquartzSpaceChanged\n");
+        XQ_DEBUG_LOG("kXquartzSpaceChanged\n");
         xqSpaceChanged(e->data[0]);
         break;
 
@@ -337,12 +337,12 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         break;
 
     case kXquartzReloadKeyRepeat:
-        DEBUG_LOG("kXquartzReloadKeyRepeat\n");
+        XQ_DEBUG_LOG("kXquartzReloadKeyRepeat\n");
         DarwinKeyboardReloadRepeat();
         break;
 
     case kXquartzDisplayChanged:
-        DEBUG_LOG("kXquartzDisplayChanged\n");
+        XQ_DEBUG_LOG("kXquartzDisplayChanged\n");
         DarwinDisplayChanged(GetTimeInMillis());
         break;
 
@@ -505,8 +505,8 @@ DarwinSendTabletEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
 
     screen = miPointerGetScreen(pDev);
     if (!screen) {
-        DEBUG_LOG("%s called before screen was initialized\n",
-                  __FUNCTION__);
+        XQ_DEBUG_LOG("%s called before screen was initialized\n",
+                     __FUNCTION__);
         return;
     }
 
@@ -519,11 +519,11 @@ DarwinSendTabletEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
     pointer_y = pointer_y / (double)screenInfo.height;
 
     valuator_mask_zero(&valuators);
-    valuator_mask_set_double(&valuators, 0, XQUARTZ_VALUATOR_LIMIT * pointer_x);
-    valuator_mask_set_double(&valuators, 1, XQUARTZ_VALUATOR_LIMIT * pointer_y);
-    valuator_mask_set_double(&valuators, 2, XQUARTZ_VALUATOR_LIMIT * pressure);
-    valuator_mask_set_double(&valuators, 3, XQUARTZ_VALUATOR_LIMIT * tilt_x);
-    valuator_mask_set_double(&valuators, 4, XQUARTZ_VALUATOR_LIMIT * tilt_y);
+    valuator_mask_set_double(&valuators, 0, XQ_VALUATOR_LIMIT * pointer_x);
+    valuator_mask_set_double(&valuators, 1, XQ_VALUATOR_LIMIT * pointer_y);
+    valuator_mask_set_double(&valuators, 2, XQ_VALUATOR_LIMIT * pressure);
+    valuator_mask_set_double(&valuators, 3, XQ_VALUATOR_LIMIT * tilt_x);
+    valuator_mask_set_double(&valuators, 4, XQ_VALUATOR_LIMIT * tilt_y);
 
     input_lock();
     {
@@ -548,8 +548,8 @@ DarwinSendPointerEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
 
     screen = miPointerGetScreen(pDev);
     if (!screen) {
-        DEBUG_LOG("%s called before screen was initialized\n",
-                  __FUNCTION__);
+        XQ_DEBUG_LOG("%s called before screen was initialized\n",
+                     __FUNCTION__);
         return;
     }
 
@@ -634,7 +634,7 @@ DarwinSendScrollEvents(double scroll_x, double scroll_y) {
 
     screen = miPointerGetScreen(darwinPointer);
     if (!screen) {
-        DEBUG_LOG(
+        XQ_DEBUG_LOG(
             "DarwinSendScrollEvents called before screen was initialized\n");
         return;
     }

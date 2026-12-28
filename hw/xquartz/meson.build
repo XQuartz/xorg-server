@@ -102,3 +102,16 @@ install_man(xquartz_man)
 install_data('defaults.plist',
     install_dir: xquartz_data_dir,
     install_mode: 'rw-r--r--')
+
+if get_option('tests')
+    cocoa = dependency('Cocoa', method: 'extraframework')
+    runloop_test = executable('xquartz-runloop-test',
+        ['tests/runloop-test.m', 'darwinEvents.c'],
+        include_directories: [inc, '../../pseudoramiX', top_dir_inc],
+        c_args: libxquartz_defs,
+        objc_args: libxquartz_defs + ['-fobjc-arc'],
+        dependencies: [xproto_dep, pixman_dep, cocoa],
+        link_with: [libxserver, libxserver_xkb_stubs],
+    )
+    test('xquartz-runloop', runloop_test, suite: 'xquartz')
+endif

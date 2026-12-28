@@ -982,7 +982,7 @@ RootlessWrap(ScreenPtr pScreen)
  *  Rootless wraps lots of stuff and needs a bunch of devPrivates.
  */
 Bool
-RootlessInit(ScreenPtr pScreen, RootlessFrameProcsPtr procs)
+RootlessInit(ScreenPtr pScreen)
 {
     RootlessScreenRec *s;
 
@@ -991,7 +991,6 @@ RootlessInit(ScreenPtr pScreen, RootlessFrameProcsPtr procs)
 
     s = SCREENREC(pScreen);
 
-    s->imp = procs;
     s->colormap = NULL;
     s->redisplay_expired = FALSE;
 

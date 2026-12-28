@@ -196,7 +196,7 @@ RootlessDestroyFrame(WindowPtr pWin, RootlessWindowPtr winRec)
      */
     RootlessStopDrawingFrame(winRec, FALSE);
 
-    SCREENREC(pWin->drawable.pScreen)->imp->DestroyFrame(winRec->wid);
+    xqFrameDestroy(winRec->wid);
     free(winRec);
     SETWINREC(pWin, NULL);
 }
@@ -274,7 +274,7 @@ RootlessReshapeFrame(WindowPtr pWin)
     }
 #endif
 
-    SCREENREC(pWin->drawable.pScreen)->imp->ReshapeFrame(winRec->wid, pShape);
+    xqFrameReshape(winRec->wid, pShape);
 
     if (pShape != NULL)
         RegionUninit(&newShape);
@@ -426,10 +426,10 @@ RootlessEnsureFrame(WindowPtr pWin)
 
     RL_DEBUG_MSG("creating frame ");
 
-    if (!SCREENREC(pScreen)->imp->CreateFrame(winRec, pScreen,
-                                              winRec->x + SCREEN_TO_GLOBAL_X,
-                                              winRec->y + SCREEN_TO_GLOBAL_Y,
-                                              pShape)) {
+    if (!xqFrameCreate(winRec, pScreen,
+                       winRec->x + SCREEN_TO_GLOBAL_X,
+                       winRec->y + SCREEN_TO_GLOBAL_Y,
+                       pShape)) {
         RL_DEBUG_MSG("implementation failed to create frame!\n");
         free(winRec);
         SETWINREC(pWin, NULL);
@@ -547,7 +547,7 @@ RootlessUnrealizeWindow(WindowPtr pWin)
     if (winRec) {
         RootlessStopDrawing(pWin, FALSE);
 
-        SCREENREC(pScreen)->imp->UnmapFrame(winRec->wid);
+        xqFrameUnmap(winRec->wid);
 
         winRec->is_reorder_pending = FALSE;
     }
@@ -575,16 +575,13 @@ RootlessReorderWindow(WindowPtr pWin)
         WindowPtr newPrevW;
         RootlessWindowRec *newPrev;
         RootlessFrameID newPrevID;
-        ScreenPtr pScreen = pWin->drawable.pScreen;
 
-        /* Check if the implementation wants the frame to not be reordered
+        /* Check if the frame code wants the frame to not be reordered
            even though the X11 window is restacked. This can be useful if
            frames are ordered-in with animation so that the reordering is not
            done until the animation is complete. */
-        if (SCREENREC(pScreen)->imp->DoReorderWindow) {
-            if (!SCREENREC(pScreen)->imp->DoReorderWindow(winRec))
-                return;
-        }
+        if (!xqFrameDoReorderWindow(winRec))
+            return;
 
         RootlessStopDrawing(pWin, FALSE);
 
@@ -611,7 +608,7 @@ RootlessReorderWindow(WindowPtr pWin)
             RootlessReorderWindow(newPrevW);
         }
 
-        SCREENREC(pScreen)->imp->RestackFrame(winRec->wid, newPrevID);
+        xqFrameRestack(winRec->wid, newPrevID);
     }
 }
 
@@ -707,10 +704,8 @@ RootlessCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
     extents = RegionExtents(&rgnDst);
     area = (extents->x2 - extents->x1) * (extents->y2 - extents->y1);
 
-    /* If the area exceeds threshold, use the implementation's
-       accelerated version. */
-    if (area > rootless_CopyWindow_threshold &&
-        SCREENREC(pScreen)->imp->CopyWindow) {
+    /* If the area exceeds threshold, use the accelerated version. */
+    if (area > rootless_CopyWindow_threshold) {
         RootlessWindowRec *winRec;
         WindowPtr top;
 
@@ -731,9 +726,9 @@ RootlessCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
 
         RootlessStopDrawing(pWin, FALSE);
 
-        SCREENREC(pScreen)->imp->CopyWindow(winRec->wid,
-                                            RegionNumRects(&rgnDst),
-                                            RegionRects(&rgnDst), dx, dy);
+        xqFrameCopyWindow(winRec->wid,
+                          RegionNumRects(&rgnDst),
+                          RegionRects(&rgnDst), dx, dy);
     }
     else {
         RootlessStartDrawing(pWin);
@@ -835,11 +830,11 @@ RootlessFlushPendingResize(RootlessWindowRec *winRec)
 
     pScreen = winRec->win->drawable.pScreen;
     winRec->is_resize_pending = FALSE;
-    SCREENREC(pScreen)->imp->ResizeFrame(winRec->wid, pScreen,
-                                         winRec->x + SCREEN_TO_GLOBAL_X,
-                                         winRec->y + SCREEN_TO_GLOBAL_Y,
-                                         winRec->width, winRec->height,
-                                         RL_GRAVITY_NONE);
+    xqFrameResize(winRec->wid, pScreen,
+                  winRec->x + SCREEN_TO_GLOBAL_X,
+                  winRec->y + SCREEN_TO_GLOBAL_Y,
+                  winRec->width, winRec->height,
+                  RL_GRAVITY_NONE);
 }
 
 /*
@@ -885,10 +880,10 @@ StartFrameResize(WindowPtr pWin, Bool gravity,
     } else {
         winRec->is_resize_pending = FALSE;
 
-        SCREENREC(pScreen)->imp->ResizeFrame(winRec->wid, pScreen,
-                                             newX + SCREEN_TO_GLOBAL_X,
-                                             newY + SCREEN_TO_GLOBAL_Y,
-                                             newW, newH, weight);
+        xqFrameResize(winRec->wid, pScreen,
+                      newX + SCREEN_TO_GLOBAL_X,
+                      newY + SCREEN_TO_GLOBAL_Y,
+                      newW, newH, weight);
 
         RootlessStartDrawing(pWin);
     }
@@ -989,9 +984,9 @@ RootlessMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
             winRec->x = x;
             winRec->y = y;
             RootlessStopDrawing(pWin, FALSE);
-            SCREENREC(pScreen)->imp->MoveFrame(winRec->wid, pScreen,
-                                               x + SCREEN_TO_GLOBAL_X,
-                                               y + SCREEN_TO_GLOBAL_Y);
+            xqFrameMove(winRec->wid, pScreen,
+                        x + SCREEN_TO_GLOBAL_X,
+                        y + SCREEN_TO_GLOBAL_Y);
         }
         else {
             FinishFrameResize(pWin, FALSE,
@@ -1088,10 +1083,10 @@ RootlessResizeWindow(WindowPtr pWin, int x, int y,
         RegionCopy(&pWin->borderClip, &pWin->winSize);
 
         if (winRec) {
-            SCREENREC(pScreen)->imp->ResizeFrame(winRec->wid, pScreen,
-                                                 x + SCREEN_TO_GLOBAL_X,
-                                                 y + SCREEN_TO_GLOBAL_Y,
-                                                 w, h, RL_GRAVITY_NONE);
+            xqFrameResize(winRec->wid, pScreen,
+                          x + SCREEN_TO_GLOBAL_X,
+                          y + SCREEN_TO_GLOBAL_Y,
+                          w, h, RL_GRAVITY_NONE);
         }
 
         miSendExposures(pWin, &pWin->borderClip,
@@ -1118,9 +1113,9 @@ RootlessRepositionWindow(WindowPtr pWin)
         return;
 
     RootlessStopDrawing(pWin, FALSE);
-    SCREENREC(pScreen)->imp->MoveFrame(winRec->wid, pScreen,
-                                       winRec->x + SCREEN_TO_GLOBAL_X,
-                                       winRec->y + SCREEN_TO_GLOBAL_Y);
+    xqFrameMove(winRec->wid, pScreen,
+                winRec->x + SCREEN_TO_GLOBAL_X,
+                winRec->y + SCREEN_TO_GLOBAL_Y);
 
     RootlessReorderWindow(pWin);
 }
@@ -1140,9 +1135,9 @@ RootlessMoveWindowFrame(WindowPtr pWin)
         return;
 
     RootlessStopDrawing(pWin, FALSE);
-    SCREENREC(pScreen)->imp->MoveFrame(winRec->wid, pScreen,
-                                       winRec->x + SCREEN_TO_GLOBAL_X,
-                                       winRec->y + SCREEN_TO_GLOBAL_Y);
+    xqFrameMove(winRec->wid, pScreen,
+                winRec->x + SCREEN_TO_GLOBAL_X,
+                winRec->y + SCREEN_TO_GLOBAL_Y);
 }
 
 /*
@@ -1200,7 +1195,7 @@ RootlessReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
         RootlessStopDrawingFrame(winRec, TRUE);
 
         if (!pTopWin->realized && pWin->realized) {
-            SCREENREC(pScreen)->imp->UnmapFrame(winRec->wid);
+            xqFrameUnmap(winRec->wid);
         }
 
         /* Switch the frame record from one to the other. Code here must not resolve a frame through TopLevelParent():
@@ -1214,15 +1209,13 @@ RootlessReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
         winRec->is_resize_pending = FALSE;
         RootlessReshapeFrame(pTopWin);
 
-        SCREENREC(pScreen)->imp->ResizeFrame(winRec->wid, pScreen,
-                                             winRec->x + SCREEN_TO_GLOBAL_X,
-                                             winRec->y + SCREEN_TO_GLOBAL_Y,
-                                             winRec->width, winRec->height,
-                                             RL_GRAVITY_NONE);
+        xqFrameResize(winRec->wid, pScreen,
+                      winRec->x + SCREEN_TO_GLOBAL_X,
+                      winRec->y + SCREEN_TO_GLOBAL_Y,
+                      winRec->width, winRec->height,
+                      RL_GRAVITY_NONE);
 
-        if (SCREENREC(pScreen)->imp->SwitchWindow) {
-            SCREENREC(pScreen)->imp->SwitchWindow(winRec, pWin);
-        }
+        xqFrameSwitchWindow(winRec, pWin);
 
         if (pTopWin->realized && !pWin->realized)
             winRec->is_reorder_pending = TRUE;
@@ -1247,8 +1240,7 @@ RootlessFlushWindowColormap(WindowPtr pWin)
 
     RootlessStopDrawing(pWin, FALSE);
 
-    if (SCREENREC(pScreen)->imp->UpdateColormap)
-        SCREENREC(pScreen)->imp->UpdateColormap(winRec->wid, pScreen);
+    xqFrameUpdateColormap(winRec->wid, pScreen);
 }
 
 /*
@@ -1397,8 +1389,7 @@ RootlessHideAllWindows(void)
 
             winRec = WINREC(pWin);
             if (winRec != NULL) {
-                if (SCREENREC(pScreen)->imp->HideWindow)
-                    SCREENREC(pScreen)->imp->HideWindow(winRec->wid);
+                xqFrameHide(winRec->wid);
             }
         }
     }

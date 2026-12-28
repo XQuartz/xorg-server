@@ -39,7 +39,6 @@
 #include "rootlessCommon.h"
 #include "colormapst.h"
 
-unsigned int rootless_CopyBytes_threshold = 0;
 unsigned int rootless_CopyWindow_threshold = 0;
 int rootlessGlobalOffsetX = 0;
 int rootlessGlobalOffsetY = 0;
@@ -269,8 +268,8 @@ RootlessStartDrawing(WindowPtr pWindow)
     if (!winRec->is_drawing) {
         int bw = wBorderWidth(top);
 
-        SCREENREC(pScreen)->imp->StartDrawing(winRec->wid, &winRec->pixelData,
-                                              &winRec->bytesPerRow);
+        xqFrameStartDrawing(winRec->wid, &winRec->pixelData,
+                            &winRec->bytesPerRow);
 
         winRec->pixmap =
             GetScratchPixmapHeader(pScreen, winRec->width, winRec->height,
@@ -376,10 +375,9 @@ void
 RootlessStopDrawingFrame(RootlessWindowPtr winRec, Bool flush)
 {
     WindowPtr pWin = winRec->win;
-    ScreenPtr pScreen = pWin->drawable.pScreen;
 
     if (winRec->is_drawing) {
-        SCREENREC(pScreen)->imp->StopDrawing(winRec->wid, flush);
+        xqFrameStopDrawing(winRec->wid, flush);
 
         FreeScratchPixmapHeader(winRec->pixmap);
         TraverseTree(pWin, RestorePreDrawingPixmapVisitor, (void *) winRec);
@@ -388,7 +386,7 @@ RootlessStopDrawingFrame(RootlessWindowPtr winRec, Bool flush)
         winRec->is_drawing = FALSE;
     }
     else if (flush) {
-        SCREENREC(pScreen)->imp->UpdateRegion(winRec->wid, NULL);
+        xqFrameUpdateRegion(winRec->wid, NULL);
     }
 }
 
@@ -467,16 +465,16 @@ RootlessDamageRegion(WindowPtr pWindow, RegionPtr pRegion)
             if (in == rgnIN) {
                 /* clip totally contains pRegion */
 
-                SCREENREC(pWindow->drawable.pScreen)->imp->DamageRects(winRec->
-                                                                       wid,
-                                                                       RegionNumRects
-                                                                       (pRegion),
-                                                                       RegionRects
-                                                                       (pRegion),
-                                                                       -winRec->
-                                                                       x,
-                                                                       -winRec->
-                                                                       y);
+                xqFrameDamageRects(winRec->
+                                   wid,
+                                   RegionNumRects
+                                   (pRegion),
+                                   RegionRects
+                                   (pRegion),
+                                   -winRec->
+                                   x,
+                                   -winRec->
+                                   y);
 
                 RootlessQueueRedisplay(pTop->drawable.pScreen);
                 goto out;
@@ -493,13 +491,13 @@ RootlessDamageRegion(WindowPtr pWindow, RegionPtr pRegion)
         RegionNull(&clipped);
         RegionIntersect(&clipped, &pWindow->borderClip, pRegion);
 
-        SCREENREC(pWindow->drawable.pScreen)->imp->DamageRects(winRec->wid,
-                                                               RegionNumRects
-                                                               (&clipped),
-                                                               RegionRects
-                                                               (&clipped),
-                                                               -winRec->x,
-                                                               -winRec->y);
+        xqFrameDamageRects(winRec->wid,
+                           RegionNumRects
+                           (&clipped),
+                           RegionRects
+                           (&clipped),
+                           -winRec->x,
+                           -winRec->y);
 
         RegionUninit(&clipped);
 

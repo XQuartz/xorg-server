@@ -81,9 +81,7 @@ typedef struct _RootlessWindowRec {
 extern int rootlessGlobalOffsetX;
 extern int rootlessGlobalOffsetY;
 
-/* The minimum number of bytes or pixels for which to use the
-   implementation's accelerated functions. */
-extern unsigned int rootless_CopyBytes_threshold;
+/* The minimum number of pixels for which to use the accelerated CopyWindow. */
 extern unsigned int rootless_CopyWindow_threshold;
 
 /* Gravity for window contents during resizing */
@@ -96,7 +94,7 @@ enum rl_gravity_enum {
 };
 
 /*------------------------------------------
-   Rootless Implementation Functions
+   Frame Functions
   ------------------------------------------*/
 
 /*
@@ -111,9 +109,8 @@ enum rl_gravity_enum {
  *  pNewShape   Shape for the frame (in frame-local coordinates). NULL for
  *              unshaped frames.
  */
-typedef Bool (*RootlessCreateFrameProc)
- (RootlessWindowPtr pFrame, ScreenPtr pScreen, int newX, int newY,
-  RegionPtr pNewShape);
+Bool
+xqFrameCreate(RootlessWindowPtr pFrame, ScreenPtr pScreen, int newX, int newY, RegionPtr pNewShape);
 
 /*
  * Destroy a frame.
@@ -122,8 +119,8 @@ typedef Bool (*RootlessCreateFrameProc)
  *
  *  wid         Frame id
  */
-typedef void (*RootlessDestroyFrameProc)
- (RootlessFrameID wid);
+void
+xqFrameDestroy(RootlessFrameID wid);
 
 /*
  * Move a frame on screen.
@@ -133,8 +130,8 @@ typedef void (*RootlessDestroyFrameProc)
  *  pScreen     Screen to move the new frame to
  *  newX, newY  New position of the frame
  */
-typedef void (*RootlessMoveFrameProc)
- (RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY);
+void
+xqFrameMove(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY);
 
 /*
  * Resize and move a frame.
@@ -149,10 +146,9 @@ typedef void (*RootlessMoveFrameProc)
  *  Rootless does not call this for every size change. It calls this once for an unrealized window, before the frame
  *  is used.
  */
-typedef void (*RootlessResizeFrameProc)
- (RootlessFrameID wid, ScreenPtr pScreen,
-  int newX, int newY, unsigned int newW, unsigned int newH,
-  unsigned int gravity);
+void
+xqFrameResize(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY, unsigned int newW,
+              unsigned int newH, unsigned int gravity);
 
 /*
  * Change frame ordering (AKA stacking, layering).
@@ -163,8 +159,8 @@ typedef void (*RootlessResizeFrameProc)
  *  nextWid     Frame id of frame that is now above this one or NULL if this
  *              frame is at the top.
  */
-typedef void (*RootlessRestackFrameProc)
- (RootlessFrameID wid, RootlessFrameID nextWid);
+void
+xqFrameRestack(RootlessFrameID wid, RootlessFrameID nextWid);
 
 /*
  * Change frame's shape.
@@ -174,8 +170,8 @@ typedef void (*RootlessRestackFrameProc)
  *  pNewShape   New shape for the frame (in frame-local coordinates)
  *              or NULL if now unshaped.
  */
-typedef void (*RootlessReshapeFrameProc)
- (RootlessFrameID wid, RegionPtr pNewShape);
+void
+xqFrameReshape(RootlessFrameID wid, RegionPtr pNewShape);
 
 /*
  * Unmap a frame.
@@ -183,8 +179,8 @@ typedef void (*RootlessReshapeFrameProc)
  *
  *  wid         Frame id
  */
-typedef void (*RootlessUnmapFrameProc)
- (RootlessFrameID wid);
+void
+xqFrameUnmap(RootlessFrameID wid);
 
 /*
  * Start drawing to a frame.
@@ -194,8 +190,8 @@ typedef void (*RootlessUnmapFrameProc)
  *  pixelData   Address of the backing buffer (returned)
  *  bytesPerRow Width in bytes of the backing buffer (returned)
  */
-typedef void (*RootlessStartDrawingProc)
- (RootlessFrameID wid, char **pixelData, int *bytesPerRow);
+void
+xqFrameStartDrawing(RootlessFrameID wid, char **pixelData, int *bytesPerRow);
 
 /*
  * Stop drawing to a frame.
@@ -205,8 +201,8 @@ typedef void (*RootlessStartDrawingProc)
  *  wid         Frame id
  *  flush       Flush drawing updates for this frame to the screen.
  */
-typedef void (*RootlessStopDrawingProc)
- (RootlessFrameID wid, Bool flush);
+void
+xqFrameStopDrawing(RootlessFrameID wid, Bool flush);
 
 /*
  * Flush drawing updates to the screen.
@@ -216,8 +212,8 @@ typedef void (*RootlessStopDrawingProc)
  *  pDamage     Region containing all the changed pixels in frame-local
  *              coordinates. This is clipped to the window's clip.
  */
-typedef void (*RootlessUpdateRegionProc)
- (RootlessFrameID wid, RegionPtr pDamage);
+void
+xqFrameUpdateRegion(RootlessFrameID wid, RegionPtr pDamage);
 
 /*
  * Mark damaged rectangles as requiring redisplay to screen.
@@ -228,102 +224,55 @@ typedef void (*RootlessUpdateRegionProc)
  *  shift_x,    Vector to shift rectangles by
  *   shift_y
  */
-typedef void (*RootlessDamageRectsProc)
- (RootlessFrameID wid, int nrects, const BoxRec * rects,
-  int shift_x, int shift_y);
+void
+xqFrameDamageRects(RootlessFrameID wid, int nrects, const BoxRec * rects, int shift_x, int shift_y);
 
 /*
- * Switch the window associated with a frame. (Optional)
+ * Switch the window associated with a frame.
  *  When a framed window is reparented, the frame is resized and set to
- *  use the new top-level parent. If defined this function will be called
- *  afterwards for implementation specific bookkeeping.
+ *  use the new top-level parent. This function is called afterwards for
+ *  frame bookkeeping.
  *
  *  pFrame      Frame whose window has switched
  *  oldWin      Previous window wrapped by this frame
  */
-typedef void (*RootlessSwitchWindowProc)
- (RootlessWindowPtr pFrame, WindowPtr oldWin);
+void
+xqFrameSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin);
 
 /*
- * Check if window should be reordered. (Optional)
+ * Check if window should be reordered.
  *  The underlying window system may animate windows being ordered in.
  *  We want them to be mapped but remain ordered out until the animation
- *  completes. If defined this function will be called to check if a
- *  framed window should be reordered now. If this function returns
- *  FALSE, the window will still be mapped from the X11 perspective, but
- *  the RestackFrame function will not be called for its frame.
+ *  completes. This function checks if a framed window should be reordered
+ *  now. If it returns FALSE, the window is still mapped from the X11
+ *  perspective, but xqFrameRestack() is not called for its frame.
  *
  *  pFrame      Frame to reorder
  */
-typedef Bool (*RootlessDoReorderWindowProc)
- (RootlessWindowPtr pFrame);
+Bool
+xqFrameDoReorderWindow(RootlessWindowPtr pFrame);
 
 /*
- * Copy bytes. (Optional)
- *  Source and destinate may overlap and the right thing should happen.
- *
- *  width       Bytes to copy per row
- *  height      Number of rows
- *  src         Source data
- *  srcRowBytes Width of source in bytes
- *  dst         Destination data
- *  dstRowBytes Width of destination in bytes
- */
-typedef void (*RootlessCopyBytesProc)
- (unsigned int width, unsigned int height,
-  const void *src, unsigned int srcRowBytes,
-  void *dst, unsigned int dstRowBytes);
-
-/*
- * Copy area in frame to another part of frame. (Optional)
+ * Copy area in frame to another part of frame.
  *
  *  wid         Frame id
  *  dstNrects   Number of rectangles to copy
  *  dstRects    Array of rectangles to copy
  *  dx, dy      Number of pixels away to copy area
  */
-typedef void (*RootlessCopyWindowProc)
- (RootlessFrameID wid, int dstNrects, const BoxRec * dstRects, int dx, int dy);
+void
+xqFrameCopyWindow(RootlessFrameID wid, int dstNrects, const BoxRec * dstRects, int dx, int dy);
 
-typedef void (*RootlessHideWindowProc)
- (RootlessFrameID wid);
+void
+xqFrameHide(RootlessFrameID wid);
 
-typedef void (*RootlessUpdateColormapProc)
- (RootlessFrameID wid, ScreenPtr pScreen);
-
-/*
- * Rootless implementation function list
- */
-typedef struct _RootlessFrameProcs {
-    RootlessCreateFrameProc CreateFrame;
-    RootlessDestroyFrameProc DestroyFrame;
-
-    RootlessMoveFrameProc MoveFrame;
-    RootlessResizeFrameProc ResizeFrame;
-    RootlessRestackFrameProc RestackFrame;
-    RootlessReshapeFrameProc ReshapeFrame;
-    RootlessUnmapFrameProc UnmapFrame;
-
-    RootlessStartDrawingProc StartDrawing;
-    RootlessStopDrawingProc StopDrawing;
-    RootlessUpdateRegionProc UpdateRegion;
-    RootlessDamageRectsProc DamageRects;
-
-    /* Optional frame functions */
-    RootlessSwitchWindowProc SwitchWindow;
-    RootlessDoReorderWindowProc DoReorderWindow;
-    RootlessHideWindowProc HideWindow;
-    RootlessUpdateColormapProc UpdateColormap;
-
-    /* Optional acceleration functions */
-    RootlessCopyBytesProc CopyBytes;
-    RootlessCopyWindowProc CopyWindow;
-} RootlessFrameProcsRec, *RootlessFrameProcsPtr;
+void
+xqFrameUpdateColormap(RootlessFrameID wid, ScreenPtr pScreen);
 
 /*
  * Initialize rootless mode on the given screen.
  */
-Bool RootlessInit(ScreenPtr pScreen, RootlessFrameProcsPtr procs);
+Bool RootlessInit(ScreenPtr pScreen);
 
 /*
  * Return the frame ID for the physical window displaying the given window.

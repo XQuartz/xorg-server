@@ -76,9 +76,6 @@ typedef struct {
 
 // RootlessScreenRec: per-screen private data
 typedef struct _RootlessScreenRec {
-    // Rootless implementation functions
-    RootlessFrameProcsPtr imp;
-
     // Wrapped screen functions
     CreateScreenResourcesProcPtr CreateScreenResources;
     CloseScreenProcPtr CloseScreen;

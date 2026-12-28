@@ -54,10 +54,6 @@ typedef struct {
 #define XQ_RANDR_PRIV(pScreen) \
     ((xqRandRScreenPtr)dixLookupPrivate(&pScreen->devPrivates, xqRandRScreenKey))
 
-void
-xqCopyDisplayIDs(ScreenPtr pScreen, int displayCount,
-                 CGDirectDisplayID *displayIDs);
-
 Bool
 xqRandRUpdateFakeModes(BOOL force_update);
 Bool

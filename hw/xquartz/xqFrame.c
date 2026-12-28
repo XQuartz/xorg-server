@@ -31,7 +31,6 @@
 #include <dix-config.h>
 #endif
 
-#include "xqRootless.h"
 #include "xqFrame.h"
 #include <Xplugin.h>
 #include "x-hash.h"
@@ -46,7 +45,6 @@
 #include "xqAccessibility.h"
 #include "darwin.h"
 #include "xqDrag.h"
-#include "xqEvent.h"
 
 #include <dispatch/dispatch.h>
 

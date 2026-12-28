@@ -44,11 +44,9 @@
 #include "windowstr.h"
 //#include <X11/extensions/applewm.h>
 extern int darwinMainScreenX, darwinMainScreenY;
-extern Bool no_configure_window;
 #endif
 #include "fb.h"
 
-#include "xqRootless.h"
 #include "xqFrame.h"
 
 #define SCREEN_TO_GLOBAL_X \

@@ -383,7 +383,6 @@ Bool xqResolveColormap(ScreenPtr pScreen, int first_color,
                        int n_colors, uint32_t * colors);
 
 void xqFlushWindowColormap(WindowPtr pWin);
-void xqFlushScreenColormaps(ScreenPtr pScreen);
 
 // Move a window to its proper location on the screen.
 void xqRepositionWindow(WindowPtr pWin);

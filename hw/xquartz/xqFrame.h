@@ -46,6 +46,18 @@ extern const int normal_window_levels[];
 extern const int rooted_window_levels[];
 
 /*
+ * Find the top-level (or root) X window that a physical window represents.
+ * Call this only on the server thread.
+ */
+WindowPtr
+xqGetXWindow(xp_window_id wid);
+
+/*
+ * Set while a native window change is applied, so that xqFrameConfigureUnlessNative does not echo it back.
+ */
+extern Bool no_configure_window;
+
+/*
  * Initialize the state that the frame functions share.
  */
 Bool xqFrameInit(ScreenPtr pScreen);

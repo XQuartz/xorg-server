@@ -58,7 +58,6 @@
 
 #include <sys/types.h>
 #include <sys/time.h>
-#include <sys/stat.h>
 #include <sys/syslimits.h>
 #include <stdio.h>
 #include <fcntl.h>
@@ -99,7 +98,6 @@
 #include "xqRootless.h"
 #include "xqFrame.h"
 #include "dri.h"
-#include "micmap.h"
 #include "xqEvent.h"
 #include <Xplugin.h>
 
@@ -147,7 +145,6 @@ DevPrivateKeyRec darwinScreenKeyRec;
 io_connect_t darwinParamConnect = 0;
 int darwinEventReadFD = -1;
 int darwinEventWriteFD = -1;
-// int                     darwinMouseAccelChange = 1;
 int darwinFakeButtons = 0;
 
 // location of X11's (0,0) point in global screen coordinates
@@ -1328,7 +1325,7 @@ xqSpaceChanged(uint32_t space_id)
  *  Associate an X11 screen with one or more CoreGraphics display IDs by copying
  *  the list into a private array. Free the previously copied array, if present.
  */
-void
+static void
 xqCopyDisplayIDs(ScreenPtr pScreen,
                  int displayCount, CGDirectDisplayID *displayIDs)
 {

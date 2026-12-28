@@ -54,6 +54,7 @@
 
 #include "xqRootless.h"
 #include "xqEvent.h"
+#include "xqFrame.h"
 #include "xqAccessibility.h"
 
 Bool

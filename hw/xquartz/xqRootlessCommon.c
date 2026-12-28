@@ -36,7 +36,6 @@
 #include <stddef.h>             /* For NULL */
 #include <limits.h>             /* For CHAR_BIT */
 
-#include "xqRootless.h"
 #include "xqFrame.h"
 #include "colormapst.h"
 

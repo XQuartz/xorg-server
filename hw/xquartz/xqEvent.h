@@ -29,14 +29,10 @@
 #ifndef __XQ_EVENT_H__
 #define __XQ_EVENT_H__
 
-#include <Xplugin.h>
-
-#include "windowstr.h"
+#include "darwinEvents.h"
+#include "inputstr.h"
 
 Bool
 xqEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
-
-WindowPtr
-xqGetXWindow(xp_window_id wid);
 
 #endif

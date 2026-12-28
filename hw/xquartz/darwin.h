@@ -72,7 +72,6 @@ extern DeviceIntPtr darwinTabletEraser;
 extern DeviceIntPtr darwinKeyboard;
 
 // User preferences
-extern int darwinMouseAccelChange;
 extern int darwinFakeButtons;
 extern int darwinFakeMouse2Mask;
 extern int darwinFakeMouse3Mask;
@@ -154,10 +153,6 @@ void
 xqInitInput(int argc, char **argv);
 void
 xqInitServer(int argc, char **argv, char **envp);
-void
-xqGiveUp(void);
-void
-xqProcessEvent(xEvent *xe);
 void
 xqUpdateScreens(void);
 

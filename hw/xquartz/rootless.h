@@ -35,6 +35,8 @@
 #ifndef _ROOTLESS_H
 #define _ROOTLESS_H
 
+#include <Xplugin.h>
+
 #include "rootlessConfig.h"
 #include "mi.h"
 #include "gcstruct.h"
@@ -43,8 +45,6 @@
    Each top-level rootless window has a one-to-one correspondence to a physical
    on-screen window. The physical window is referred to as a "frame".
  */
-
-typedef void *RootlessFrameID;
 
 /*
  * RootlessWindowRec
@@ -59,7 +59,7 @@ typedef struct _RootlessWindowRec {
     unsigned int borderWidth;
     int level;
 
-    RootlessFrameID wid;        // implementation specific frame id
+    xp_window_id wid;           // Xplugin window id of the frame
     WindowPtr win;              // underlying X window
 
     // Valid only when drawing (ie. is_drawing is set)
@@ -120,7 +120,7 @@ xqFrameCreate(RootlessWindowPtr pFrame, ScreenPtr pScreen, int newX, int newY, R
  *  wid         Frame id
  */
 void
-xqFrameDestroy(RootlessFrameID wid);
+xqFrameDestroy(xp_window_id wid);
 
 /*
  * Move a frame on screen.
@@ -131,7 +131,7 @@ xqFrameDestroy(RootlessFrameID wid);
  *  newX, newY  New position of the frame
  */
 void
-xqFrameMove(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY);
+xqFrameMove(xp_window_id wid, ScreenPtr pScreen, int newX, int newY);
 
 /*
  * Resize and move a frame.
@@ -147,7 +147,7 @@ xqFrameMove(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY);
  *  is used.
  */
 void
-xqFrameResize(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY, unsigned int newW,
+xqFrameResize(xp_window_id wid, ScreenPtr pScreen, int newX, int newY, unsigned int newW,
               unsigned int newH, unsigned int gravity);
 
 /*
@@ -156,11 +156,11 @@ xqFrameResize(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY, unsign
  *  mapped by setting their ordering.
  *
  *  wid         Frame id
- *  nextWid     Frame id of frame that is now above this one or NULL if this
+ *  nextWid     Frame id of frame that is now above this one or 0 if this
  *              frame is at the top.
  */
 void
-xqFrameRestack(RootlessFrameID wid, RootlessFrameID nextWid);
+xqFrameRestack(xp_window_id wid, xp_window_id nextWid);
 
 /*
  * Change frame's shape.
@@ -171,7 +171,7 @@ xqFrameRestack(RootlessFrameID wid, RootlessFrameID nextWid);
  *              or NULL if now unshaped.
  */
 void
-xqFrameReshape(RootlessFrameID wid, RegionPtr pNewShape);
+xqFrameReshape(xp_window_id wid, RegionPtr pNewShape);
 
 /*
  * Unmap a frame.
@@ -180,7 +180,7 @@ xqFrameReshape(RootlessFrameID wid, RegionPtr pNewShape);
  *  wid         Frame id
  */
 void
-xqFrameUnmap(RootlessFrameID wid);
+xqFrameUnmap(xp_window_id wid);
 
 /*
  * Start drawing to a frame.
@@ -191,7 +191,7 @@ xqFrameUnmap(RootlessFrameID wid);
  *  bytesPerRow Width in bytes of the backing buffer (returned)
  */
 void
-xqFrameStartDrawing(RootlessFrameID wid, char **pixelData, int *bytesPerRow);
+xqFrameStartDrawing(xp_window_id wid, char **pixelData, int *bytesPerRow);
 
 /*
  * Stop drawing to a frame.
@@ -202,7 +202,7 @@ xqFrameStartDrawing(RootlessFrameID wid, char **pixelData, int *bytesPerRow);
  *  flush       Flush drawing updates for this frame to the screen.
  */
 void
-xqFrameStopDrawing(RootlessFrameID wid, Bool flush);
+xqFrameStopDrawing(xp_window_id wid, Bool flush);
 
 /*
  * Flush drawing updates to the screen.
@@ -213,7 +213,7 @@ xqFrameStopDrawing(RootlessFrameID wid, Bool flush);
  *              coordinates. This is clipped to the window's clip.
  */
 void
-xqFrameUpdateRegion(RootlessFrameID wid, RegionPtr pDamage);
+xqFrameUpdateRegion(xp_window_id wid, RegionPtr pDamage);
 
 /*
  * Mark damaged rectangles as requiring redisplay to screen.
@@ -225,7 +225,7 @@ xqFrameUpdateRegion(RootlessFrameID wid, RegionPtr pDamage);
  *   shift_y
  */
 void
-xqFrameDamageRects(RootlessFrameID wid, int nrects, const BoxRec * rects, int shift_x, int shift_y);
+xqFrameDamageRects(xp_window_id wid, int nrects, const BoxRec * rects, int shift_x, int shift_y);
 
 /*
  * Switch the window associated with a frame.
@@ -261,13 +261,13 @@ xqFrameDoReorderWindow(RootlessWindowPtr pFrame);
  *  dx, dy      Number of pixels away to copy area
  */
 void
-xqFrameCopyWindow(RootlessFrameID wid, int dstNrects, const BoxRec * dstRects, int dx, int dy);
+xqFrameCopyWindow(xp_window_id wid, int dstNrects, const BoxRec * dstRects, int dx, int dy);
 
 void
-xqFrameHide(RootlessFrameID wid);
+xqFrameHide(xp_window_id wid);
 
 void
-xqFrameUpdateColormap(RootlessFrameID wid, ScreenPtr pScreen);
+xqFrameUpdateColormap(xp_window_id wid, ScreenPtr pScreen);
 
 /*
  * Initialize rootless mode on the given screen.
@@ -279,7 +279,7 @@ Bool RootlessInit(ScreenPtr pScreen);
  *
  *  create      If true and the window has no frame, attempt to create one
  */
-RootlessFrameID RootlessFrameForWindow(WindowPtr pWin, Bool create);
+xp_window_id RootlessFrameForWindow(WindowPtr pWin, Bool create);
 
 /*
  * Return the top-level parent of a window.

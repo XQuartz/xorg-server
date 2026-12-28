@@ -75,9 +75,6 @@ static Bool windows_hidden;
 
 #ifdef __APPLE__
 
-// XXX: identical to x_cvt_vptr_to_uint ?
-#define MAKE_WINDOW_ID(x)		((xp_window_id)((size_t)(x)))
-
 void
 RootlessNativeWindowStateChanged(WindowPtr pWin, unsigned int state)
 {
@@ -115,7 +112,7 @@ RootlessNativeWindowMoved(WindowPtr pWin)
     // The bounds below are the frame position, which a pending resize has not applied.
     RootlessFlushPendingResize(winRec);
 
-    if (xp_get_window_bounds(MAKE_WINDOW_ID(winRec->wid), &bounds) != Success)
+    if (xp_get_window_bounds(winRec->wid, &bounds) != Success)
         return;
 
     sx = pWin->drawable.pScreen->x + darwinMainScreenX;
@@ -415,7 +412,7 @@ RootlessEnsureFrame(WindowPtr pWin)
     winRec->is_reorder_pending = FALSE;
     winRec->is_resize_pending = FALSE;
     winRec->pixmap = NULL;
-    winRec->wid = NULL;
+    winRec->wid = 0;
     winRec->level = 0;
 
     SETWINREC(pWin, winRec);
@@ -506,7 +503,7 @@ RootlessRealizeWindow(WindowPtr pWin)
  *  Returns the frame ID for the physical window displaying the given window.
  *  If CREATE is true and the window has no frame, attempt to create one.
  */
-RootlessFrameID
+xp_window_id
 RootlessFrameForWindow(WindowPtr pWin, Bool create)
 {
     WindowPtr pTopWin;
@@ -514,7 +511,7 @@ RootlessFrameForWindow(WindowPtr pWin, Bool create)
 
     pTopWin = TopLevelParent(pWin);
     if (pTopWin == NULL)
-        return NULL;
+        return 0;
 
     winRec = WINREC(pTopWin);
 
@@ -523,7 +520,7 @@ RootlessFrameForWindow(WindowPtr pWin, Bool create)
     }
 
     if (winRec == NULL)
-        return NULL;
+        return 0;
 
     // Callers pass the frame to Xplugin, so it needs its real size.
     RootlessFlushPendingResize(winRec);
@@ -574,7 +571,7 @@ RootlessReorderWindow(WindowPtr pWin)
         !windows_hidden) {
         WindowPtr newPrevW;
         RootlessWindowRec *newPrev;
-        RootlessFrameID newPrevID;
+        xp_window_id newPrevID;
 
         /* Check if the frame code wants the frame to not be reordered
            even though the X11 window is restacked. This can be useful if

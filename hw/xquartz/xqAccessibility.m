@@ -183,7 +183,7 @@ frame_native_id(WindowPtr pTop, uint32_t *native_id)
 
     if (!winRec || !winRec->wid)
         return FALSE;
-    if (xp_get_native_window(x_cvt_vptr_to_uint(winRec->wid), &id) != Success)
+    if (xp_get_native_window(winRec->wid, &id) != Success)
         return FALSE;
     *native_id = id;
     return TRUE;

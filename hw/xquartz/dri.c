@@ -277,7 +277,7 @@ CreateSurfaceForWindow(ScreenPtr pScreen, WindowPtr pWin,
         pDRIDrawablePriv->notifiers = NULL;
 
         /* find the physical window */
-        wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWin, TRUE));
+        wid = RootlessFrameForWindow(pWin, TRUE);
 
         if (wid == 0) {
             ErrorF("%s: RootlessFrameForWindow returned 0 for window 0x%x "

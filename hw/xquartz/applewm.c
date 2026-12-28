@@ -351,7 +351,7 @@ xqSetWindowLevel(WindowPtr pWin, int level)
         return BadValue;
     }
 
-    wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWin, TRUE));
+    wid = RootlessFrameForWindow(pWin, TRUE);
     if (wid == 0)
         return BadWindow;
 
@@ -383,13 +383,13 @@ xqAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
     xp_window_id child_wid, parent_wid;
     xp_window_changes wc;
 
-    child_wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWinChild, TRUE));
+    child_wid = RootlessFrameForWindow(pWinChild, TRUE);
     if (child_wid == 0)
         return BadWindow;
 
     if (pWinParent) {
         parent_wid =
-            x_cvt_vptr_to_uint(RootlessFrameForWindow(pWinParent, TRUE));
+            RootlessFrameForWindow(pWinParent, TRUE);
         if (parent_wid == 0)
             return BadWindow;
     }
@@ -438,7 +438,7 @@ xqFrameDraw(WindowPtr pWin,
     xp_window_id wid;
     xp_error err;
 
-    wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWin, FALSE));
+    wid = RootlessFrameForWindow(pWin, FALSE);
     if (wid == 0)
         return BadWindow;
 

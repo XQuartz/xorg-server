@@ -2189,7 +2189,7 @@ DoGetImage(ClientPtr client, int format, Drawable drawable,
             PixmapPtr pPix = (*pDraw->pScreen->GetWindowPixmap) (pWin);
 
             pBoundingDraw = &pPix->drawable;
-#if defined(COMPOSITE) || defined(ROOTLESS)
+#ifdef COMPOSITE
             relx -= pPix->screen_x;
             rely -= pPix->screen_y;
 #endif

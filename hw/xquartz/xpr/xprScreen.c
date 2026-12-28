@@ -59,9 +59,6 @@
  * for now.. */
 #define XP_NO_DEFERRED_UPDATES 8
 
-// Name of GLX bundle for native OpenGL
-static const char *xprOpenGLBundle = "glxCGL.bundle";
-
 /*
  * eventHandler
  *  Callback handler for Xplugin events.
@@ -195,7 +192,7 @@ displayScreenBounds(CGDirectDisplayID id)
  *  Add a single virtual screen encompassing all the physical screens
  *  with PseudoramiX.
  */
-static void
+void
 xprAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
                          ScreenPtr pScreen)
 {
@@ -269,7 +266,7 @@ xprAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
  * xprDisplayInit
  *  Find number of CoreGraphics displays and initialize Xplugin.
  */
-static void
+void
 xprDisplayInit(void)
 {
     CGDisplayCount displayCount;
@@ -313,7 +310,7 @@ xprDisplayInit(void)
  * xprAddScreen
  *  Init the framebuffer and record pixmap parameters for the screen.
  */
-static Bool
+Bool
 xprAddScreen(int index, ScreenPtr pScreen)
 {
     DarwinFramebufferPtr dfb = SCREEN_PRIV(pScreen);
@@ -412,7 +409,7 @@ have_depth:
  * xprSetupScreen
  *  Setup the screen for rootless access.
  */
-static Bool
+Bool
 xprSetupScreen(int index, ScreenPtr pScreen)
 {
 #ifdef DAMAGE
@@ -433,7 +430,7 @@ xprSetupScreen(int index, ScreenPtr pScreen)
  * xprUpdateScreen
  *  Update screen after configuration change.
  */
-static void
+void
 xprUpdateScreen(ScreenPtr pScreen)
 {
     rootlessGlobalOffsetX = darwinMainScreenX;
@@ -449,7 +446,7 @@ xprUpdateScreen(ScreenPtr pScreen)
  * xprInitInput
  *  Finalize xpr specific setup.
  */
-static void
+void
 xprInitInput(int argc, char **argv)
 {
     int i;
@@ -459,37 +456,4 @@ xprInitInput(int argc, char **argv)
 
     for (i = 0; i < screenInfo.numScreens; i++)
         AppleWMSetScreenOrigin(screenInfo.screens[i]->root);
-}
-
-/*
- * Quartz display mode function list.
- */
-static QuartzModeProcsRec xprModeProcs = {
-    xprDisplayInit,
-    xprAddScreen,
-    xprSetupScreen,
-    xprInitInput,
-    QuartzInitCursor,
-    QuartzSuspendXCursor,
-    QuartzResumeXCursor,
-    xprAddPseudoramiXScreens,
-    xprUpdateScreen,
-    xprIsX11Window,
-    xprHideWindows,
-    RootlessFrameForWindow,
-    TopLevelParent,
-    DRICreateSurface,
-    DRIDestroySurface
-};
-
-/*
- * QuartzModeBundleInit
- *  Initialize the display mode bundle after loading.
- */
-Bool
-QuartzModeBundleInit(void)
-{
-    quartzProcs = &xprModeProcs;
-    quartzOpenGLBundle = xprOpenGLBundle;
-    return TRUE;
 }

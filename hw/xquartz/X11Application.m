@@ -223,11 +223,6 @@ struct message_struct {
     NSObject *arg;
 };
 
-/* Quartz mode initialization routine. This is often dynamically loaded
-   but is statically linked into this X server. */
-Bool
-QuartzModeBundleInit(void);
-
 - (void) dealloc
 {
     self.controller = nil;
@@ -372,7 +367,7 @@ QuartzModeBundleInit(void);
             /* Must be an X window. Tell appkit windows to resign main/key */
             for_appkit = NO;
 
-            if (!x_active && quartzProcs->IsX11Window([e windowNumber])) {
+            if (!x_active && xprIsX11Window([e windowNumber])) {
                 if ([self respondsToSelector:@selector(_setKeyWindow:)] && [self respondsToSelector:@selector(_setMainWindow:)]) {
                     NSWindow *keyWindow = [self keyWindow];
                     if (keyWindow) {
@@ -601,7 +596,7 @@ x11_front_window_id(void)
         int num = 0;
 
         if (numRef != NULL && CFNumberGetValue(numRef, kCFNumberIntType, &num)
-            && quartzProcs->IsX11Window(num)) {
+            && xprIsX11Window(num)) {
             ret = (xp_native_window_id)num;
             break;
         }
@@ -1345,12 +1340,6 @@ X11ApplicationMain(int argc, char **argv, char **envp)
                                                        name:name
                                                      object:nil];
         }
-
-        /*
-         * The xpr Quartz mode is statically linked into this server.
-         * Initialize all the Quartz functions.
-         */
-        QuartzModeBundleInit();
 
         /* Calculate the height of the menubar so we can avoid it. */
         RefreshMenuBarHeight(NO);

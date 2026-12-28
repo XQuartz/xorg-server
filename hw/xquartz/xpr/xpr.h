@@ -39,29 +39,14 @@
 #undef DEBUG_LOG
 #define DEBUG_LOG(msg, args ...) ASL_LOG(ASL_LEVEL_DEBUG, "xpr", msg, ## args)
 
-Bool
-QuartzModeBundleInit(void);
-
 void
 AppleDRIExtensionInit(void);
 void
 xprAppleWMInit(void);
 Bool
 xprInit(ScreenPtr pScreen);
-Bool
-xprIsX11Window(int windowNumber);
 WindowPtr
 xprGetXWindow(xp_window_id wid);
-
-void
-xprHideWindows(Bool hide);
-
-Bool
-QuartzInitCursor(ScreenPtr pScreen);
-void
-QuartzSuspendXCursor(ScreenPtr pScreen);
-void
-QuartzResumeXCursor(ScreenPtr pScreen);
 
 /* If we are rooted, we need the root window and desktop levels to be below
  * the menubar (24) but above native windows.  Normal window level is 0.

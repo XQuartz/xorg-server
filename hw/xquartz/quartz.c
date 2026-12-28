@@ -82,8 +82,6 @@ void objc_autoreleasePoolPop(void * _Nonnull context);
 
 DevPrivateKeyRec quartzScreenKeyRec;
 int aquaMenuBarHeight = 0;
-QuartzModeProcsPtr quartzProcs = NULL;
-const char             *quartzOpenGLBundle = NULL;
 
 /* These are initialized by X11Application with default values set in NSUserDefaults+XQuartzDefaults */
 Bool XQuartzFullscreenDisableHotkeys;
@@ -124,7 +122,7 @@ QuartzAddScreen(int index,
 #endif /* __clang_analyzer__ */
 
     // do Quartz mode specific initialization
-    return quartzProcs->AddScreen(index, pScreen);
+    return xprAddScreen(index, pScreen);
 }
 
 /*
@@ -136,11 +134,11 @@ QuartzSetupScreen(int index,
                   ScreenPtr pScreen)
 {
     // do Quartz mode specific setup
-    if (!quartzProcs->SetupScreen(index, pScreen))
+    if (!xprSetupScreen(index, pScreen))
         return FALSE;
 
     // setup cursor support
-    if (!quartzProcs->InitCursor(pScreen))
+    if (!QuartzInitCursor(pScreen))
         return FALSE;
 
 #if defined(RANDR)
@@ -217,8 +215,8 @@ QuartzInitOutput(int argc,
     if (!dixRegisterPrivateKey(&quartzScreenKeyRec, PRIVATE_SCREEN, 0))
         FatalError("Failed to alloc quartz screen private.\n");
 
-    // Do display mode specific initialization
-    quartzProcs->DisplayInit();
+    // Initialize the display
+    xprDisplayInit();
 
     QuartzAccessibilityInit();
 }
@@ -233,9 +231,8 @@ QuartzInitInput(int argc,
 {
     X11ApplicationSetCanQuit(0);
     X11ApplicationServerReady();
-    // Do final display mode specific initialization before handling events
-    if (quartzProcs->InitInput)
-        quartzProcs->InitInput(argc, argv);
+    // Do final display initialization before handling events
+    xprInitInput(argc, argv);
 }
 
 void
@@ -262,7 +259,7 @@ QuartzUpdateScreens(void)
     pScreen = screenInfo.screens[0];
 
     PseudoramiXResetScreens();
-    quartzProcs->AddPseudoramiXScreens(&x, &y, &width, &height, pScreen);
+    xprAddPseudoramiXScreens(&x, &y, &width, &height, pScreen);
 
     pScreen->x = x;
     pScreen->y = y;
@@ -313,7 +310,7 @@ QuartzUpdateScreens(void)
     e.u.configureNotify.override = pRoot->overrideRedirect;
     DeliverEvents(pRoot, &e, 1, NullWindow);
 
-    quartzProcs->UpdateScreen(pScreen);
+    xprUpdateScreen(pScreen);
 
     /* PaintWindow needs to be called after RootlessUpdateScreenPixmap (from xprUpdateScreen) */
     pScreen->PaintWindow(pRoot, &pRoot->borderClip, PW_BACKGROUND);
@@ -463,7 +460,7 @@ QuartzShow(void)
     XQuartzServerVisible = TRUE;
     for (i = 0; i < screenInfo.numScreens; i++) {
         if (screenInfo.screens[i]) {
-            quartzProcs->ResumeScreen(screenInfo.screens[i]);
+            QuartzResumeXCursor(screenInfo.screens[i]);
         }
     }
 
@@ -485,7 +482,7 @@ QuartzHide(void)
     if (XQuartzServerVisible) {
         for (i = 0; i < screenInfo.numScreens; i++) {
             if (screenInfo.screens[i]) {
-                quartzProcs->SuspendScreen(screenInfo.screens[i]);
+                QuartzSuspendXCursor(screenInfo.screens[i]);
             }
         }
     }

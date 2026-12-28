@@ -298,7 +298,6 @@ attach(__GLXAquaContext *context, __GLXAquaDrawable *draw)
     }
 
     if (draw->sid == 0) {
-        //if (!quartzProcs->CreateSurface(pDraw->pScreen, pDraw->id, pDraw,
         if (!DRICreateSurface(pDraw->pScreen, pDraw->id, pDraw,
                               0, &draw->sid, NULL,
                               surface_notify, draw)) {
@@ -316,7 +315,6 @@ attach(__GLXAquaContext *context, __GLXAquaDrawable *draw)
         if (xp_err != Success) {
             ErrorF("%s: xp_attach_gl_context(ctx %p, sid 0x%x) failed: %d\n",
                    __func__, context->ctx, (unsigned int)draw->sid, xp_err);
-            //quartzProcs->DestroySurface(pDraw->pScreen, pDraw->id, pDraw,
             DRIDestroySurface(pDraw->pScreen, pDraw->id, pDraw,
                               surface_notify, draw);
             if (surface_hash != NULL)

@@ -624,14 +624,12 @@ DarwinAdjustScreenOrigins(ScreenInfo *pScreenInfo)
  * InitOutput
  *  Initialize screenInfo for all actually accessible framebuffers.
  *
- *  The display mode dependent code gets called three times. The mode
- *  specific InitOutput routines are expected to discover the number
- *  of potentially useful screens and cache routes to them internally.
- *  Inside DarwinScreenInit are two other mode specific calls.
- *  A mode specific AddScreen routine is called for each screen to
- *  actually initialize the screen with the ScreenPtr structure.
- *  After other screen setup has been done, a mode specific
- *  SetupScreen function can be called to finalize screen setup.
+ *  QuartzInitOutput() discovers the number of potentially useful screens
+ *  and caches routes to them internally.
+ *  Inside DarwinScreenInit, QuartzAddScreen() initializes each screen with
+ *  the ScreenPtr structure.
+ *  After other screen setup has been done, QuartzSetupScreen() finalizes
+ *  screen setup.
  */
 void
 InitOutput(ScreenInfo *pScreenInfo, int argc, char **argv)

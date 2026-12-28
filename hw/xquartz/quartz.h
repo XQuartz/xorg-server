@@ -1,8 +1,7 @@
 /*
  * quartz.h
  *
- * External interface of the Quartz display modes seen by the generic, mode
- * independent parts of the Darwin X server.
+ * External interface of the Quartz screen and display code of the Darwin X server.
  *
  * Copyright (c) 2002-2012 Apple Inc. All rights reserved.
  * Copyright (c) 2001-2003 Greg Parker and Torrey T. Lyons.
@@ -41,83 +40,33 @@
 #include "window.h"
 #include "pixmap.h"
 
-/*------------------------------------------
-   Quartz display mode function types
-   ------------------------------------------*/
-
 /*
- * Display mode initialization
+ * Screen functions
  */
-typedef void (*DisplayInitProc)(void);
-typedef Bool (*AddScreenProc)(int index, ScreenPtr pScreen);
-typedef Bool (*SetupScreenProc)(int index, ScreenPtr pScreen);
-typedef void (*InitInputProc)(int argc, char **argv);
+void
+xprDisplayInit(void);
+Bool
+xprAddScreen(int index, ScreenPtr pScreen);
+Bool
+xprSetupScreen(int index, ScreenPtr pScreen);
+void
+xprInitInput(int argc, char **argv);
+void
+xprAddPseudoramiXScreens(int *x, int *y, int *width, int *height, ScreenPtr pScreen);
+void
+xprUpdateScreen(ScreenPtr pScreen);
+Bool
+xprIsX11Window(int windowNumber);
 
 /*
  * Cursor functions
  */
-typedef Bool (*InitCursorProc)(ScreenPtr pScreen);
-
-/*
- * Suspend and resume X11 activity
- */
-typedef void (*SuspendScreenProc)(ScreenPtr pScreen);
-typedef void (*ResumeScreenProc)(ScreenPtr pScreen);
-
-/*
- * Screen state change support
- */
-typedef void (*AddPseudoramiXScreensProc)
-    (int *x, int *y, int *width, int *height, ScreenPtr pScreen);
-typedef void (*UpdateScreenProc)(ScreenPtr pScreen);
-
-/*
- * Rootless helper functions
- */
-typedef Bool (*IsX11WindowProc)(int windowNumber);
-typedef void (*HideWindowsProc)(Bool hide);
-
-/*
- * Rootless functions for optional export to GLX layer
- */
-typedef void * (*FrameForWindowProc)(WindowPtr pWin, Bool create);
-typedef WindowPtr (*TopLevelParentProc)(WindowPtr pWindow);
-typedef Bool (*CreateSurfaceProc)
-    (ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
-    unsigned int client_id, unsigned int *surface_id,
-    unsigned int key[2], void (*notify)(void *arg, void *data),
-    void *notify_data);
-typedef Bool (*DestroySurfaceProc)
-    (ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
-    void (*notify)(void *arg, void *data), void *notify_data);
-
-/*
- * Quartz display mode function list
- */
-typedef struct _QuartzModeProcs {
-    DisplayInitProc DisplayInit;
-    AddScreenProc AddScreen;
-    SetupScreenProc SetupScreen;
-    InitInputProc InitInput;
-
-    InitCursorProc InitCursor;
-
-    SuspendScreenProc SuspendScreen;
-    ResumeScreenProc ResumeScreen;
-
-    AddPseudoramiXScreensProc AddPseudoramiXScreens;
-    UpdateScreenProc UpdateScreen;
-
-    IsX11WindowProc IsX11Window;
-    HideWindowsProc HideWindows;
-
-    FrameForWindowProc FrameForWindow;
-    TopLevelParentProc TopLevelParent;
-    CreateSurfaceProc CreateSurface;
-    DestroySurfaceProc DestroySurface;
-} QuartzModeProcsRec, *QuartzModeProcsPtr;
-
-extern QuartzModeProcsPtr quartzProcs;
+Bool
+QuartzInitCursor(ScreenPtr pScreen);
+void
+QuartzSuspendXCursor(ScreenPtr pScreen);
+void
+QuartzResumeXCursor(ScreenPtr pScreen);
 
 extern Bool XQuartzFullscreenVisible; /* Are the windows visible (predicated on !rootless) */
 extern Bool XQuartzServerVisible;     /* Is the server visible ... TODO: Refactor to "active" */
@@ -134,9 +83,6 @@ extern int32_t XQuartzShieldingWindowLevel; /* CGShieldingWindowLevel() or 0 */
 extern DevPrivateKeyRec quartzScreenKeyRec;
 #define quartzScreenKey (&quartzScreenKeyRec)
 extern int aquaMenuBarHeight;
-
-// Name of GLX bundle for native OpenGL
-extern const char      *quartzOpenGLBundle;
 
 Bool
 QuartzAddScreen(int index, ScreenPtr pScreen);

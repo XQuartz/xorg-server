@@ -27,6 +27,7 @@
 #endif
 
 #include "cdp.h"
+#include "cdpFullscreen.h"
 #include "darwin.h"
 #include "darwinEvents.h"
 #include "dix.h"
@@ -48,6 +49,9 @@
 
 /* Main-thread only: mutated on orderFront:/destroy, read by AppKit event handlers. */
 static NSMutableSet<NSNumber *> *gCdpWindowNumbers = nil;
+
+/* Main-thread only: live XQuartzCDPWindow instances in bottom-to-top Z-order. */
+static NSMutableArray<XQuartzCDPWindow *> *gCdpMainWindows = nil;
 
 /* X11-thread only: weak set of live windows for style refreshes. */
 static NSHashTable<XQuartzCDPWindow *> *gCdpLiveWindows = nil;
@@ -96,6 +100,15 @@ cdpUntrackWindowNumber(NSInteger windowNumber)
         return;
 
     [gCdpWindowNumbers removeObject:@(windowNumber)];
+}
+
+void
+cdpFrameTrackExternalWindowNumber(NSInteger windowNumber, BOOL add)
+{
+    if (add)
+        cdpTrackWindowNumber(windowNumber);
+    else
+        cdpUntrackWindowNumber(windowNumber);
 }
 
 Bool
@@ -297,7 +310,17 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
 /* Main-thread only */
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) CALayer *surfaceLayer;
+@property (nonatomic, strong) CALayer *titlebarLayer;
+@property (nonatomic, strong) CATextLayer *titlebarTextLayer;
 @property (nonatomic, assign) BOOL destroyed;
+@property (nonatomic, assign) BOOL inFullscreenHost;
+@property (nonatomic, assign) BOOL lastMapped;
+@property (nonatomic, assign) int lastRootX;
+@property (nonatomic, assign) int lastRootY;
+@property (nonatomic, assign) unsigned int lastRootW;
+@property (nonatomic, assign) unsigned int lastRootH;
+@property (nonatomic, assign) NSWindowStyleMask lastStyleMask;
+@property (nonatomic, copy) NSString *lastTitle;
 
 /* X11-thread only */
 @property (nonatomic, assign) WindowPtr xWin;
@@ -347,6 +370,17 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
     if (self.window || self.destroyed)
         return;
 
+    _lastRootX = x;
+    _lastRootY = y;
+    _lastRootW = w;
+    _lastRootH = h;
+    _lastStyleMask = mask;
+    _lastMapped = mapped;
+    if (!gCdpMainWindows)
+        gCdpMainWindows = [NSMutableArray array];
+    if (![gCdpMainWindows containsObject:self])
+        [gCdpMainWindows addObject:self];
+
     NSRect contentRect = cdpX11RectToCocoa(x, y, w, h, cdpPrimaryScreenHeight());
     NSWindow *nsWin = [[NSWindow alloc] initWithContentRect:contentRect
                                                   styleMask:mask
@@ -374,15 +408,100 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
     self.window = nsWin;
     self.surfaceLayer = surfaceLayer;
 
-    if (mapped) {
+    CALayer *hostLayer = cdpFullscreenIsActive() ? cdpFullscreenHostLayer() : nil;
+    if (hostLayer) {
+        self.inFullscreenHost = YES;
+        if (mapped)
+            [self syncFullscreenLayersInHost:hostLayer hostHeight:cdpFullscreenHostHeight()];
+    } else if (mapped) {
         [nsWin orderFront:nil];
         cdpTrackWindowNumber(nsWin.windowNumber);
     }
 }
 
+- (void)removeTitlebarLayerOnMain
+{
+    if (self.titlebarLayer) {
+        [self.titlebarLayer removeFromSuperlayer];
+        self.titlebarLayer = nil;
+        self.titlebarTextLayer = nil;
+    }
+}
+
+- (void)syncFullscreenLayersInHost:(CALayer *)hostLayer hostHeight:(CGFloat)hostHeight
+{
+    if (self.destroyed || !self.surfaceLayer || !hostLayer)
+        return;
+
+    if (!self.lastMapped) {
+        [self.surfaceLayer removeFromSuperlayer];
+        [self removeTitlebarLayerOnMain];
+        return;
+    }
+
+    CGRect surfaceFrame = cdpFullscreenSurfaceFrame(self.lastRootX, self.lastRootY,
+                                                    self.lastRootW, self.lastRootH,
+                                                    hostHeight);
+    self.surfaceLayer.contentsScale = 1.0;
+    self.surfaceLayer.frame = surfaceFrame;
+    if (self.surfaceLayer.superlayer != hostLayer)
+        [hostLayer addSublayer:self.surfaceLayer];
+
+    BOOL titled = (self.lastStyleMask != NSWindowStyleMaskBorderless);
+    if (!titled) {
+        [self removeTitlebarLayerOnMain];
+        return;
+    }
+
+    /* shortcut: visual overlay titlebar CALayer; interactive drag/close hit-test deferred */
+    if (!self.titlebarLayer) {
+        CALayer *bar = [CALayer layer];
+        bar.backgroundColor = NSColor.windowBackgroundColor.CGColor;
+        bar.borderColor = NSColor.gridColor.CGColor;
+        bar.borderWidth = 0.5;
+        bar.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+        bar.cornerRadius = 6.0;
+
+        CATextLayer *text = [CATextLayer layer];
+        text.alignmentMode = kCAAlignmentCenter;
+        text.truncationMode = kCATruncationEnd;
+        text.fontSize = 12.0;
+        text.foregroundColor = NSColor.labelColor.CGColor;
+        text.contentsScale = 2.0;
+        [bar addSublayer:text];
+
+        self.titlebarLayer = bar;
+        self.titlebarTextLayer = text;
+    }
+
+    CGRect barFrame = cdpFullscreenTitlebarFrame(surfaceFrame, CDP_FULLSCREEN_TITLEBAR_HEIGHT);
+    self.titlebarLayer.frame = barFrame;
+    self.titlebarTextLayer.frame = CGRectMake(8.0, 4.0,
+                                              barFrame.size.width > 16.0 ? barFrame.size.width - 16.0 : 0.0,
+                                              barFrame.size.height - 6.0);
+    self.titlebarTextLayer.string = self.lastTitle ?: @"";
+    if (self.titlebarLayer.superlayer != hostLayer)
+        [hostLayer addSublayer:self.titlebarLayer];
+}
+
 - (void)applyFrameOnMainWithRectX:(int)x y:(int)y width:(unsigned int)w height:(unsigned int)h
 {
-    if (self.destroyed || !self.window || self.window.inLiveResize)
+    if (self.destroyed || !self.window)
+        return;
+
+    self.lastRootX = x;
+    self.lastRootY = y;
+    self.lastRootW = w;
+    self.lastRootH = h;
+
+    if (self.inFullscreenHost) {
+        CALayer *hostLayer = cdpFullscreenHostLayer();
+        if (hostLayer)
+            [self syncFullscreenLayersInHost:hostLayer hostHeight:cdpFullscreenHostHeight()];
+        return;
+    }
+
+    if (self.window.inLiveResize)
         return;
 
     NSRect contentRect = cdpX11RectToCocoa(x, y, w, h, cdpPrimaryScreenHeight());
@@ -409,7 +528,18 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
 
 - (void)applyStyleMaskOnMain:(NSWindowStyleMask)newMask
 {
-    if (self.destroyed || !self.window || self.window.styleMask == newMask)
+    if (self.destroyed || !self.window)
+        return;
+
+    self.lastStyleMask = newMask;
+    if (self.inFullscreenHost) {
+        CALayer *hostLayer = cdpFullscreenHostLayer();
+        if (hostLayer)
+            [self syncFullscreenLayersInHost:hostLayer hostHeight:cdpFullscreenHostHeight()];
+        return;
+    }
+
+    if (self.window.styleMask == newMask)
         return;
 
     BOOL prevSuppress = _suppressDelegateUpdates;
@@ -434,7 +564,10 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
     if (self.destroyed || !self.window)
         return;
 
-    self.window.title = title ?: @"";
+    self.lastTitle = title ?: @"";
+    self.window.title = self.lastTitle;
+    if (self.titlebarTextLayer)
+        self.titlebarTextLayer.string = self.lastTitle;
 }
 
 - (void)dispatchConfigureToX11IncludeSize:(BOOL)includeSize
@@ -631,9 +764,11 @@ cdpFrameDestroyWindow(RootcompWindowPtr pRcWin)
             win.window.delegate = nil;
         }
         [win.window orderOut:nil];
+        [win removeTitlebarLayerOnMain];
         [win.surfaceLayer removeFromSuperlayer];
         win.surfaceLayer = nil;
         win.window = nil;
+        [gCdpMainWindows removeObject:win];
     });
 }
 
@@ -647,7 +782,13 @@ cdpFrameUnrealizeWindow(RootcompWindowPtr pRcWin)
     win.mapped = NO;
     win.pendingOrderFront = NO;
     XQuartzPerformOnMainThread(^{
-        [win.window orderOut:nil];
+        win.lastMapped = NO;
+        if (win.inFullscreenHost) {
+            [win.surfaceLayer removeFromSuperlayer];
+            [win removeTitlebarLayerOnMain];
+        } else {
+            [win.window orderOut:nil];
+        }
     });
 }
 
@@ -744,7 +885,31 @@ cdpFrameRestackWindow(RootcompWindowPtr pRcWin, WindowPtr pOldNextSib)
                                  : nil;
 
     XQuartzPerformOnMainThread(^{
-        if (win.destroyed || !win.window || !win.window.isVisible)
+        if (win.destroyed || !win.window)
+            return;
+        if (win.inFullscreenHost) {
+            CALayer *hostLayer = cdpFullscreenHostLayer();
+            if (!hostLayer || !win.lastMapped || !win.surfaceLayer)
+                return;
+            [gCdpMainWindows removeObject:win];
+            if (belowWin && [gCdpMainWindows containsObject:belowWin]) {
+                NSUInteger idx = [gCdpMainWindows indexOfObject:belowWin];
+                [gCdpMainWindows insertObject:win atIndex:idx + 1];
+            } else if (!hasNextSib) {
+                [gCdpMainWindows insertObject:win atIndex:0];
+            } else {
+                [gCdpMainWindows addObject:win];
+            }
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            for (XQuartzCDPWindow *entry in gCdpMainWindows) {
+                if (entry.lastMapped)
+                    [entry syncFullscreenLayersInHost:hostLayer hostHeight:cdpFullscreenHostHeight()];
+            }
+            [CATransaction commit];
+            return;
+        }
+        if (!win.window.isVisible)
             return;
         if (belowWin && belowWin.window && belowWin.window.isVisible)
             [win.window orderWindow:NSWindowAbove relativeTo:belowWin.window.windowNumber];
@@ -880,13 +1045,21 @@ cdpFrameFlushBatch(void)
                 }
                 if ((mask & CDP_DIRTY_DAMAGE) && surface) {
                     if (orderFront) {
-                        [win.window orderFront:nil];
-                        cdpTrackWindowNumber(win.window.windowNumber);
+                        win.lastMapped = YES;
+                        if (win.inFullscreenHost) {
+                            CALayer *hostLayer = cdpFullscreenHostLayer();
+                            if (hostLayer)
+                                [win syncFullscreenLayersInHost:hostLayer hostHeight:cdpFullscreenHostHeight()];
+                        } else {
+                            [win.window orderFront:nil];
+                            cdpTrackWindowNumber(win.window.windowNumber);
+                        }
                     }
                     CALayer *layer = win.surfaceLayer;
                     if (layer) {
                         layer.contentsScale = 1.0;
-                        layer.frame = win.window.contentView.bounds;
+                        if (!win.inFullscreenHost)
+                            layer.frame = win.window.contentView.bounds;
                         /* Required so CoreAnimation re-samples the same IOSurfaceRef after seed bump. */
                         layer.contents = nil;
                         layer.contents = (__bridge id)surface;
@@ -937,7 +1110,69 @@ cdpFrameCloseScreen(ScreenPtr pScreen)
         free(pCdp);
     }
 
+    cdpFullscreenClearGeneration();
     return origClose ? origClose(pScreen) : TRUE;
+}
+
+void
+cdpFrameAttachAllToFullscreenHost(CALayer *hostLayer, CGFloat hostHeight)
+{
+    if (!hostLayer)
+        return;
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    for (XQuartzCDPWindow *win in [gCdpMainWindows copy]) {
+        if (win.destroyed)
+            continue;
+        win.inFullscreenHost = YES;
+        if (win.window) {
+            cdpUntrackWindowNumber(win.window.windowNumber);
+            [win.window orderOut:nil];
+        }
+        [win syncFullscreenLayersInHost:hostLayer hostHeight:hostHeight];
+    }
+    [CATransaction commit];
+}
+
+void
+cdpFrameLayoutFullscreenHost(CALayer *hostLayer, CGFloat hostHeight)
+{
+    if (!hostLayer)
+        return;
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    for (XQuartzCDPWindow *win in [gCdpMainWindows copy]) {
+        if (win.destroyed || !win.inFullscreenHost)
+            continue;
+        [win syncFullscreenLayersInHost:hostLayer hostHeight:hostHeight];
+    }
+    [CATransaction commit];
+}
+
+void
+cdpFrameDetachAllFromFullscreenHost(void)
+{
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    for (XQuartzCDPWindow *win in [gCdpMainWindows copy]) {
+        if (win.destroyed || !win.inFullscreenHost)
+            continue;
+        win.inFullscreenHost = NO;
+        [win removeTitlebarLayerOnMain];
+        if (win.surfaceLayer && win.window && win.window.contentView.layer) {
+            win.surfaceLayer.contentsScale = 1.0;
+            win.surfaceLayer.frame = win.window.contentView.bounds;
+            if (win.surfaceLayer.superlayer != win.window.contentView.layer)
+                [win.window.contentView.layer addSublayer:win.surfaceLayer];
+        }
+        if (win.lastMapped && win.window) {
+            [win.window orderFront:nil];
+            cdpTrackWindowNumber(win.window.windowNumber);
+        }
+    }
+    [CATransaction commit];
 }
 
 Bool

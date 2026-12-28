@@ -41,6 +41,7 @@ AppleWMExtensionInit(AppleWMProcsPtr procsPtr)
 Bool XQuartzIsRootless = FALSE;
 Bool XQuartzRootlessDefault = TRUE;
 Bool XQuartzInternalWMEnabled = TRUE;
+Bool XQuartzFullscreenVisible = FALSE;
 DevPrivateKeyRec darwinScreenKeyRec;
 int darwinScreensFound = 0;
 int darwinDesiredDepth = 24;
@@ -96,6 +97,7 @@ void CloseInput(void) {}
 void InitExtensions(int argc, char *argv[]) { (void)argc; (void)argv; }
 void InitInput(int argc, char *argv[]) { (void)argc; (void)argv; }
 void InitOutput(ScreenInfo *pScreenInfo, int argc, char *argv[]) { (void)pScreenInfo; (void)argc; (void)argv; }
+void QuartzUpdateScreens(void) {}
 QuartzDisplayInfo *
 QuartzEnumerateDisplays(ScreenPtr pScreen, int *outCount,
                         int *outX, int *outY, int *outWidth, int *outHeight)

@@ -6,6 +6,7 @@ libXquartzCdp = static_library('XquartzCdp',
      'cdpAppleWM.m',
      'cdpCursor.m',
      'cdpFrame.m',
+     'cdpFullscreen.m',
      'cdpPixmap.m',
      'cdpScreen.m',
      'cdpWM.m',
@@ -88,4 +89,14 @@ if get_option('tests')
         link_with: cdp_test_libs,
     )
     test('cdp-wm', cdp_wm_test, suite: 'xquartz')
+
+    cdp_fullscreen_test = executable('cdp-fullscreen-test',
+        ['test/cdp-fullscreen-test.m'] + cdp_test_sources,
+        include_directories: [inc, '..', '../../../pseudoramiX', top_dir_inc],
+        c_args: [bundle_id_def, '-DXQUARTZ'],
+        objc_args: [bundle_id_def, '-DXQUARTZ', '-fobjc-arc'],
+        dependencies: cdp_test_deps,
+        link_with: cdp_test_libs,
+    )
+    test('cdp-fullscreen', cdp_fullscreen_test, suite: 'xquartz')
 endif

@@ -27,6 +27,7 @@
 #endif
 
 #include "cdp.h"
+#include "cdpFullscreen.h"
 #include "darwin.h"
 #ifdef DAMAGE
 #include "damage.h"
@@ -159,6 +160,24 @@ cdpUpdateScreen(ScreenPtr pScreen)
     cdpFrameRepositionAllWindows();
 }
 
+static void
+cdpSetRootless(Bool state)
+{
+    if (state)
+        cdpFullscreenExit();
+    else
+        cdpFullscreenEnter();
+}
+
+static void
+cdpShowFullscreen(Bool state)
+{
+    if (state)
+        cdpFullscreenEnter();
+    else
+        cdpFullscreenExit();
+}
+
 const QuartzModeProcsRec cdpModeProcs = {
     .DisplayInit = cdpDisplayInit,
     .AddScreen = cdpAddScreen,
@@ -170,6 +189,8 @@ const QuartzModeProcsRec cdpModeProcs = {
     .UpdateScreen = cdpUpdateScreen,
     .IsX11Window = cdpIsX11Window,
     .IsPointInX11Window = cdpIsPointInX11Window,
+    .SetRootless = cdpSetRootless,
+    .ShowFullscreen = cdpShowFullscreen,
 };
 
 Bool

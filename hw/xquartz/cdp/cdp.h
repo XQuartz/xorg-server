@@ -56,6 +56,10 @@ Bool cdpGetGlobalPointer(int *x, int *y);
 NSRect cdpX11RectToCocoa(int x, int y, unsigned int w, unsigned int h,
                          CGFloat primaryHeight);
 CGRect cdpDamageBoxToLayerRect(const BoxRec *box, CGFloat surfaceHeight);
+void cdpFrameAttachAllToFullscreenHost(CALayer *hostLayer, CGFloat hostHeight);
+void cdpFrameLayoutFullscreenHost(CALayer *hostLayer, CGFloat hostHeight);
+void cdpFrameDetachAllFromFullscreenHost(void);
+void cdpFrameTrackExternalWindowNumber(NSInteger windowNumber, BOOL add);
 #endif
 
 Bool cdpCursorInit(ScreenPtr pScreen);

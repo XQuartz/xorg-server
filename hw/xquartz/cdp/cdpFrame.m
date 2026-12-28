@@ -351,9 +351,10 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
                                                   styleMask:mask
                                                     backing:NSBackingStoreBuffered
                                                       defer:YES];
-    nsWin.opaque = NO;
-    nsWin.backgroundColor = NSColor.clearColor;
-    nsWin.hasShadow = (mask != NSWindowStyleMaskBorderless);
+    BOOL titled = (mask != NSWindowStyleMaskBorderless);
+    nsWin.opaque = titled && self.opaque;
+    nsWin.backgroundColor = titled ? NSColor.windowBackgroundColor : NSColor.clearColor;
+    nsWin.hasShadow = titled;
     nsWin.releasedWhenClosed = NO;
     nsWin.delegate = self;
 
@@ -416,7 +417,10 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
     [self.window setStyleMask:newMask];
     NSRect newFrame = [NSWindow frameRectForContentRect:contentRect styleMask:newMask];
     [self.window setFrame:newFrame display:YES];
-    self.window.hasShadow = (newMask != NSWindowStyleMaskBorderless);
+    BOOL titled = (newMask != NSWindowStyleMaskBorderless);
+    self.window.opaque = titled && self.opaque;
+    self.window.backgroundColor = titled ? NSColor.windowBackgroundColor : NSColor.clearColor;
+    self.window.hasShadow = titled;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     self.surfaceLayer.frame = self.window.contentView.bounds;

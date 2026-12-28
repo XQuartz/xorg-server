@@ -100,6 +100,8 @@ cdpFullscreenNotifyX11(Bool rootless, Bool fullscreenVisible)
         XQuartzFullscreenVisible = fullscreenVisible;
         QuartzUpdateScreens();
     });
+    if (rootless)
+        XQuartzRootlessDefault = TRUE;
 }
 
 @interface CDPRootFullscreenController : NSObject <NSWindowDelegate>

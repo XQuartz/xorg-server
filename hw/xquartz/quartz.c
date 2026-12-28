@@ -654,7 +654,7 @@ QuartzShow(void)
         }
     }
 
-    if (!XQuartzIsRootless)
+    if (!XQuartzIsRootless && !XQuartzUsingCDP)
         QuartzShowFullscreen(TRUE);
 }
 
@@ -677,7 +677,7 @@ QuartzHide(void)
         }
     }
 
-    if (!XQuartzIsRootless)
+    if (!XQuartzIsRootless && !XQuartzUsingCDP)
         QuartzShowFullscreen(FALSE);
     XQuartzServerVisible = FALSE;
 }

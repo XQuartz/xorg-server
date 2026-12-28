@@ -63,7 +63,6 @@ srcs_libxquartz = [
     'x-hook.c',
     'x-list.c',
     'xprAccessibility.m',
-    'xprAppleWM.c',
     'xprCursor.c',
     'xprDrag.m',
     'xprEvent.c',

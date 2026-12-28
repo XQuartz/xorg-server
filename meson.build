@@ -802,9 +802,6 @@ subdir('dbe')
 subdir('miext/damage')
 subdir('miext/shadow')
 subdir('miext/sync')
-if build_rootless
-    subdir('miext/rootless')
-endif
 subdir('present')
 if build_xwin or build_xquartz
     subdir('pseudoramiX')

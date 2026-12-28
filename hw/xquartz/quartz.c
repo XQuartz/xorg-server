@@ -68,7 +68,7 @@
 #include <libkern/OSAtomic.h>
 #include <signal.h>
 
-#include <rootlessCommon.h>
+#include "rootlessCommon.h"
 #include "rootless.h"
 #include "dri.h"
 #include "micmap.h"

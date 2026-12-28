@@ -681,6 +681,104 @@ QuartzCopyDisplayIDs(ScreenPtr pScreen,
     pQuartzScreen->displayCount = displayCount;
 }
 
+CGRect
+QuartzDisplayScreenBounds(CGDirectDisplayID id)
+{
+	CGRect frame;
+
+	frame = CGDisplayBounds(id);
+
+	DEBUG_LOG("    %dx%d @ (%d,%d).\n",
+			  (int)frame.size.width, (int)frame.size.height,
+			  (int)frame.origin.x, (int)frame.origin.y);
+
+	Boolean ok;
+	(void)CFPreferencesAppSynchronize(CFSTR("com.apple.spaces"));
+	Boolean spacePerDisplay = !CFPreferencesGetAppBooleanValue(CFSTR("spans-displays"),
+															   CFSTR("com.apple.spaces"),
+															   &ok);
+	if (!ok)
+		spacePerDisplay = true;
+
+	/* Remove menubar to help standard X11 window managers.
+	 * On Mavericks and later, the menu bar is on all displays when spans-displays is false or unset.
+	 */
+	if (XQuartzIsRootless &&
+		(spacePerDisplay || (frame.origin.x == 0 && frame.origin.y == 0))) {
+		frame.origin.y += aquaMenuBarHeight;
+		frame.size.height -= aquaMenuBarHeight;
+	}
+
+	DEBUG_LOG("    %dx%d @ (%d,%d).\n",
+			  (int)frame.size.width, (int)frame.size.height,
+			  (int)frame.origin.x, (int)frame.origin.y);
+
+	return frame;
+}
+
+void
+QuartzAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
+							ScreenPtr pScreen)
+{
+	CGDisplayCount i, displayCount = 0;
+	CGDirectDisplayID *displayList = NULL;
+	CGRect unionRect = CGRectNull, frame;
+
+	CGGetActiveDisplayList(0, NULL, &displayCount);
+	DEBUG_LOG("displayCount: %d\n", (int)displayCount);
+
+	if (!displayCount) {
+		ErrorF(
+			"CoreGraphics has reported no connected displays.  Creating a stub 800x600 display.\n");
+		*x = *y = 0;
+		*width = 800;
+		*height = 600;
+		PseudoramiXAddScreen(*x, *y, *width, *height);
+		QuartzCopyDisplayIDs(pScreen, 0, NULL);
+		return;
+	}
+
+	/* If the displays are captured, we are in a RandR game mode
+	 * on the primary display, so we only want to include the first
+	 * display.  The others are covered by the shield window.
+	 */
+	if (CGDisplayIsCaptured(kCGDirectMainDisplay))
+		displayCount = 1;
+
+	displayList = malloc(displayCount * sizeof(CGDirectDisplayID));
+	if (!displayList)
+		FatalError("Unable to allocate memory for list of displays.\n");
+	CGGetActiveDisplayList(displayCount, displayList, &displayCount);
+	QuartzCopyDisplayIDs(pScreen, displayCount, displayList);
+
+	for (i = 0; i < displayCount; i++) {
+		frame = QuartzDisplayScreenBounds(displayList[i]);
+		unionRect = CGRectUnion(unionRect, frame);
+	}
+
+	*x = unionRect.origin.x;
+	*y = unionRect.origin.y;
+	*width = unionRect.size.width;
+	*height = unionRect.size.height;
+
+	DEBUG_LOG("  screen union origin: (%d,%d) size: (%d,%d).\n",
+			  *x, *y, *width, *height);
+
+	for (i = 0; i < displayCount; i++) {
+		frame = QuartzDisplayScreenBounds(displayList[i]);
+		frame.origin.x -= unionRect.origin.x;
+		frame.origin.y -= unionRect.origin.y;
+
+		DEBUG_LOG("    placed at X11 coordinate (%d,%d).\n",
+				  (int)frame.origin.x, (int)frame.origin.y);
+
+		PseudoramiXAddScreen(frame.origin.x, frame.origin.y,
+							 frame.size.width, frame.size.height);
+	}
+
+	free(displayList);
+}
+
 void
 NSBeep(void);
 void

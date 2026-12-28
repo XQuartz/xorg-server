@@ -177,6 +177,9 @@ void
 QuartzProcessEvent(xEvent *xe);
 void
 QuartzUpdateScreens(void);
+void
+QuartzAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
+							ScreenPtr pScreen);
 
 void
 QuartzShow(void);

@@ -9,43 +9,43 @@
 #import "NSUserDefaults+XQuartzDefaults.h"
 #import <dispatch/dispatch.h>
 
-NSString * const XQuartzPrefKeyAppsMenu = @"apps_menu";
-NSString * const XQuartzPrefKeyFakeButtons = @"enable_fake_buttons";
-NSString * const XQuartzPrefKeyFakeButton2 = @"fake_button2";
-NSString * const XQuartzPrefKeyFakeButton3 = @"fake_button3";
-NSString * const XQuartzPrefKeyKeyEquivs = @"enable_key_equivalents";
-NSString * const XQuartzPrefKeyFullscreenHotkeys = @"fullscreen_hotkeys";
-NSString * const XQuartzPrefKeyFullscreenMenu = @"fullscreen_menu";
-NSString * const XQuartzPrefKeySyncKeymap = @"sync_keymap";
-NSString * const XQuartzPrefKeyDepth = @"depth";
-NSString * const XQuartzPrefKeyNoAuth = @"no_auth";
-NSString * const XQuartzPrefKeyNoTCP = @"nolisten_tcp";
-NSString * const XQuartzPrefKeyDoneXinitCheck = @"done_xinit_check";
-NSString * const XQuartzPrefKeyNoQuitAlert = @"no_quit_alert";
-NSString * const XQuartzPrefKeyNoRANDRAlert = @"no_randr_alert";
-NSString * const XQuartzPrefKeyOptionSendsAlt = @"option_sends_alt";
-NSString * const XQuartzPrefKeyAppKitModifiers = @"appkit_modifiers";
-NSString * const XQuartzPrefKeyWindowItemModifiers = @"window_item_modifiers";
-NSString * const XQuartzPrefKeyRootless = @"rootless";
-NSString * const XQuartzPrefKeyRENDERExtension = @"enable_render_extension";
-NSString * const XQuartzPrefKeyTESTExtension = @"enable_test_extensions";
-NSString * const XQuartzPrefKeyLoginShell = @"login_shell";
-NSString * const XQuartzPrefKeyUpdateFeed = @"update_feed";
-NSString * const XQuartzPrefKeyClickThrough = @"wm_click_through";
-NSString * const XQuartzPrefKeyFocusFollowsMouse = @"wm_ffm";
-NSString * const XQuartzPrefKeyFocusOnNewWindow = @"wm_focus_on_new_window";
+NSString * const XQPrefKeyAppsMenu = @"apps_menu";
+NSString * const XQPrefKeyFakeButtons = @"enable_fake_buttons";
+NSString * const XQPrefKeyFakeButton2 = @"fake_button2";
+NSString * const XQPrefKeyFakeButton3 = @"fake_button3";
+NSString * const XQPrefKeyKeyEquivs = @"enable_key_equivalents";
+NSString * const XQPrefKeyFullscreenHotkeys = @"fullscreen_hotkeys";
+NSString * const XQPrefKeyFullscreenMenu = @"fullscreen_menu";
+NSString * const XQPrefKeySyncKeymap = @"sync_keymap";
+NSString * const XQPrefKeyDepth = @"depth";
+NSString * const XQPrefKeyNoAuth = @"no_auth";
+NSString * const XQPrefKeyNoTCP = @"nolisten_tcp";
+NSString * const XQPrefKeyDoneXinitCheck = @"done_xinit_check";
+NSString * const XQPrefKeyNoQuitAlert = @"no_quit_alert";
+NSString * const XQPrefKeyNoRANDRAlert = @"no_randr_alert";
+NSString * const XQPrefKeyOptionSendsAlt = @"option_sends_alt";
+NSString * const XQPrefKeyAppKitModifiers = @"appkit_modifiers";
+NSString * const XQPrefKeyWindowItemModifiers = @"window_item_modifiers";
+NSString * const XQPrefKeyRootless = @"rootless";
+NSString * const XQPrefKeyRENDERExtension = @"enable_render_extension";
+NSString * const XQPrefKeyTESTExtension = @"enable_test_extensions";
+NSString * const XQPrefKeyLoginShell = @"login_shell";
+NSString * const XQPrefKeyUpdateFeed = @"update_feed";
+NSString * const XQPrefKeyClickThrough = @"wm_click_through";
+NSString * const XQPrefKeyFocusFollowsMouse = @"wm_ffm";
+NSString * const XQPrefKeyFocusOnNewWindow = @"wm_focus_on_new_window";
 
-NSString * const XQuartzPrefKeyScrollInDeviceDirection = @"scroll_in_device_direction";
-NSString * const XQuartzPrefKeySyncPasteboard = @"sync_pasteboard";
-NSString * const XQuartzPrefKeySyncPasteboardToClipboard = @"sync_pasteboard_to_clipboard";
-NSString * const XQuartzPrefKeySyncPasteboardToPrimary = @"sync_pasteboard_to_primary";
-NSString * const XQuartzPrefKeySyncClipboardToPasteBoard = @"sync_clipboard_to_pasteboard";
-NSString * const XQuartzPrefKeySyncPrimaryOnSelect = @"sync_primary_on_select";
-NSString * const XQuartzPrefKeySyncPasteboardConcealed = @"sync_pasteboard_concealed";
-NSString * const XQuartzPrefKeySyncPasteboardFromUntrustedClients = @"sync_pasteboard_from_untrusted_clients";
-NSString * const XQuartzPrefKeyDragAndDrop = @"drag_and_drop";
+NSString * const XQPrefKeyScrollInDeviceDirection = @"scroll_in_device_direction";
+NSString * const XQPrefKeySyncPasteboard = @"sync_pasteboard";
+NSString * const XQPrefKeySyncPasteboardToClipboard = @"sync_pasteboard_to_clipboard";
+NSString * const XQPrefKeySyncPasteboardToPrimary = @"sync_pasteboard_to_primary";
+NSString * const XQPrefKeySyncClipboardToPasteBoard = @"sync_clipboard_to_pasteboard";
+NSString * const XQPrefKeySyncPrimaryOnSelect = @"sync_primary_on_select";
+NSString * const XQPrefKeySyncPasteboardConcealed = @"sync_pasteboard_concealed";
+NSString * const XQPrefKeySyncPasteboardFromUntrustedClients = @"sync_pasteboard_from_untrusted_clients";
+NSString * const XQPrefKeyDragAndDrop = @"drag_and_drop";
 
-@implementation NSUserDefaults (XQuartzDefaults)
+@implementation NSUserDefaults (XQDefaults)
 
 + (NSUserDefaults *)globalDefaults
 {
@@ -85,7 +85,7 @@ NSString * const XQuartzPrefKeyDragAndDrop = @"drag_and_drop";
     return defaults;
 }
 
-+ (NSUserDefaults *)xquartzDefaults
++ (NSUserDefaults *)xqDefaults
 {
     static dispatch_once_t once;
     static NSUserDefaults *defaults;
@@ -106,39 +106,39 @@ NSString * const XQuartzPrefKeyDragAndDrop = @"drag_and_drop";
         }
 
         NSDictionary<NSString *, id> * const defaultDefaultsDict = @{
-            XQuartzPrefKeyFakeButtons : @(NO),
-            // XQuartzPrefKeyFakeButton2 nil default
-            // XQuartzPrefKeyFakeButton3 nil default
-            XQuartzPrefKeyKeyEquivs : @(YES),
-            XQuartzPrefKeyFullscreenHotkeys : @(NO),
-            XQuartzPrefKeyFullscreenMenu : @(NO),
-            XQuartzPrefKeySyncKeymap : @(NO),
-            XQuartzPrefKeyDepth : @(-1),
-            XQuartzPrefKeyNoAuth : @(NO),
-            XQuartzPrefKeyNoTCP : @(NO),
-            XQuartzPrefKeyDoneXinitCheck : @(NO),
-            XQuartzPrefKeyNoQuitAlert : @(NO),
-            XQuartzPrefKeyNoRANDRAlert : @(NO),
-            XQuartzPrefKeyOptionSendsAlt : @(NO),
-            // XQuartzPrefKeyAppKitModifiers nil default
-            XQuartzPrefKeyWindowItemModifiers : defaultWindowItemModifiers,
-            XQuartzPrefKeyRootless : @(YES),
-            XQuartzPrefKeyRENDERExtension : @(YES),
-            XQuartzPrefKeyTESTExtension : @(NO),
-            XQuartzPrefKeyLoginShell : @"/bin/sh",
-            XQuartzPrefKeyClickThrough : @(NO),
-            XQuartzPrefKeyFocusFollowsMouse : @(NO),
-            XQuartzPrefKeyFocusOnNewWindow : @(YES),
+            XQPrefKeyFakeButtons : @(NO),
+            // XQPrefKeyFakeButton2 nil default
+            // XQPrefKeyFakeButton3 nil default
+            XQPrefKeyKeyEquivs : @(YES),
+            XQPrefKeyFullscreenHotkeys : @(NO),
+            XQPrefKeyFullscreenMenu : @(NO),
+            XQPrefKeySyncKeymap : @(NO),
+            XQPrefKeyDepth : @(-1),
+            XQPrefKeyNoAuth : @(NO),
+            XQPrefKeyNoTCP : @(NO),
+            XQPrefKeyDoneXinitCheck : @(NO),
+            XQPrefKeyNoQuitAlert : @(NO),
+            XQPrefKeyNoRANDRAlert : @(NO),
+            XQPrefKeyOptionSendsAlt : @(NO),
+            // XQPrefKeyAppKitModifiers nil default
+            XQPrefKeyWindowItemModifiers : defaultWindowItemModifiers,
+            XQPrefKeyRootless : @(YES),
+            XQPrefKeyRENDERExtension : @(YES),
+            XQPrefKeyTESTExtension : @(NO),
+            XQPrefKeyLoginShell : @"/bin/sh",
+            XQPrefKeyClickThrough : @(NO),
+            XQPrefKeyFocusFollowsMouse : @(NO),
+            XQPrefKeyFocusOnNewWindow : @(YES),
 
-            XQuartzPrefKeyScrollInDeviceDirection : @(NO),
-            XQuartzPrefKeySyncPasteboard : @(YES),
-            XQuartzPrefKeySyncPasteboardToClipboard : @(YES),
-            XQuartzPrefKeySyncPasteboardToPrimary : @(YES),
-            XQuartzPrefKeySyncClipboardToPasteBoard : @(YES),
-            XQuartzPrefKeySyncPrimaryOnSelect : @(NO),
-            XQuartzPrefKeySyncPasteboardConcealed : @(NO),
-            XQuartzPrefKeySyncPasteboardFromUntrustedClients : @(YES),
-            XQuartzPrefKeyDragAndDrop : @(YES),
+            XQPrefKeyScrollInDeviceDirection : @(NO),
+            XQPrefKeySyncPasteboard : @(YES),
+            XQPrefKeySyncPasteboardToClipboard : @(YES),
+            XQPrefKeySyncPasteboardToPrimary : @(YES),
+            XQPrefKeySyncClipboardToPasteBoard : @(YES),
+            XQPrefKeySyncPrimaryOnSelect : @(NO),
+            XQPrefKeySyncPasteboardConcealed : @(NO),
+            XQPrefKeySyncPasteboardFromUntrustedClients : @(YES),
+            XQPrefKeyDragAndDrop : @(YES),
         };
 
         [defaults registerDefaults:defaultDefaultsDict];

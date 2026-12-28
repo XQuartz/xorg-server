@@ -256,56 +256,56 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
     XQuartzEvent *e = &(ie->xquartz_event);
 
     switch (e->subtype) {
-    case kXquartzControllerNotify:
-        XQ_DEBUG_LOG("kXquartzControllerNotify\n");
+    case XQEventControllerNotify:
+        XQ_DEBUG_LOG("XQEventControllerNotify\n");
         AppleWMSendEvent(AppleWMControllerNotify,
                          AppleWMControllerNotifyMask,
                          e->data[0],
                          e->data[1]);
         break;
 
-    case kXquartzPasteboardNotify:
-        XQ_DEBUG_LOG("kXquartzPasteboardNotify\n");
+    case XQEventPasteboardNotify:
+        XQ_DEBUG_LOG("XQEventPasteboardNotify\n");
         AppleWMSendEvent(AppleWMPasteboardNotify,
                          AppleWMPasteboardNotifyMask,
                          e->data[0],
                          e->data[1]);
         break;
 
-    case kXquartzActivate:
-        XQ_DEBUG_LOG("kXquartzActivate\n");
+    case XQEventActivate:
+        XQ_DEBUG_LOG("XQEventActivate\n");
         xqShow();
         AppleWMSendEvent(AppleWMActivationNotify,
                          AppleWMActivationNotifyMask,
                          AppleWMIsActive, 0);
         break;
 
-    case kXquartzDeactivate:
-        XQ_DEBUG_LOG("kXquartzDeactivate\n");
+    case XQEventDeactivate:
+        XQ_DEBUG_LOG("XQEventDeactivate\n");
         AppleWMSendEvent(AppleWMActivationNotify,
                          AppleWMActivationNotifyMask,
                          AppleWMIsInactive, 0);
         xqHide();
         break;
 
-    case kXquartzReloadPreferences:
-        XQ_DEBUG_LOG("kXquartzReloadPreferences\n");
+    case XQEventReloadPreferences:
+        XQ_DEBUG_LOG("XQEventReloadPreferences\n");
         AppleWMSendEvent(AppleWMActivationNotify,
                          AppleWMActivationNotifyMask,
                          AppleWMReloadPreferences, 0);
         break;
 
-    case kXquartzToggleFullscreen:
-        XQ_DEBUG_LOG("kXquartzToggleFullscreen\n");
+    case XQEventToggleFullscreen:
+        XQ_DEBUG_LOG("XQEventToggleFullscreen\n");
         if (XQuartzIsRootless)
             ErrorF(
-                "Ignoring kXquartzToggleFullscreen because of rootless mode.");
+                "Ignoring XQEventToggleFullscreen because of rootless mode.");
         else
             xqRandRToggleFullscreen();
         break;
 
-    case kXquartzSetRootless:
-        XQ_DEBUG_LOG("kXquartzSetRootless\n");
+    case XQEventSetRootless:
+        XQ_DEBUG_LOG("XQEventSetRootless\n");
         if (e->data[0]) {
             xqRandRSetFakeRootless();
         }
@@ -314,35 +314,35 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         }
         break;
 
-    case kXquartzSetRootClip:
+    case XQEventSetRootClip:
         xqSetRootClip(e->data[0]);
         break;
 
-    case kXquartzQuit:
+    case XQEventQuit:
         GiveUp(0);
         break;
 
-    case kXquartzSpaceChanged:
-        XQ_DEBUG_LOG("kXquartzSpaceChanged\n");
+    case XQEventSpaceChanged:
+        XQ_DEBUG_LOG("XQEventSpaceChanged\n");
         xqSpaceChanged(e->data[0]);
         break;
 
-    case kXquartzListenOnOpenFD:
+    case XQEventListenOnOpenFD:
         ErrorF("Calling ListenOnOpenFD() for new fd: %d\n", (int)e->data[0]);
         ListenOnOpenFD((int)e->data[0], 1);
         break;
 
-    case kXquartzReloadKeymap:
+    case XQEventReloadKeymap:
         DarwinKeyboardReloadHandler();
         break;
 
-    case kXquartzReloadKeyRepeat:
-        XQ_DEBUG_LOG("kXquartzReloadKeyRepeat\n");
+    case XQEventReloadKeyRepeat:
+        XQ_DEBUG_LOG("XQEventReloadKeyRepeat\n");
         DarwinKeyboardReloadRepeat();
         break;
 
-    case kXquartzDisplayChanged:
-        XQ_DEBUG_LOG("kXquartzDisplayChanged\n");
+    case XQEventDisplayChanged:
+        XQ_DEBUG_LOG("XQEventDisplayChanged\n");
         DarwinDisplayChanged(GetTimeInMillis());
         break;
 
@@ -395,7 +395,7 @@ DarwinProcessFDAdditionQueue_thread(void *args)
     pthread_mutex_lock(&fd_add_lock);
     while (true) {
         while (fd_add_count) {
-            DarwinSendDDXEvent(kXquartzListenOnOpenFD, 1,
+            DarwinSendDDXEvent(XQEventListenOnOpenFD, 1,
                                fd_add[--fd_add_count]);
         }
         pthread_cond_wait(&fd_add_ready_cond, &fd_add_lock);

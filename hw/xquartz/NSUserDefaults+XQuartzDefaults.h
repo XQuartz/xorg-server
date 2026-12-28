@@ -8,45 +8,45 @@
 
 #import <Foundation/Foundation.h>
 
-extern NSString * const XQuartzPrefKeyAppsMenu;
-extern NSString * const XQuartzPrefKeyFakeButtons;
-extern NSString * const XQuartzPrefKeyFakeButton2;
-extern NSString * const XQuartzPrefKeyFakeButton3;
-extern NSString * const XQuartzPrefKeyKeyEquivs;
-extern NSString * const XQuartzPrefKeyFullscreenHotkeys;
-extern NSString * const XQuartzPrefKeyFullscreenMenu;
-extern NSString * const XQuartzPrefKeySyncKeymap;
-extern NSString * const XQuartzPrefKeyDepth;
-extern NSString * const XQuartzPrefKeyNoAuth;
-extern NSString * const XQuartzPrefKeyNoTCP;
-extern NSString * const XQuartzPrefKeyDoneXinitCheck;
-extern NSString * const XQuartzPrefKeyNoQuitAlert;
-extern NSString * const XQuartzPrefKeyNoRANDRAlert;
-extern NSString * const XQuartzPrefKeyOptionSendsAlt;
-extern NSString * const XQuartzPrefKeyAppKitModifiers;
-extern NSString * const XQuartzPrefKeyWindowItemModifiers;
-extern NSString * const XQuartzPrefKeyRootless;
-extern NSString * const XQuartzPrefKeyRENDERExtension;
-extern NSString * const XQuartzPrefKeyTESTExtension;
-extern NSString * const XQuartzPrefKeyLoginShell;
-extern NSString * const XQuartzPrefKeyClickThrough;
-extern NSString * const XQuartzPrefKeyFocusFollowsMouse;
-extern NSString * const XQuartzPrefKeyFocusOnNewWindow;
+extern NSString * const XQPrefKeyAppsMenu;
+extern NSString * const XQPrefKeyFakeButtons;
+extern NSString * const XQPrefKeyFakeButton2;
+extern NSString * const XQPrefKeyFakeButton3;
+extern NSString * const XQPrefKeyKeyEquivs;
+extern NSString * const XQPrefKeyFullscreenHotkeys;
+extern NSString * const XQPrefKeyFullscreenMenu;
+extern NSString * const XQPrefKeySyncKeymap;
+extern NSString * const XQPrefKeyDepth;
+extern NSString * const XQPrefKeyNoAuth;
+extern NSString * const XQPrefKeyNoTCP;
+extern NSString * const XQPrefKeyDoneXinitCheck;
+extern NSString * const XQPrefKeyNoQuitAlert;
+extern NSString * const XQPrefKeyNoRANDRAlert;
+extern NSString * const XQPrefKeyOptionSendsAlt;
+extern NSString * const XQPrefKeyAppKitModifiers;
+extern NSString * const XQPrefKeyWindowItemModifiers;
+extern NSString * const XQPrefKeyRootless;
+extern NSString * const XQPrefKeyRENDERExtension;
+extern NSString * const XQPrefKeyTESTExtension;
+extern NSString * const XQPrefKeyLoginShell;
+extern NSString * const XQPrefKeyClickThrough;
+extern NSString * const XQPrefKeyFocusFollowsMouse;
+extern NSString * const XQPrefKeyFocusOnNewWindow;
 
-extern NSString * const XQuartzPrefKeyScrollInDeviceDirection;
-extern NSString * const XQuartzPrefKeySyncPasteboard;
-extern NSString * const XQuartzPrefKeySyncPasteboardToClipboard;
-extern NSString * const XQuartzPrefKeySyncPasteboardToPrimary;
-extern NSString * const XQuartzPrefKeySyncClipboardToPasteBoard;
-extern NSString * const XQuartzPrefKeySyncPrimaryOnSelect;
-extern NSString * const XQuartzPrefKeySyncPasteboardConcealed;
-extern NSString * const XQuartzPrefKeySyncPasteboardFromUntrustedClients;
-extern NSString * const XQuartzPrefKeyDragAndDrop;
+extern NSString * const XQPrefKeyScrollInDeviceDirection;
+extern NSString * const XQPrefKeySyncPasteboard;
+extern NSString * const XQPrefKeySyncPasteboardToClipboard;
+extern NSString * const XQPrefKeySyncPasteboardToPrimary;
+extern NSString * const XQPrefKeySyncClipboardToPasteBoard;
+extern NSString * const XQPrefKeySyncPrimaryOnSelect;
+extern NSString * const XQPrefKeySyncPasteboardConcealed;
+extern NSString * const XQPrefKeySyncPasteboardFromUntrustedClients;
+extern NSString * const XQPrefKeyDragAndDrop;
 
-@interface NSUserDefaults (XQuartzDefaults)
+@interface NSUserDefaults (XQDefaults)
 
 + (NSUserDefaults *)globalDefaults;
 + (NSUserDefaults *)dockDefaults;
-+ (NSUserDefaults *)xquartzDefaults;
++ (NSUserDefaults *)xqDefaults;
 
 @end

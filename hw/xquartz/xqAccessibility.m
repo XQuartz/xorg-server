@@ -199,7 +199,7 @@ describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm
     int bw = wBorderWidth(pTop);
     XQAtomList list;
     Bool can_close, can_minimize, can_move, can_resize;
-    uint8_t subrole = XQuartzAXSubroleStandard;
+    uint8_t subrole = XQAXSubroleStandard;
     uint32_t flags = 0;
     NSString *title;
 
@@ -216,25 +216,25 @@ describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm
         if (type == xa_net_wm_window_type_normal())
             break;
         if (type == xa_net_wm_window_type_dialog()) {
-            subrole = XQuartzAXSubroleDialog;
+            subrole = XQAXSubroleDialog;
             break;
         }
         /* quartz-wm handles a torn-off menu as a toolbar. */
         if (type == xa_net_wm_window_type_utility() || type == xa_net_wm_window_type_toolbar() ||
             type == xa_net_wm_window_type_menu()) {
-            subrole = XQuartzAXSubroleFloating;
+            subrole = XQAXSubroleFloating;
             break;
         }
     }
     if (list.count == 0 && xqReadProperty(pClient, xa_wm_transient_for(), XA_WINDOW, 32))
-        subrole = XQuartzAXSubroleDialog;
+        subrole = XQAXSubroleDialog;
 
     title = want_title ? window_title(pClient) : nil;
 
     if (wm_state == WM_STATE_ICONIC)
-        flags |= XQuartzAXWindowMinimized;
+        flags |= XQAXWindowMinimized;
     if (active != None && (active == pClient->drawable.id || active == pTop->drawable.id))
-        flags |= XQuartzAXWindowMain;
+        flags |= XQAXWindowMain;
 
     /* A window without _NET_WM_ALLOWED_ACTIONS allows every action. */
     can_close = can_minimize = can_move = can_resize = TRUE;
@@ -247,21 +247,21 @@ describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm
     }
 
     if (xqHasAtom(supported, xa_net_active_window()))
-        flags |= XQuartzAXWindowCanRaise;
+        flags |= XQAXWindowCanRaise;
     if (can_close) {
         XQAtomList protocols;
         xqReadAtoms(pClient, xa_wm_protocols(), &protocols);
         if (xqHasAtom(supported, xa_net_close_window()) || xqHasAtom(&protocols, xa_wm_delete_window()))
-            flags |= XQuartzAXWindowCanClose;
+            flags |= XQAXWindowCanClose;
     }
     /* WM_CHANGE_STATE is ICCCM, so every window manager handles it. */
     if (can_minimize)
-        flags |= XQuartzAXWindowCanMinimize;
+        flags |= XQAXWindowCanMinimize;
     if (xqHasAtom(supported, xa_net_moveresize_window())) {
         if (can_move)
-            flags |= XQuartzAXWindowCanMove;
+            flags |= XQAXWindowCanMove;
         if (can_resize)
-            flags |= XQuartzAXWindowCanResize;
+            flags |= XQAXWindowCanResize;
     }
 
     return [[[X11AccessibilityWindowState alloc]
@@ -512,30 +512,30 @@ xqAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t 
     now = currentTime.milliseconds;
 
     /* Raise on a minimized window restores it. quartz-wm then activates the window. */
-    if (action == XQuartzAXActionRaise && wm_state == WM_STATE_ICONIC)
-        action = XQuartzAXActionRestore;
+    if (action == XQAXActionRaise && wm_state == WM_STATE_ICONIC)
+        action = XQAXActionRestore;
 
     switch (action) {
-    case XQuartzAXActionRaise:
-        if (flags & XQuartzAXWindowCanRaise)
+    case XQAXActionRaise:
+        if (flags & XQAXWindowCanRaise)
             send_client_message(pRoot, wm_mask, pClient, xa_net_active_window(), EWMH_SOURCE_PAGER, now, None, 0, 0);
         break;
 
-    case XQuartzAXActionMinimize:
-        if (wm_state == WM_STATE_NORMAL && (flags & XQuartzAXWindowCanMinimize))
+    case XQAXActionMinimize:
+        if (wm_state == WM_STATE_NORMAL && (flags & XQAXWindowCanMinimize))
             send_client_message(pRoot, wm_mask, pClient, xa_wm_change_state(), WM_STATE_ICONIC, 0, 0, 0, 0);
         break;
 
-    case XQuartzAXActionRestore:
+    case XQAXActionRestore:
         /* The window manager redirects the map to a MapRequest and restores the window, as ICCCM 4.1.4 says. */
         if (wm_state == WM_STATE_ICONIC && !pClient->mapped)
             MapWindow(pClient, serverClient);
         break;
 
-    case XQuartzAXActionClose: {
+    case XQAXActionClose: {
         XQAtomList supported, protocols;
 
-        if (!(flags & XQuartzAXWindowCanClose))
+        if (!(flags & XQAXWindowCanClose))
             break;
         xqReadAtoms(pRoot, xa_net_supported(), &supported);
         xqReadAtoms(pClient, xa_wm_protocols(), &protocols);
@@ -551,12 +551,12 @@ xqAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t 
      * the top-left of the frame in root coordinates (ICCCM 4.1.2.3). The message sizes the client window, so take off
      * the decoration that the window manager adds.
      */
-    case XQuartzAXActionMove:
-    case XQuartzAXActionResize:
-    case XQuartzAXActionMoveResize: {
-        Bool const move = action != XQuartzAXActionResize;
-        Bool const resize = action != XQuartzAXActionMove;
-        uint32_t const needed = (move ? XQuartzAXWindowCanMove : 0) | (resize ? XQuartzAXWindowCanResize : 0);
+    case XQAXActionMove:
+    case XQAXActionResize:
+    case XQAXActionMoveResize: {
+        Bool const move = action != XQAXActionResize;
+        Bool const resize = action != XQAXActionMove;
+        uint32_t const needed = (move ? XQAXWindowCanMove : 0) | (resize ? XQAXWindowCanResize : 0);
         ScreenPtr pScreen = pTop->drawable.pScreen;
         int bw = wBorderWidth(pTop);
         CARD32 message_flags = NorthWestGravity | EWMH_MOVERESIZE_SOURCE_PAGER;
@@ -565,11 +565,11 @@ xqAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t 
         if (wm_state != WM_STATE_NORMAL || (flags & needed) != needed)
             break;
 
-        if (action == XQuartzAXActionMoveResize) {
-            x = XQuartzAXPairFirst(a);
-            y = XQuartzAXPairSecond(a);
-            width = XQuartzAXPairFirst(b);
-            height = XQuartzAXPairSecond(b);
+        if (action == XQAXActionMoveResize) {
+            x = xqAXPairFirst(a);
+            y = xqAXPairSecond(a);
+            width = xqAXPairFirst(b);
+            height = xqAXPairSecond(b);
         }
         else if (move) {
             x = a;

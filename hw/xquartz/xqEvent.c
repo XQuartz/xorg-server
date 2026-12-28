@@ -61,24 +61,24 @@ Bool
 xqEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
 {
     switch (e->subtype) {
-    case kXquartzWindowState:
-        XQ_DEBUG_LOG("kXquartzWindowState\n");
+    case XQEventWindowState:
+        XQ_DEBUG_LOG("XQEventWindowState\n");
         xqNativeWindowStateChanged(xqGetXWindow(e->data[0]),
                                    e->data[1]);
         return TRUE;
 
-    case kXquartzWindowMoved:
-        XQ_DEBUG_LOG("kXquartzWindowMoved\n");
+    case XQEventWindowMoved:
+        XQ_DEBUG_LOG("XQEventWindowMoved\n");
         xqNativeWindowMoved(xqGetXWindow(e->data[0]));
         return TRUE;
 
-    case kXquartzAccessibilityAction:
-        XQ_DEBUG_LOG("kXquartzAccessibilityAction\n");
+    case XQEventAccessibilityAction:
+        XQ_DEBUG_LOG("XQEventAccessibilityAction\n");
         xqAccessibilityPerformAction(e->data[0], e->data[1], (int32_t)e->data[2], (int32_t)e->data[3]);
         return TRUE;
 
-    case kXquartzBringAllToFront:
-        XQ_DEBUG_LOG("kXquartzBringAllToFront\n");
+    case XQEventBringAllToFront:
+        XQ_DEBUG_LOG("XQEventBringAllToFront\n");
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
             xp_window_bring_all_to_front();
         });

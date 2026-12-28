@@ -201,8 +201,8 @@ flip_rect(CGRect r)
 - (OSX_BOOL) isAccessibilityEnabled
 {
     uint32_t const flag = [_subrole isEqualToString:NSAccessibilityCloseButtonSubrole]
-                              ? XQuartzAXWindowCanClose
-                              : XQuartzAXWindowCanMinimize;
+                              ? XQAXWindowCanClose
+                              : XQAXWindowCanMinimize;
 
     return _window && (_window.state.flags & flag);
 }
@@ -223,7 +223,7 @@ flip_rect(CGRect r)
     if (!self.isAccessibilityEnabled)
         return NO;
     if ([_subrole isEqualToString:NSAccessibilityCloseButtonSubrole])
-        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionClose, _native_id, 0, 0);
+        DarwinSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionClose, _native_id, 0, 0);
     else
         [_window requestMinimized:YES];
     return YES;
@@ -279,7 +279,7 @@ flip_rect(CGRect r)
 
 - (OSX_BOOL) snapshotMinimized
 {
-    return (_state.flags & XQuartzAXWindowMinimized) != 0;
+    return (_state.flags & XQAXWindowMinimized) != 0;
 }
 
 - (void) postMinimizedNotification:(OSX_BOOL)minimized
@@ -302,7 +302,7 @@ flip_rect(CGRect r)
     request = ++_minimized_requests;
     _has_pending_minimized = YES;
     _pending_minimized = minimized;
-    DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, minimized ? XQuartzAXActionMinimize : XQuartzAXActionRestore,
+    DarwinSendDDXEvent(XQEventAccessibilityAction, 4, minimized ? XQAXActionMinimize : XQAXActionRestore,
                        native_id, 0, 0);
 
     /* A refused request changes nothing, so no snapshot ends the pending state. The block looks the element up
@@ -345,10 +345,10 @@ flip_rect(CGRect r)
         return;
 
     /* AppKit sets AXPosition and AXSize through this method, and keeps the other half of the frame. */
-    BOOL const move = (_state.flags & XQuartzAXWindowCanMove) &&
+    BOOL const move = (_state.flags & XQAXWindowCanMove) &&
                       (fabs(requested.origin.x - current.origin.x) >= 1 ||
                        fabs(requested.origin.y - current.origin.y) >= 1);
-    BOOL const resize = (_state.flags & XQuartzAXWindowCanResize) &&
+    BOOL const resize = (_state.flags & XQAXWindowCanResize) &&
                         (fabs(requested.size.width - current.size.width) >= 1 ||
                          fabs(requested.size.height - current.size.height) >= 1);
     int32_t const x = clamp_frame_value(requested.origin.x, -MAX_FRAME_VALUE);
@@ -363,12 +363,12 @@ flip_rect(CGRect r)
 
     /* One message for both, so the window manager changes the frame once. */
     if (move && resize)
-        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionMoveResize, native_id,
-                           XQuartzAXPackPair(x, y), XQuartzAXPackPair(width, height));
+        DarwinSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionMoveResize, native_id,
+                           xqAXPackPair(x, y), xqAXPackPair(width, height));
     else if (move)
-        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionMove, native_id, x, y);
+        DarwinSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionMove, native_id, x, y);
     else if (resize)
-        DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionResize, native_id, width, height);
+        DarwinSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionResize, native_id, width, height);
     if (CGRectEqualToRect(frame, current))
         return;
 
@@ -398,7 +398,7 @@ flip_rect(CGRect r)
 - (void) updateState:(X11AccessibilityWindowState *)state
 {
     X11AccessibilityWindowState * const old = [_state autorelease];
-    OSX_BOOL const old_minimized = (old.flags & XQuartzAXWindowMinimized) != 0;
+    OSX_BOOL const old_minimized = (old.flags & XQAXWindowMinimized) != 0;
 
     _state = [state retain];
 
@@ -441,9 +441,9 @@ flip_rect(CGRect r)
 - (NSAccessibilitySubrole) accessibilitySubrole
 {
     switch (_state.subrole) {
-    case XQuartzAXSubroleDialog:
+    case XQAXSubroleDialog:
         return NSAccessibilityDialogSubrole;
-    case XQuartzAXSubroleFloating:
+    case XQAXSubroleFloating:
         return NSAccessibilityFloatingWindowSubrole;
     default:
         return NSAccessibilityStandardWindowSubrole;
@@ -497,12 +497,12 @@ flip_rect(CGRect r)
 
 - (OSX_BOOL) isAccessibilityMain
 {
-    return (_state.flags & XQuartzAXWindowMain) && X11App.mainWindow == nil;
+    return (_state.flags & XQAXWindowMain) && X11App.mainWindow == nil;
 }
 
 - (OSX_BOOL) isAccessibilityFocused
 {
-    return (_state.flags & XQuartzAXWindowMain) && [X11App accessibility_x_focused];
+    return (_state.flags & XQAXWindowMain) && [X11App accessibility_x_focused];
 }
 
 /* AppKit answers _AXUIElementGetWindow() from the first element up the parent chain that responds to this selector.
@@ -515,7 +515,7 @@ flip_rect(CGRect r)
 
 - (OSX_BOOL) canRaise
 {
-    return (_state.flags & XQuartzAXWindowCanRaise) || self.isAccessibilityMinimized;
+    return (_state.flags & XQAXWindowCanRaise) || self.isAccessibilityMinimized;
 }
 
 /* AXRaise does not activate XQuartz. Switchers activate the application themselves. */
@@ -523,7 +523,7 @@ flip_rect(CGRect r)
 {
     if (!self.canRaise)
         return NO;
-    DarwinSendDDXEvent(kXquartzAccessibilityAction, 4, XQuartzAXActionRaise, _native_id, 0, 0);
+    DarwinSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionRaise, _native_id, 0, 0);
     return YES;
 }
 
@@ -542,7 +542,7 @@ flip_rect(CGRect r)
 /* A window that the window manager does not let the user minimize can still be minimized with its parent. */
 - (void) setAccessibilityMinimized:(OSX_BOOL)minimized
 {
-    if ((_state.flags & XQuartzAXWindowCanMinimize) || (!minimized && self.isAccessibilityMinimized))
+    if ((_state.flags & XQAXWindowCanMinimize) || (!minimized && self.isAccessibilityMinimized))
         [self requestMinimized:minimized];
 }
 
@@ -554,9 +554,9 @@ flip_rect(CGRect r)
         sel_isEqual(selector, @selector(setAccessibilityFocused:)))
         return self.canRaise;
     if (sel_isEqual(selector, @selector(setAccessibilityMinimized:)))
-        return (_state.flags & XQuartzAXWindowCanMinimize) || self.isAccessibilityMinimized;
+        return (_state.flags & XQAXWindowCanMinimize) || self.isAccessibilityMinimized;
     if (sel_isEqual(selector, @selector(setAccessibilityFrame:)))
-        return (_state.flags & (XQuartzAXWindowCanMove | XQuartzAXWindowCanResize)) &&
+        return (_state.flags & (XQAXWindowCanMove | XQAXWindowCanResize)) &&
                !self.isAccessibilityMinimized;
     if ([NSStringFromSelector(selector) hasPrefix:@"setAccessibility"])
         return NO;

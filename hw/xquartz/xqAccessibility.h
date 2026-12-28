@@ -33,50 +33,50 @@
 
 /* Values of the subrole of an X11AccessibilityWindowState */
 enum {
-    XQuartzAXSubroleStandard,
-    XQuartzAXSubroleDialog,
-    XQuartzAXSubroleFloating,
+    XQAXSubroleStandard,
+    XQAXSubroleDialog,
+    XQAXSubroleFloating,
 };
 
 /* Bits in the flags of an X11AccessibilityWindowState */
 enum {
-    XQuartzAXWindowMinimized   = 1 << 0,
-    XQuartzAXWindowMain        = 1 << 1,
-    XQuartzAXWindowCanRaise    = 1 << 2,
-    XQuartzAXWindowCanClose    = 1 << 3,
-    XQuartzAXWindowCanMinimize = 1 << 4,
-    XQuartzAXWindowCanMove     = 1 << 5,
-    XQuartzAXWindowCanResize   = 1 << 6,
+    XQAXWindowMinimized   = 1 << 0,
+    XQAXWindowMain        = 1 << 1,
+    XQAXWindowCanRaise    = 1 << 2,
+    XQAXWindowCanClose    = 1 << 3,
+    XQAXWindowCanMinimize = 1 << 4,
+    XQAXWindowCanMove     = 1 << 5,
+    XQAXWindowCanResize   = 1 << 6,
 };
 
-/* Actions that the main thread asks the server thread to do, in kXquartzAccessibilityAction events. */
+/* Actions that the main thread asks the server thread to do, in XQEventAccessibilityAction events. */
 enum {
-    XQuartzAXActionRaise,
-    XQuartzAXActionMinimize,
-    XQuartzAXActionRestore,
-    XQuartzAXActionClose,
-    XQuartzAXActionMove,        /* a, b: new top-left of the frame in CG global coordinates */
-    XQuartzAXActionResize,      /* a, b: new frame width and height */
-    XQuartzAXActionMoveResize,  /* a: new top-left, b: new size, each from XQuartzAXPackPair() */
+    XQAXActionRaise,
+    XQAXActionMinimize,
+    XQAXActionRestore,
+    XQAXActionClose,
+    XQAXActionMove,        /* a, b: new top-left of the frame in CG global coordinates */
+    XQAXActionResize,      /* a, b: new frame width and height */
+    XQAXActionMoveResize,  /* a: new top-left, b: new size, each from xqAXPackPair() */
 };
 
 /* An event carries four values, so a move with a resize packs each pair into one value. Both parts are 16 bits,
  * the range of X protocol coordinates.
  */
 static inline int32_t
-XQuartzAXPackPair(int32_t first, int32_t second)
+xqAXPackPair(int32_t first, int32_t second)
 {
     return (int32_t)((uint32_t)(uint16_t)first | ((uint32_t)(uint16_t)second << 16));
 }
 
 static inline int32_t
-XQuartzAXPairFirst(int32_t pair)
+xqAXPairFirst(int32_t pair)
 {
     return (int16_t)((uint32_t)pair & 0xffff);
 }
 
 static inline int32_t
-XQuartzAXPairSecond(int32_t pair)
+xqAXPairSecond(int32_t pair)
 {
     return (int16_t)((uint32_t)pair >> 16);
 }
@@ -93,7 +93,7 @@ xqAccessibilityWindowsChanged(void);
 void
 xqAccessibilityFlush(void *pTimeout);
 
-/* Server thread, from a kXquartzAccessibilityAction event. Checks the current state of the window again, because the
+/* Server thread, from a XQEventAccessibilityAction event. Checks the current state of the window again, because the
  * main thread asked from an older snapshot.
  */
 void

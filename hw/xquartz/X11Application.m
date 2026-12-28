@@ -87,7 +87,7 @@ RefreshMenuBarHeight(BOOL notify)
 
     aquaMenuBarHeight = height;
     if (notify)
-        DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+        DarwinSendDDXEvent(XQEventDisplayChanged, 0);
 }
 
 #ifndef __has_feature
@@ -271,12 +271,12 @@ struct message_struct {
                                     0.0, 0.0);
             bgMouseLocationUpdated = FALSE;
         }
-        DarwinSendDDXEvent(kXquartzActivate, 0);
+        DarwinSendDDXEvent(XQEventActivate, 0);
 
         /* Clicking an X11 window activates X11 without posting
          * NSApplicationDidBecomeActiveNotification.
          */
-        DarwinSendDDXEvent(kXquartzReloadKeyRepeat, 0);
+        DarwinSendDDXEvent(XQEventReloadKeyRepeat, 0);
     }
     else {
 
@@ -289,7 +289,7 @@ struct message_struct {
         DarwinInputReleaseButtonsAndKeys(darwinTabletStylus);
         DarwinInputReleaseButtonsAndKeys(darwinTabletEraser);
 
-        DarwinSendDDXEvent(kXquartzDeactivate, 0);
+        DarwinSendDDXEvent(XQEventDeactivate, 0);
     }
 
     self.x_active = state;
@@ -315,7 +315,7 @@ struct message_struct {
      * leaves that process with no screen parameter notifications at all and
      * a permanently stale [NSScreen visibleFrame].
      */
-    DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+    DarwinSendDDXEvent(XQEventDisplayChanged, 0);
 }
 
 /* macOS posts no notification when key repeat settings change. Switching to
@@ -323,7 +323,7 @@ struct message_struct {
  */
 - (void) reload_key_repeat:(NSNotification *)notification
 {
-    DarwinSendDDXEvent(kXquartzReloadKeyRepeat, 0);
+    DarwinSendDDXEvent(XQEventReloadKeyRepeat, 0);
 }
 
 - (void) sendEvent:(NSEvent *)e
@@ -464,7 +464,7 @@ struct message_struct {
                     do_swallow = YES;
                     for_x = NO;
                     for_appkit = NO;
-                    DarwinSendDDXEvent(kXquartzToggleFullscreen, 0);
+                    DarwinSendDDXEvent(XQEventToggleFullscreen, 0);
                 }
                 else {
                     /* No kit window is focused, so send it to X. */
@@ -533,7 +533,7 @@ struct message_struct {
                  *       none active.
                  */
                 if ([e data2] & 0x10) {         // 0x10 (bfCPSOrderAllWindowsForward) is set when we use cmd-tab or the dock icon
-                    DarwinSendDDXEvent(kXquartzBringAllToFront, 1, order_all_windows);
+                    DarwinSendDDXEvent(XQEventBringAllToFront, 1, order_all_windows);
                 }
             }
             break;
@@ -655,54 +655,54 @@ x11_front_window_id(void)
 
 - (void) read_defaults
 {
-    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+    NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
 
-    XQuartzRootlessDefault = [defaults boolForKey:XQuartzPrefKeyRootless];
-    XQuartzFullscreenMenu = [defaults boolForKey:XQuartzPrefKeyFullscreenMenu];
-    XQuartzFullscreenDisableHotkeys = ![defaults boolForKey:XQuartzPrefKeyFullscreenHotkeys];
+    XQuartzRootlessDefault = [defaults boolForKey:XQPrefKeyRootless];
+    XQuartzFullscreenMenu = [defaults boolForKey:XQPrefKeyFullscreenMenu];
+    XQuartzFullscreenDisableHotkeys = ![defaults boolForKey:XQPrefKeyFullscreenHotkeys];
 
-    darwinFakeButtons = [defaults boolForKey:XQuartzPrefKeyFakeButtons];
-    XQuartzOptionSendsAlt = [defaults boolForKey:XQuartzPrefKeyOptionSendsAlt];
+    darwinFakeButtons = [defaults boolForKey:XQPrefKeyFakeButtons];
+    XQuartzOptionSendsAlt = [defaults boolForKey:XQPrefKeyOptionSendsAlt];
 
     if (darwinFakeButtons) {
-        NSString * const fake2 = [defaults stringForKey:XQuartzPrefKeyFakeButton2];
+        NSString * const fake2 = [defaults stringForKey:XQPrefKeyFakeButton2];
         if (fake2) {
             darwinFakeMouse2Mask = DarwinParseModifierList(fake2.UTF8String, TRUE);
         }
 
-        NSString * const fake3 = [defaults stringForKey:XQuartzPrefKeyFakeButton3];
+        NSString * const fake3 = [defaults stringForKey:XQPrefKeyFakeButton3];
         if (fake3) {
             darwinFakeMouse3Mask = DarwinParseModifierList(fake3.UTF8String, TRUE);
         }
     }
 
-    NSString * const appKitModifiers = [defaults stringForKey:XQuartzPrefKeyAppKitModifiers];
+    NSString * const appKitModifiers = [defaults stringForKey:XQPrefKeyAppKitModifiers];
     if (appKitModifiers) {
         darwinAppKitModMask = DarwinParseModifierList(appKitModifiers.UTF8String, TRUE);
     }
 
-    NSString * const windowItemModifiers = [defaults stringForKey:XQuartzPrefKeyWindowItemModifiers];
+    NSString * const windowItemModifiers = [defaults stringForKey:XQPrefKeyWindowItemModifiers];
     if (windowItemModifiers) {
         windowItemModMask = DarwinParseModifierList(windowItemModifiers.UTF8String, FALSE);
     }
 
-    XQuartzEnableKeyEquivalents = [defaults boolForKey:XQuartzPrefKeyKeyEquivs];
+    XQuartzEnableKeyEquivalents = [defaults boolForKey:XQPrefKeyKeyEquivs];
 
-    darwinSyncKeymap = [defaults boolForKey:XQuartzPrefKeySyncKeymap];
+    darwinSyncKeymap = [defaults boolForKey:XQPrefKeySyncKeymap];
 
     /* OS X 10.8 removed 15-bit backing stores, so depth 15 cannot work.
      * Use the registered default (From Display).
      */
-    if ([defaults integerForKey:XQuartzPrefKeyDepth] == 15) {
-        [defaults removeObjectForKey:XQuartzPrefKeyDepth];
+    if ([defaults integerForKey:XQPrefKeyDepth] == 15) {
+        [defaults removeObjectForKey:XQPrefKeyDepth];
     }
 
-    darwinDesiredDepth = [defaults integerForKey:XQuartzPrefKeyDepth];
+    darwinDesiredDepth = [defaults integerForKey:XQPrefKeyDepth];
 
-    noTestExtensions = ![defaults boolForKey:XQuartzPrefKeyTESTExtension];
-    noRenderExtension = ![defaults boolForKey:XQuartzPrefKeyRENDERExtension];
+    noTestExtensions = ![defaults boolForKey:XQPrefKeyTESTExtension];
+    noRenderExtension = ![defaults boolForKey:XQPrefKeyRENDERExtension];
 
-    XQuartzScrollInDeviceDirection = [defaults boolForKey:XQuartzPrefKeyScrollInDeviceDirection];
+    XQuartzScrollInDeviceDirection = [defaults boolForKey:XQPrefKeyScrollInDeviceDirection];
 }
 
 #pragma mark User attention
@@ -822,7 +822,7 @@ force_quit_title(NSString *title)
         [self activateX:YES];
 
     if (kind >= 0)
-        DarwinSendDDXEvent(kXquartzControllerNotify, 2, kind, (uint32_t)xid);
+        DarwinSendDDXEvent(XQEventControllerNotify, 2, kind, (uint32_t)xid);
 }
 
 - (void) force_quit_button:(NSButton *)sender
@@ -845,7 +845,7 @@ force_quit_title(NSString *title)
 
     /* The window manager has no alert to wait for, so it learns at once that this offer ends. */
     if (self.force_quit_alert != nil) {
-        DarwinSendDDXEvent(kXquartzControllerNotify, 2, AppleWMForceQuitDeclined, (uint32_t)xid);
+        DarwinSendDDXEvent(XQEventControllerNotify, 2, AppleWMForceQuitDeclined, (uint32_t)xid);
         return;
     }
 
@@ -934,7 +934,7 @@ force_quit_title(NSString *title)
 - (X11AccessibilityWindow *) accessibility_main_x11_window
 {
     for (X11AccessibilityWindow *window in self.ax_windows)
-        if (window.state.flags & XQuartzAXWindowMain)
+        if (window.state.flags & XQAXWindowMain)
             return window;
     return nil;
 }
@@ -1061,7 +1061,7 @@ force_quit_title(NSString *title)
 /* This will end up at the end of the responder chain. */
 - (void) copy:sender
 {
-    DarwinSendDDXEvent(kXquartzPasteboardNotify, 1,
+    DarwinSendDDXEvent(XQEventPasteboardNotify, 1,
                        AppleWMCopyToPasteboard);
 }
 
@@ -1194,9 +1194,9 @@ Bool
 X11ApplicationCanEnterRandR(void)
 {
     NSString *title, *msg;
-    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+    NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
 
-    if ([defaults boolForKey:XQuartzPrefKeyNoRANDRAlert] ||
+    if ([defaults boolForKey:XQPrefKeyNoRANDRAlert] ||
         XQuartzShieldingWindowLevel != 0)
         return TRUE;
 
@@ -1219,7 +1219,7 @@ X11ApplicationCanEnterRandR(void)
 
     switch (alert_result) {
     case NSAlertOtherReturn:
-        [defaults setBool:YES forKey:XQuartzPrefKeyNoRANDRAlert];
+        [defaults setBool:YES forKey:XQPrefKeyNoRANDRAlert];
 
     case NSAlertDefaultReturn:
         return YES;
@@ -1234,9 +1234,9 @@ check_xinitrc(void)
 {
     char *tem, buf[1024];
     NSString *msg;
-    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+    NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
 
-    if ([defaults boolForKey:XQuartzPrefKeyDoneXinitCheck])
+    if ([defaults boolForKey:XQPrefKeyDoneXinitCheck])
         return;
 
     tem = getenv("HOME");
@@ -1270,7 +1270,7 @@ check_xinitrc(void)
     }
 
 done:
-    [defaults setBool:YES forKey:XQuartzPrefKeyDoneXinitCheck];
+    [defaults setBool:YES forKey:XQPrefKeyDoneXinitCheck];
 }
 
 static inline pthread_t
@@ -1889,7 +1889,7 @@ handle_mouse:
          */
         static int force_resync_keymap = YES;
         if (force_resync_keymap) {
-            DarwinSendDDXEvent(kXquartzReloadKeymap, 0);
+            DarwinSendDDXEvent(XQEventReloadKeymap, 0);
             force_resync_keymap = NO;
         }
     }

@@ -58,30 +58,30 @@ DarwinListenOnOpenFD(int fd);
  * Subtypes for the ET_XQuartz event type
  */
 enum {
-    kXquartzReloadKeymap,     // Reload system keymap
-    kXquartzActivate,         // restore X drawing and cursor
-    kXquartzDeactivate,       // clip X drawing and switch to Aqua cursor
-    kXquartzSetRootClip,      // enable or disable drawing to the X screen
-    kXquartzQuit,             // kill the X server and release the display
-    kXquartzBringAllToFront,  // bring all X windows to front
-    kXquartzToggleFullscreen, // Enable/Disable fullscreen mode
-    kXquartzSetRootless,      // Set rootless mode
-    kXquartzSpaceChanged,     // Spaces changed
-    kXquartzListenOnOpenFD,   // Listen to the launchd fd (passed as arg)
+    XQEventReloadKeymap,     // Reload system keymap
+    XQEventActivate,         // restore X drawing and cursor
+    XQEventDeactivate,       // clip X drawing and switch to Aqua cursor
+    XQEventSetRootClip,      // enable or disable drawing to the X screen
+    XQEventQuit,             // kill the X server and release the display
+    XQEventBringAllToFront,  // bring all X windows to front
+    XQEventToggleFullscreen, // Enable/Disable fullscreen mode
+    XQEventSetRootless,      // Set rootless mode
+    XQEventSpaceChanged,     // Spaces changed
+    XQEventListenOnOpenFD,   // Listen to the launchd fd (passed as arg)
     /*
      * AppleWM events
      */
-    kXquartzControllerNotify, // send an AppleWMControllerNotify event
-    kXquartzPasteboardNotify, // notify the WM to copy or paste
-    kXquartzReloadPreferences, // send AppleWMReloadPreferences
+    XQEventControllerNotify, // send an AppleWMControllerNotify event
+    XQEventPasteboardNotify, // notify the WM to copy or paste
+    XQEventReloadPreferences, // send AppleWMReloadPreferences
     /*
      * Xplugin notification events
      */
-    kXquartzDisplayChanged,   // display configuration has changed
-    kXquartzWindowState,      // window visibility state has changed
-    kXquartzWindowMoved,      // window has moved on screen
-    kXquartzAccessibilityAction, // do an accessibility action on a managed window
-    kXquartzReloadKeyRepeat,  // reload the system key repeat settings
+    XQEventDisplayChanged,   // display configuration has changed
+    XQEventWindowState,      // window visibility state has changed
+    XQEventWindowMoved,      // window has moved on screen
+    XQEventAccessibilityAction, // do an accessibility action on a managed window
+    XQEventReloadKeyRepeat,  // reload the system key repeat settings
 };
 
 /* Send one of the above events to the server thread. */

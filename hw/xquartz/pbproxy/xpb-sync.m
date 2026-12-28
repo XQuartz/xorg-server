@@ -351,24 +351,24 @@ shared_pasteboard(void)
 
 - (void)reloadPreferences
 {
-    NSUserDefaults *defaults = NSUserDefaults.xquartzDefaults;
+    NSUserDefaults *defaults = NSUserDefaults.xqDefaults;
     xpb_prefs prefs;
     BOOL wasActive = _started && _prefs.active;
 
-    prefs.active = [defaults boolForKey:XQuartzPrefKeySyncPasteboard];
+    prefs.active = [defaults boolForKey:XQPrefKeySyncPasteboard];
 #ifdef STANDALONE_XPBPROXY
     if (xpbproxy_is_standalone)
         prefs.active = YES;
 #endif
-    prefs.primary_on_grab = [defaults boolForKey:XQuartzPrefKeySyncPrimaryOnSelect];
-    prefs.clipboard_to_pasteboard = [defaults boolForKey:XQuartzPrefKeySyncClipboardToPasteBoard];
-    prefs.pasteboard_to_primary = [defaults boolForKey:XQuartzPrefKeySyncPasteboardToPrimary];
-    prefs.pasteboard_to_clipboard = [defaults boolForKey:XQuartzPrefKeySyncPasteboardToClipboard];
-    prefs.allow_concealed = [defaults boolForKey:XQuartzPrefKeySyncPasteboardConcealed];
+    prefs.primary_on_grab = [defaults boolForKey:XQPrefKeySyncPrimaryOnSelect];
+    prefs.clipboard_to_pasteboard = [defaults boolForKey:XQPrefKeySyncClipboardToPasteBoard];
+    prefs.pasteboard_to_primary = [defaults boolForKey:XQPrefKeySyncPasteboardToPrimary];
+    prefs.pasteboard_to_clipboard = [defaults boolForKey:XQPrefKeySyncPasteboardToClipboard];
+    prefs.allow_concealed = [defaults boolForKey:XQPrefKeySyncPasteboardConcealed];
     _prefs = prefs;
 
     /* The untrusted connection is established only at session start, so changing this preference requires reconnecting. */
-    BOOL wantUntrusted = [defaults boolForKey:XQuartzPrefKeySyncPasteboardFromUntrustedClients];
+    BOOL wantUntrusted = [defaults boolForKey:XQPrefKeySyncPasteboardFromUntrustedClients];
     if (!_started)
         _untrustedRequested = wantUntrusted;
     else if (wantUntrusted != _untrustedRequested) {
@@ -414,7 +414,7 @@ shared_pasteboard(void)
     /* Only block new drags when disabled so any drag already in progress can finish cleanly. */
     if (!_started)
         return;
-    if (phase == XPBDragEnter && ![NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeyDragAndDrop])
+    if (phase == XPBDragEnter && ![NSUserDefaults.xqDefaults boolForKey:XQPrefKeyDragAndDrop])
         return;
     [_dnd dragPhase:phase x:x y:y fileURLs:fileURLs];
 }

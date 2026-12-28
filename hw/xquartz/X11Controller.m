@@ -78,8 +78,8 @@ extern char *bundle_id_prefix;
     /* Point X11Application at ourself. */
     xapp.controller = self;
 
-    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
-    NSArray *appsMenu = [defaults arrayForKey:XQuartzPrefKeyAppsMenu];
+    NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
+    NSArray *appsMenu = [defaults arrayForKey:XQPrefKeyAppsMenu];
 
     if (appsMenu) {
         int count = appsMenu.count;
@@ -102,7 +102,7 @@ extern char *bundle_id_prefix;
             }
 
             appsMenu = copy;
-            [defaults setObject:appsMenu forKey:XQuartzPrefKeyAppsMenu];
+            [defaults setObject:appsMenu forKey:XQPrefKeyAppsMenu];
         }
 
         [self set_apps_menu:appsMenu];
@@ -118,7 +118,7 @@ extern char *bundle_id_prefix;
 {
     [NSApp activateIgnoringOtherApps:YES];
 
-    DarwinSendDDXEvent(kXquartzControllerNotify, 2,
+    DarwinSendDDXEvent(XQEventControllerNotify, 2,
                        AppleWMWindowMenuItem, [sender tag]);
 }
 
@@ -271,7 +271,7 @@ extern char *bundle_id_prefix;
         }
     }
 
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMWindowMenuNotify);
+    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMWindowMenuNotify);
 }
 
 - (void) set_window_menu_check:(NSNumber *)nn
@@ -347,8 +347,8 @@ extern char *bundle_id_prefix;
     int stdout_pipe[2];
     int stderr_pipe[2];
 
-    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
-    NSString * const shell = [defaults stringForKey:XQuartzPrefKeyLoginShell];
+    NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
+    NSString * const shell = [defaults stringForKey:XQPrefKeyLoginShell];
 
     newargv[0] = shell.fileSystemRepresentation;
     newargv[1] = "-c";
@@ -498,8 +498,8 @@ extern char *bundle_id_prefix;
     [self remove_apps_menu];
     [self install_apps_menu:table_apps];
 
-    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
-    [defaults setObject:table_apps forKey:XQuartzPrefKeyAppsMenu];
+    NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
+    [defaults setObject:table_apps forKey:XQPrefKeyAppsMenu];
 
     [[apps_table window] orderOut:sender];
 
@@ -630,20 +630,20 @@ extern char *bundle_id_prefix;
 - (void) hide_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMHideWindow);
+        DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMHideWindow);
     else
         NSBeep();                       /* FIXME: something here */
 }
 
 - (IBAction)bring_to_front:sender
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMBringAllToFront);
+    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMBringAllToFront);
 }
 
 - (IBAction)close_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMCloseWindow);
+        DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMCloseWindow);
     else
         [[NSApp keyWindow] performClose:sender];
 }
@@ -651,7 +651,7 @@ extern char *bundle_id_prefix;
 - (IBAction)minimize_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMMinimizeWindow);
+        DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMMinimizeWindow);
     else
         [[NSApp keyWindow] performMiniaturize:sender];
 }
@@ -659,19 +659,19 @@ extern char *bundle_id_prefix;
 - (IBAction)zoom_window:sender
 {
     if ([X11App x_active])
-        DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMZoomWindow);
+        DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMZoomWindow);
     else
         [[NSApp keyWindow] performZoom:sender];
 }
 
 - (IBAction) next_window:sender
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMNextWindow);
+    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMNextWindow);
 }
 
 - (IBAction) previous_window:sender
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMPreviousWindow);
+    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMPreviousWindow);
 }
 
 - (IBAction) enable_fullscreen_changed:sender
@@ -681,15 +681,15 @@ extern char *bundle_id_prefix;
     [self.enable_fullscreen_menu setEnabled:!XQuartzRootlessDefault];
     [self.enable_fullscreen_menu_text setTextColor:XQuartzRootlessDefault ? NSColor.disabledControlTextColor : NSColor.controlTextColor];
 
-    DarwinSendDDXEvent(kXquartzSetRootless, 1, XQuartzRootlessDefault);
+    DarwinSendDDXEvent(XQEventSetRootless, 1, XQuartzRootlessDefault);
 
-    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
-    [defaults setBool:XQuartzRootlessDefault forKey:XQuartzPrefKeyRootless];
+    NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
+    [defaults setBool:XQuartzRootlessDefault forKey:XQPrefKeyRootless];
 }
 
 - (IBAction) toggle_fullscreen:sender
 {
-    DarwinSendDDXEvent(kXquartzToggleFullscreen, 0);
+    DarwinSendDDXEvent(XQEventToggleFullscreen, 0);
 }
 
 - (IBAction)prefs_changed:sender
@@ -697,43 +697,43 @@ extern char *bundle_id_prefix;
     if (!sender)
         return;
 
-    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+    NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
 
     if (sender == self.fake_buttons) {
         darwinFakeButtons = !!self.fake_buttons.state;
-        [defaults setBool:darwinFakeButtons forKey:XQuartzPrefKeyFakeButtons];
+        [defaults setBool:darwinFakeButtons forKey:XQPrefKeyFakeButtons];
     } else if (sender == self.enable_keyequivs) {
         XQuartzEnableKeyEquivalents = !!self.enable_keyequivs.state;
-        [defaults setBool:XQuartzEnableKeyEquivalents forKey:XQuartzPrefKeyKeyEquivs];
+        [defaults setBool:XQuartzEnableKeyEquivalents forKey:XQPrefKeyKeyEquivs];
     } else if (sender == self.sync_keymap) {
         darwinSyncKeymap = !!self.sync_keymap.state;
-        [defaults setBool:darwinSyncKeymap forKey:XQuartzPrefKeySyncKeymap];
+        [defaults setBool:darwinSyncKeymap forKey:XQPrefKeySyncKeymap];
     } else if (sender == self.enable_fullscreen_menu) {
         XQuartzFullscreenMenu = !!self.enable_fullscreen_menu.state;
-        [defaults setBool:XQuartzFullscreenMenu forKey:XQuartzPrefKeyFullscreenMenu];
+        [defaults setBool:XQuartzFullscreenMenu forKey:XQPrefKeyFullscreenMenu];
     } else if (sender == self.option_sends_alt) {
         BOOL prev_opt_sends_alt = XQuartzOptionSendsAlt;
 
         XQuartzOptionSendsAlt = !!self.option_sends_alt.state;
-        [defaults setBool:XQuartzOptionSendsAlt forKey:XQuartzPrefKeyOptionSendsAlt];
+        [defaults setBool:XQuartzOptionSendsAlt forKey:XQPrefKeyOptionSendsAlt];
 
         if (prev_opt_sends_alt != XQuartzOptionSendsAlt)
             QuartsResyncKeymap(TRUE);
     } else if (sender == self.click_through) {
-        [defaults setBool:!!self.click_through.state forKey:XQuartzPrefKeyClickThrough];
+        [defaults setBool:!!self.click_through.state forKey:XQPrefKeyClickThrough];
     } else if (sender == self.focus_follows_mouse) {
-        [defaults setBool:!!self.focus_follows_mouse.state forKey:XQuartzPrefKeyFocusFollowsMouse];
+        [defaults setBool:!!self.focus_follows_mouse.state forKey:XQPrefKeyFocusFollowsMouse];
     } else if (sender == self.focus_on_new_window) {
-        [defaults setBool:!!self.focus_on_new_window.state forKey:XQuartzPrefKeyFocusOnNewWindow];
+        [defaults setBool:!!self.focus_on_new_window.state forKey:XQPrefKeyFocusOnNewWindow];
     } else if (sender == self.enable_auth) {
-        [defaults setBool:!self.enable_auth.state forKey:XQuartzPrefKeyNoAuth];
+        [defaults setBool:!self.enable_auth.state forKey:XQPrefKeyNoAuth];
     } else if (sender == self.enable_tcp) {
-        [defaults setBool:!self.enable_tcp.state forKey:XQuartzPrefKeyNoTCP];
+        [defaults setBool:!self.enable_tcp.state forKey:XQPrefKeyNoTCP];
     } else if (sender == self.depth) {
-        [defaults setInteger:self.depth.selectedTag forKey:XQuartzPrefKeyDepth];
+        [defaults setInteger:self.depth.selectedTag forKey:XQPrefKeyDepth];
     } else if (sender == self.sync_pasteboard) {
         BOOL pbproxy_active = self.sync_pasteboard.intValue;
-        [defaults setBool:pbproxy_active forKey:XQuartzPrefKeySyncPasteboard];
+        [defaults setBool:pbproxy_active forKey:XQPrefKeySyncPasteboard];
 
         [self.sync_pasteboard_to_clipboard setEnabled:pbproxy_active];
         [self.sync_pasteboard_to_primary setEnabled:pbproxy_active];
@@ -744,26 +744,26 @@ extern char *bundle_id_prefix;
         [self.sync_text1 setTextColor:pbproxy_active ? NSColor.controlTextColor : NSColor.disabledControlTextColor];
         [self.sync_text2 setTextColor:pbproxy_active ? NSColor.controlTextColor : NSColor.disabledControlTextColor];
     } else if (sender == self.sync_pasteboard_to_clipboard) {
-        [defaults setBool:!!self.sync_pasteboard_to_clipboard.state forKey:XQuartzPrefKeySyncPasteboardToClipboard];
+        [defaults setBool:!!self.sync_pasteboard_to_clipboard.state forKey:XQPrefKeySyncPasteboardToClipboard];
     } else if (sender == self.sync_pasteboard_to_primary) {
-        [defaults setBool:!!self.sync_pasteboard_to_primary.state forKey:XQuartzPrefKeySyncPasteboardToPrimary];
+        [defaults setBool:!!self.sync_pasteboard_to_primary.state forKey:XQPrefKeySyncPasteboardToPrimary];
     } else if (sender == self.sync_clipboard_to_pasteboard) {
-        [defaults setBool:!!self.sync_clipboard_to_pasteboard.state forKey:XQuartzPrefKeySyncClipboardToPasteBoard];
+        [defaults setBool:!!self.sync_clipboard_to_pasteboard.state forKey:XQPrefKeySyncClipboardToPasteBoard];
     } else if (sender == self.sync_primary_immediately) {
-        [defaults setBool:!!self.sync_primary_immediately.state forKey:XQuartzPrefKeySyncPrimaryOnSelect];
+        [defaults setBool:!!self.sync_primary_immediately.state forKey:XQPrefKeySyncPrimaryOnSelect];
     } else if (sender == self.scroll_in_device_direction) {
         XQuartzScrollInDeviceDirection = !!self.scroll_in_device_direction.state;
-        [defaults setBool:XQuartzScrollInDeviceDirection forKey:XQuartzPrefKeyScrollInDeviceDirection];
+        [defaults setBool:XQuartzScrollInDeviceDirection forKey:XQPrefKeyScrollInDeviceDirection];
     }
 
-    DarwinSendDDXEvent(kXquartzReloadPreferences, 0);
+    DarwinSendDDXEvent(XQEventReloadPreferences, 0);
 }
 
 - (IBAction) prefs_show:sender
 {
-    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+    NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
 
-    BOOL pbproxy_active = [defaults boolForKey:XQuartzPrefKeySyncPasteboard];
+    BOOL pbproxy_active = [defaults boolForKey:XQPrefKeySyncPasteboard];
 
     [self.scroll_in_device_direction setIntValue:XQuartzScrollInDeviceDirection];
 
@@ -771,25 +771,25 @@ extern char *bundle_id_prefix;
     [self.enable_keyequivs setIntValue:XQuartzEnableKeyEquivalents];
     [self.sync_keymap setIntValue:darwinSyncKeymap];
     [self.option_sends_alt setIntValue:XQuartzOptionSendsAlt];
-    [self.click_through setIntValue:[defaults boolForKey:XQuartzPrefKeyClickThrough]];
-    [self.focus_follows_mouse setIntValue:[defaults boolForKey:XQuartzPrefKeyFocusFollowsMouse]];
-    [self.focus_on_new_window setIntValue:[defaults boolForKey:XQuartzPrefKeyFocusOnNewWindow]];
+    [self.click_through setIntValue:[defaults boolForKey:XQPrefKeyClickThrough]];
+    [self.focus_follows_mouse setIntValue:[defaults boolForKey:XQPrefKeyFocusFollowsMouse]];
+    [self.focus_on_new_window setIntValue:[defaults boolForKey:XQPrefKeyFocusOnNewWindow]];
 
-    [self.enable_auth setIntValue:![defaults boolForKey:XQuartzPrefKeyNoAuth]];
-    [self.enable_tcp setIntValue:![defaults boolForKey:XQuartzPrefKeyNoTCP]];
+    [self.enable_auth setIntValue:![defaults boolForKey:XQPrefKeyNoAuth]];
+    [self.enable_tcp setIntValue:![defaults boolForKey:XQPrefKeyNoTCP]];
 
     /* Show From Display if the stored depth is not a valid choice. */
-    NSInteger depthIndex = [self.depth indexOfItemWithTag:[defaults integerForKey:XQuartzPrefKeyDepth]];
+    NSInteger depthIndex = [self.depth indexOfItemWithTag:[defaults integerForKey:XQPrefKeyDepth]];
     if (depthIndex == -1) {
         depthIndex = [self.depth indexOfItemWithTag:-1];
     }
     [self.depth selectItemAtIndex:depthIndex];
 
     [self.sync_pasteboard setIntValue:pbproxy_active];
-    [self.sync_pasteboard_to_clipboard setIntValue:[defaults boolForKey:XQuartzPrefKeySyncPasteboardToClipboard]];
-    [self.sync_pasteboard_to_primary setIntValue:[defaults boolForKey:XQuartzPrefKeySyncPasteboardToPrimary]];
-    [self.sync_clipboard_to_pasteboard setIntValue:[defaults boolForKey:XQuartzPrefKeySyncClipboardToPasteBoard]];
-    [self.sync_primary_immediately setIntValue:[defaults boolForKey:XQuartzPrefKeySyncPrimaryOnSelect]];
+    [self.sync_pasteboard_to_clipboard setIntValue:[defaults boolForKey:XQPrefKeySyncPasteboardToClipboard]];
+    [self.sync_pasteboard_to_primary setIntValue:[defaults boolForKey:XQPrefKeySyncPasteboardToPrimary]];
+    [self.sync_clipboard_to_pasteboard setIntValue:[defaults boolForKey:XQPrefKeySyncClipboardToPasteBoard]];
+    [self.sync_primary_immediately setIntValue:[defaults boolForKey:XQPrefKeySyncPrimaryOnSelect]];
 
     [self.sync_pasteboard_to_clipboard setEnabled:pbproxy_active];
     [self.sync_pasteboard_to_primary setEnabled:pbproxy_active];
@@ -810,7 +810,7 @@ extern char *bundle_id_prefix;
 
 - (IBAction) quit:sender
 {
-    DarwinSendDDXEvent(kXquartzQuit, 0);
+    DarwinSendDDXEvent(XQEventQuit, 0);
 }
 
 - (IBAction) x11_help:sender
@@ -834,19 +834,19 @@ extern char *bundle_id_prefix;
 
 - (void) applicationDidHide:(NSNotification *)notify
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMHideAll);
+    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMHideAll);
 
     /* Toggle off fullscreen mode to leave our non-default video
      * mode and hide our guard window.
      */
     if (!XQuartzIsRootless && XQuartzFullscreenVisible) {
-        DarwinSendDDXEvent(kXquartzToggleFullscreen, 0);
+        DarwinSendDDXEvent(XQEventToggleFullscreen, 0);
     }
 }
 
 - (void) applicationDidUnhide:(NSNotification *)notify
 {
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMShowAll);
+    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMShowAll);
 }
 
 /* AppKit restores a minimized window on reopen only for its own windows. quartz-wm manages the X11 windows, so
@@ -857,7 +857,7 @@ extern char *bundle_id_prefix;
     if ((AppleWMSelectedEvents() & AppleWMControllerNotifyMask) == 0)
         return YES;
 
-    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMReopenApplication);
+    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMReopenApplication);
     return NO;
 }
 
@@ -866,9 +866,9 @@ extern char *bundle_id_prefix;
     NSString *msg;
     NSString *title;
 
-    NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
+    NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
 
-    if (self.can_quit || [defaults boolForKey:XQuartzPrefKeyNoQuitAlert]) {
+    if (self.can_quit || [defaults boolForKey:XQPrefKeyNoQuitAlert]) {
         return NSTerminateNow;
     }
 
@@ -893,7 +893,7 @@ extern char *bundle_id_prefix;
 - (void) applicationWillTerminate:(NSNotification *)aNotification _X_NORETURN
 {
     /* shutdown the X server, it will exit () for us. */
-    DarwinSendDDXEvent(kXquartzQuit, 0);
+    DarwinSendDDXEvent(XQEventQuit, 0);
 
     /* In case it doesn't, exit anyway after 5s. */
     [NSThread sleepForTimeInterval:5.0];

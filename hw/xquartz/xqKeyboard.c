@@ -941,7 +941,7 @@ QuartsResyncKeymap(Bool sendDDXEvent)
 
     /* Tell server thread to deal with new keyInfo */
     if (sendDDXEvent)
-        DarwinSendDDXEvent(kXquartzReloadKeymap, 0);
+        DarwinSendDDXEvent(XQEventReloadKeymap, 0);
 
     return retval;
 }

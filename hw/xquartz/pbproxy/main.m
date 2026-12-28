@@ -198,7 +198,7 @@ xpbproxy_run(void)
             setup_connection_broke = NO;
             dpy = open_display();
 
-            if ([NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeySyncPasteboardFromUntrustedClients])
+            if ([NSUserDefaults.xqDefaults boolForKey:XQPrefKeySyncPasteboardFromUntrustedClients])
                 untrustedDpy = open_untrusted_display(dpy, &authId);
 
             dispatch_sync(xpb_queue, ^{

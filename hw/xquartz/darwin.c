@@ -1366,7 +1366,7 @@ eventHandler(unsigned int type, const void *arg,
     switch (type) {
     case XP_EVENT_DISPLAY_CHANGED:
         XQ_DEBUG_LOG("XP_EVENT_DISPLAY_CHANGED\n");
-        DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+        DarwinSendDDXEvent(XQEventDisplayChanged, 0);
         break;
 
     case XP_EVENT_WINDOW_STATE_CHANGED:
@@ -1376,7 +1376,7 @@ eventHandler(unsigned int type, const void *arg,
             XQ_DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: id=%d, state=%d\n",
                          ws_arg->id,
                          ws_arg->state);
-            DarwinSendDDXEvent(kXquartzWindowState, 2,
+            DarwinSendDDXEvent(XQEventWindowState, 2,
                                ws_arg->id, ws_arg->state);
         }
         else {
@@ -1388,7 +1388,7 @@ eventHandler(unsigned int type, const void *arg,
         XQ_DEBUG_LOG("XP_EVENT_WINDOW_MOVED\n");
         if (arg_size == sizeof(xp_window_id)) {
             xp_window_id id = *(xp_window_id *)arg;
-            DarwinSendDDXEvent(kXquartzWindowMoved, 1, id);
+            DarwinSendDDXEvent(XQEventWindowMoved, 1, id);
         }
         break;
 
@@ -1414,7 +1414,7 @@ eventHandler(unsigned int type, const void *arg,
         XQ_DEBUG_LOG("XP_EVENT_SPACE_CHANGED\n");
         if (arg_size == sizeof(uint32_t)) {
             uint32_t space_id = *(uint32_t *)arg;
-            DarwinSendDDXEvent(kXquartzSpaceChanged, 1, space_id);
+            DarwinSendDDXEvent(XQEventSpaceChanged, 1, space_id);
         }
         break;
 

@@ -1,4 +1,4 @@
-/* xprDrag.m -- receive files dragged from the Finder onto X11 windows
+/* xqDrag.m -- receive files dragged from the Finder onto X11 windows
  *
  * Copyright (c) 2026 Apple Inc. All rights reserved.
  *
@@ -43,7 +43,7 @@
 #define XP_NO_X_HEADERS 1
 #include <Xplugin.h>
 
-#include "xprDrag.h"
+#include "xqDrag.h"
 #include "pbproxy/xpb-drag.h"
 #import "NSUserDefaults+XQuartzDefaults.h"
 

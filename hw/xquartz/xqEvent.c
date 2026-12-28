@@ -54,7 +54,7 @@
 #include <dispatch/dispatch.h>
 
 #include "rootlessWindow.h"
-#include "xprEvent.h"
+#include "xqEvent.h"
 #include "quartzAccessibility.h"
 
 Bool

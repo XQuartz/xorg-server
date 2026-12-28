@@ -72,7 +72,7 @@
 #include "rootless.h"
 #include "dri.h"
 #include "micmap.h"
-#include "xprEvent.h"
+#include "xqEvent.h"
 #include <Xplugin.h>
 
 #ifdef DAMAGE

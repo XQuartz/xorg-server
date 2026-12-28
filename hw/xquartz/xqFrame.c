@@ -45,8 +45,8 @@
 #include "quartz.h"
 #include "quartzAccessibility.h"
 #include "darwin.h"
-#include "xprDrag.h"
-#include "xprEvent.h"
+#include "xqDrag.h"
+#include "xqEvent.h"
 
 #include <dispatch/dispatch.h>
 

@@ -1,4 +1,4 @@
-/* xprDrag.h -- receive files dragged from the Finder onto X11 windows
+/* xqDrag.h -- receive files dragged from the Finder onto X11 windows
  *
  * Copyright (c) 2026 Apple Inc. All rights reserved.
  *
@@ -43,7 +43,7 @@ xqDragFrameDestroyed(unsigned int window);
 
 /*
  * Converts a global screen position to X11 root window coordinates. Returns false if the server has no active screen.
- * Implemented in xprFrame.c because xprDrag.m cannot include X server headers.
+ * Implemented in xqFrame.c because xqDrag.m cannot include X server headers.
  */
 extern bool
 xqDragGlobalToRoot(double globalX, double globalY, int *x, int *y);

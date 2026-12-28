@@ -114,4 +114,13 @@ if get_option('tests')
         link_with: [libxserver, libxserver_xkb_stubs],
     )
     test('xquartz-runloop', runloop_test, suite: 'xquartz')
+
+    darwin_args_test = executable('xquartz-darwin-args-test',
+        ['tests/darwin-args-test.c', 'darwin.c'],
+        include_directories: [inc, '../../pseudoramiX', top_dir_inc],
+        c_args: libxquartz_defs,
+        dependencies: [xproto_dep, pixman_dep],
+        link_with: [libxserver_fb, libxserver, libxserver_xkb_stubs],
+    )
+    test('xquartz-darwin-args', darwin_args_test, suite: 'xquartz')
 endif

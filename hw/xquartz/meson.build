@@ -55,6 +55,7 @@ srcs_libxquartz = [
     'quartzProperty.c',
     'quartzStartup.c',
     'quartzRandR.c',
+    'quartzRandR12.c',
     'utf8Support.c',
     '../../mi/miinitext.c',
     '../../mi/miinitext.h',
@@ -102,3 +103,13 @@ install_man(xquartz_man)
 install_data('defaults.plist',
     install_dir: xquartz_data_dir,
     install_mode: 'rw-r--r--')
+
+if get_option('tests')
+    randr12_test = executable('xquartz-randr12-test',
+        'tests/randr12-test.c',
+        include_directories: [inc, '../../pseudoramiX', top_dir_inc],
+        c_args: libxquartz_defs,
+        dependencies: [xproto_dep, pixman_dep, cocoa],
+    )
+    test('xquartz-randr12', randr12_test, suite: 'xquartz')
+endif

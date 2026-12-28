@@ -716,67 +716,90 @@ QuartzDisplayScreenBounds(CGDirectDisplayID id)
 	return frame;
 }
 
+QuartzDisplayInfo *
+QuartzEnumerateDisplays(ScreenPtr pScreen, int *outCount,
+                        int *outX, int *outY, int *outWidth, int *outHeight)
+{
+    CGDisplayCount i, displayCount = 0;
+    CGDirectDisplayID *displayList = NULL;
+    CGRect unionRect = CGRectNull, frame;
+
+    CGGetActiveDisplayList(0, NULL, &displayCount);
+    DEBUG_LOG("displayCount: %d\n", (int)displayCount);
+
+    if (!displayCount) {
+        ErrorF(
+            "CoreGraphics has reported no connected displays.  Creating a stub 800x600 display.\n");
+        QuartzDisplayInfo *stub = calloc(1, sizeof(*stub));
+        if (!stub)
+            FatalError("Unable to allocate memory for stub display.\n");
+        stub[0].displayID = kCGNullDirectDisplay;
+        stub[0].bounds = CGRectMake(0, 0, 800, 600);
+        *outCount = 1;
+        *outX = 0;
+        *outY = 0;
+        *outWidth = 800;
+        *outHeight = 600;
+        QuartzCopyDisplayIDs(pScreen, 0, NULL);
+        return stub;
+    }
+
+    /* If the displays are captured, we are in a RandR game mode
+     * on the primary display, so we only want to include the first
+     * display.  The others are covered by the shield window.
+     */
+    if (CGDisplayIsCaptured(kCGDirectMainDisplay))
+        displayCount = 1;
+
+    displayList = malloc(displayCount * sizeof(CGDirectDisplayID));
+    QuartzDisplayInfo *infos = calloc(displayCount, sizeof(*infos));
+    if (!displayList || !infos)
+        FatalError("Unable to allocate memory for list of displays.\n");
+
+    CGGetActiveDisplayList(displayCount, displayList, &displayCount);
+    QuartzCopyDisplayIDs(pScreen, displayCount, displayList);
+
+    for (i = 0; i < displayCount; i++) {
+        frame = QuartzDisplayScreenBounds(displayList[i]);
+        unionRect = CGRectUnion(unionRect, frame);
+        infos[i].displayID = displayList[i];
+        infos[i].bounds = frame;
+    }
+
+    *outCount = (int)displayCount;
+    *outX = (int)unionRect.origin.x;
+    *outY = (int)unionRect.origin.y;
+    *outWidth = (int)unionRect.size.width;
+    *outHeight = (int)unionRect.size.height;
+
+    DEBUG_LOG("  screen union origin: (%d,%d) size: (%d,%d).\n",
+              *outX, *outY, *outWidth, *outHeight);
+
+    for (i = 0; i < displayCount; i++) {
+        infos[i].bounds.origin.x -= unionRect.origin.x;
+        infos[i].bounds.origin.y -= unionRect.origin.y;
+        DEBUG_LOG("    placed at X11 coordinate (%d,%d).\n",
+                  (int)infos[i].bounds.origin.x, (int)infos[i].bounds.origin.y);
+    }
+
+    free(displayList);
+    return infos;
+}
+
 void
 QuartzAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
-							ScreenPtr pScreen)
+                            ScreenPtr pScreen)
 {
-	CGDisplayCount i, displayCount = 0;
-	CGDirectDisplayID *displayList = NULL;
-	CGRect unionRect = CGRectNull, frame;
-
-	CGGetActiveDisplayList(0, NULL, &displayCount);
-	DEBUG_LOG("displayCount: %d\n", (int)displayCount);
-
-	if (!displayCount) {
-		ErrorF(
-			"CoreGraphics has reported no connected displays.  Creating a stub 800x600 display.\n");
-		*x = *y = 0;
-		*width = 800;
-		*height = 600;
-		PseudoramiXAddScreen(*x, *y, *width, *height);
-		QuartzCopyDisplayIDs(pScreen, 0, NULL);
-		return;
-	}
-
-	/* If the displays are captured, we are in a RandR game mode
-	 * on the primary display, so we only want to include the first
-	 * display.  The others are covered by the shield window.
-	 */
-	if (CGDisplayIsCaptured(kCGDirectMainDisplay))
-		displayCount = 1;
-
-	displayList = malloc(displayCount * sizeof(CGDirectDisplayID));
-	if (!displayList)
-		FatalError("Unable to allocate memory for list of displays.\n");
-	CGGetActiveDisplayList(displayCount, displayList, &displayCount);
-	QuartzCopyDisplayIDs(pScreen, displayCount, displayList);
-
-	for (i = 0; i < displayCount; i++) {
-		frame = QuartzDisplayScreenBounds(displayList[i]);
-		unionRect = CGRectUnion(unionRect, frame);
-	}
-
-	*x = unionRect.origin.x;
-	*y = unionRect.origin.y;
-	*width = unionRect.size.width;
-	*height = unionRect.size.height;
-
-	DEBUG_LOG("  screen union origin: (%d,%d) size: (%d,%d).\n",
-			  *x, *y, *width, *height);
-
-	for (i = 0; i < displayCount; i++) {
-		frame = QuartzDisplayScreenBounds(displayList[i]);
-		frame.origin.x -= unionRect.origin.x;
-		frame.origin.y -= unionRect.origin.y;
-
-		DEBUG_LOG("    placed at X11 coordinate (%d,%d).\n",
-				  (int)frame.origin.x, (int)frame.origin.y);
-
-		PseudoramiXAddScreen(frame.origin.x, frame.origin.y,
-							 frame.size.width, frame.size.height);
-	}
-
-	free(displayList);
+    int count = 0;
+    QuartzDisplayInfo *displays = QuartzEnumerateDisplays(pScreen, &count,
+                                                          x, y, width, height);
+    for (int i = 0; i < count; i++) {
+        PseudoramiXAddScreen((int)displays[i].bounds.origin.x,
+                             (int)displays[i].bounds.origin.y,
+                             (int)displays[i].bounds.size.width,
+                             (int)displays[i].bounds.size.height);
+    }
+    free(displays);
 }
 
 void

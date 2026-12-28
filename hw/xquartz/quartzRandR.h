@@ -54,11 +54,24 @@ typedef struct {
 #define QUARTZ_PRIV(pScreen) \
     ((QuartzScreenPtr)dixLookupPrivate(&pScreen->devPrivates, quartzScreenKey))
 
+typedef struct {
+	CGDirectDisplayID displayID;
+	CGRect bounds;
+} QuartzDisplayInfo;
+
 void
 QuartzCopyDisplayIDs(ScreenPtr pScreen, int displayCount,
                      CGDirectDisplayID *displayIDs);
 CGRect
 QuartzDisplayScreenBounds(CGDirectDisplayID id);
+QuartzDisplayInfo *
+QuartzEnumerateDisplays(ScreenPtr pScreen, int *outCount,
+						int *outX, int *outY, int *outWidth, int *outHeight);
+
+Bool
+QuartzRandR12Init(ScreenPtr pScreen);
+Bool
+QuartzRandR12Update(ScreenPtr pScreen);
 
 Bool
 QuartzRandRUpdateFakeModes(BOOL force_update);

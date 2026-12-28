@@ -32,7 +32,7 @@
 #import "xpb-drag.h"
 #import "xpb-sync.h"
 #import "xpb-x11.h"
-#import "NSUserDefaults+XQuartzDefaults.h"
+#import "NSUserDefaults+XQDefaults.h"
 
 #define Cursor X_Cursor
 #include <X11/extensions/security.h>

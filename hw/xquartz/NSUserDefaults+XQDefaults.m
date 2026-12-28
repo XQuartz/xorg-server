@@ -1,12 +1,12 @@
 //
-//  NSUserDefaults+XQuartzDefaults.m
+//  NSUserDefaults+XQDefaults.m
 //  XQuartz
 //
 //  Created by Jeremy Huddleston Sequoia on 2021.02.19.
 //  Copyright (c) 2021 Apple Inc. All rights reserved.
 //
 
-#import "NSUserDefaults+XQuartzDefaults.h"
+#import "NSUserDefaults+XQDefaults.h"
 #import <dispatch/dispatch.h>
 
 NSString * const XQPrefKeyAppsMenu = @"apps_menu";

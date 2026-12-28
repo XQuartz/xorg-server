@@ -29,7 +29,7 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
+#include "xqSanitizedCarbon.h"
 
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
@@ -74,8 +74,8 @@
 #include "shmint.h"
 #endif
 
-#include "darwin.h"
-#include "darwinEvents.h"
+#include "xqDDX.h"
+#include "xqEventQueue.h"
 #include "xqKeyboard.h"
 
 #include "X11Application.h"
@@ -97,7 +97,7 @@
 #include <signal.h>
 #include "xqRootless.h"
 #include "xqFrame.h"
-#include "dri.h"
+#include "xqDRI.h"
 #include "xqEvent.h"
 #include <Xplugin.h>
 

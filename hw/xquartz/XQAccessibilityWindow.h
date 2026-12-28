@@ -26,17 +26,17 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#ifndef X11ACCESSIBILITYWINDOW_H
-#define X11ACCESSIBILITYWINDOW_H 1
+#ifndef XQ_ACCESSIBILITY_WINDOW_H
+#define XQ_ACCESSIBILITY_WINDOW_H 1
 
-#import "sanitizedCocoa.h"
+#import "xqSanitizedCocoa.h"
 
 #include "xqAccessibility.h"
 
 /* The state of one managed X11 window. The server thread makes it, and the main thread reads it. It never changes after
  * init, so both threads can use it without a lock.
  */
-@interface X11AccessibilityWindowState : NSObject
+@interface XQAccessibilityWindowState : NSObject
 
 @property (nonatomic, readonly) uint32_t native_id;
 @property (nonatomic, readonly, copy) NSString *title;
@@ -55,19 +55,19 @@
 /* The AX element of one managed X11 window. One object stays with a window while it exists, because AX clients keep
  * element references. Main thread only.
  */
-@interface X11AccessibilityWindow : NSAccessibilityElement
+@interface XQAccessibilityWindow : NSAccessibilityElement
 
 @property (nonatomic, readonly) uint32_t native_id;
-@property (nonatomic, readonly, retain) X11AccessibilityWindowState *state;
+@property (nonatomic, readonly, retain) XQAccessibilityWindowState *state;
 
-- (instancetype) initWithState:(X11AccessibilityWindowState *)state;
+- (instancetype) initWithState:(XQAccessibilityWindowState *)state;
 
 /* Takes a new snapshot of the window and posts the AX notifications for what changed. */
-- (void) updateState:(X11AccessibilityWindowState *)state;
+- (void) updateState:(XQAccessibilityWindowState *)state;
 
 /* Called before the element is released, because AX clients can keep its buttons. */
 - (void) invalidate;
 
 @end
 
-#endif /* X11ACCESSIBILITYWINDOW_H */
+#endif /* XQ_ACCESSIBILITY_WINDOW_H */

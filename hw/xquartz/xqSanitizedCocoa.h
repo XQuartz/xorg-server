@@ -3,8 +3,8 @@
  * pollute the X11 namespace.
  */
 
-#ifndef _XQ_SANITIZED_COCOA_H_
-#define _XQ_SANITIZED_COCOA_H_
+#ifndef XQ_SANITIZED_COCOA_H
+#define XQ_SANITIZED_COCOA_H
 
 // QuickDraw in ApplicationServices has the following conflicts with
 // the basic X server headers. Use QD_<name> to use the QuickDraw
@@ -61,4 +61,4 @@
 #endif
 #endif
 
-#endif  /* _XQ_SANITIZED_COCOA_H_ */
+#endif  /* XQ_SANITIZED_COCOA_H */

@@ -26,8 +26,8 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#ifndef UTF8_SUPPORT_H
-#define UTF8_SUPPORT_H 1
+#ifndef XQ_UTF8_H
+#define XQ_UTF8_H 1
 
 #include <stddef.h>
 #include <X11/Xdefs.h>
@@ -42,4 +42,4 @@ xqUTF8SequenceLength(const unsigned char *s, size_t len);
 Bool
 xqUTF8IsValid(const unsigned char *s, size_t len);
 
-#endif /* UTF8_SUPPORT_H */
+#endif /* XQ_UTF8_H */

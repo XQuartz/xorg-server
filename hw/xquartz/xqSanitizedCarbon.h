@@ -3,8 +3,8 @@
  * pollute the X11 namespace.
  */
 
-#ifndef _XQ_SANITIZED_CARBON_H_
-#define _XQ_SANITIZED_CARBON_H_
+#ifndef XQ_SANITIZED_CARBON_H
+#define XQ_SANITIZED_CARBON_H
 
 // QuickDraw in ApplicationServices has the following conflicts with
 // the basic X server headers. Use QD_<name> to use the QuickDraw
@@ -29,4 +29,4 @@
 #undef BOOL
 #undef EventType
 
-#endif  /* _XQ_SANITIZED_CARBON_H_ */
+#endif  /* XQ_SANITIZED_CARBON_H */

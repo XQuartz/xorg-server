@@ -33,7 +33,7 @@
 #include <stdint.h>
 
 #include "misc.h"
-#include "utf8Support.h"
+#include "xqUTF8.h"
 
 size_t
 xqUTF8SequenceLength(const unsigned char *s, size_t len)

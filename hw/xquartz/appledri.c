@@ -52,11 +52,11 @@
 #define _APPLEDRI_SERVER_
 #include "appledristr.h"
 #include "swaprep.h"
-#include "dri.h"
-#include "dristruct.h"
+#include "xqDRI.h"
+#include "xqDRIStruct.h"
 #include "x-hash.h"
 #include "protocol-versions.h"
-#include "darwin.h"
+#include "xqDDX.h"
 
 static int xqDRIErrorBase = 0;
 

@@ -45,7 +45,7 @@
 
 #include "xqDrag.h"
 #include "pbproxy/xpb-drag.h"
-#import "NSUserDefaults+XQuartzDefaults.h"
+#import "NSUserDefaults+XQDefaults.h"
 
 #if XPLUGIN_VERSION >= 9
 

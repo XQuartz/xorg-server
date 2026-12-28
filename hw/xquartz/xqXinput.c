@@ -61,7 +61,7 @@
 #include <X11/extensions/XI.h>
 #include <X11/extensions/XIproto.h>
 #include "XIstubs.h"
-#include "darwin.h"
+#include "xqDDX.h"
 
 /****************************************************************************
  *

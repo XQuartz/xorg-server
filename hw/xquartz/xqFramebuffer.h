@@ -25,8 +25,8 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#ifndef _DARWIN_FB_H
-#define _DARWIN_FB_H
+#ifndef XQ_FRAMEBUFFER_H
+#define XQ_FRAMEBUFFER_H
 
 #include "scrnintstr.h"
 
@@ -54,4 +54,4 @@ typedef struct {
 #define AM_ARGB(a, r, g, b) MASK_LH((b) + (g) + (r), \
                                     (b) + (g) + (r) + (a) - 1)
 
-#endif  /* _DARWIN_FB_H */
+#endif  /* XQ_FRAMEBUFFER_H */

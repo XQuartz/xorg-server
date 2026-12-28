@@ -28,7 +28,7 @@
  * prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
+#include "xqSanitizedCarbon.h"
 
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
@@ -50,7 +50,7 @@
 #include "swaprep.h"
 #include "propertyst.h"
 #include <X11/Xatom.h>
-#include "darwin.h"
+#include "xqDDX.h"
 #define _APPLEWM_SERVER_
 #include <X11/extensions/applewmproto.h>
 #include <X11/extensions/applewmconst.h>

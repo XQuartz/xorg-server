@@ -26,7 +26,7 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
+#include "xqSanitizedCarbon.h"
 
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
@@ -44,11 +44,11 @@
 #include "windowstr.h"
 #include "scrnintstr.h"
 
-#include "darwin.h"
+#include "xqDDX.h"
 #include "xqAccessibility.h"
 #include "xqProperty.h"
-#include "utf8Support.h"
-#import "X11AccessibilityWindow.h"
+#include "xqUTF8.h"
+#import "XQAccessibilityWindow.h"
 #import "X11Application.h"
 
 #include <stdlib.h>
@@ -107,7 +107,7 @@ DEFINE_ATOM_HELPER(xa_net_wm_action_resize, "_NET_WM_ACTION_RESIZE")
 /* Server thread state */
 static Bool dirty;
 static CARD32 last_snapshot_ms;
-static NSArray<X11AccessibilityWindowState *> *last_states;
+static NSArray<XQAccessibilityWindowState *> *last_states;
 
 /* Copies a title property. Data that is not valid UTF-8 is taken as ISO Latin-1. */
 static NSString *
@@ -191,7 +191,7 @@ frame_native_id(WindowPtr pTop, uint32_t *native_id)
 /* Describes one top-level window, with a title only if want_title is set. Returns nil if the window does not belong in
  * the list.
  */
-static X11AccessibilityWindowState *
+static XQAccessibilityWindowState *
 describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm_state, CARD32 active,
                 const XQAtomList *supported, Bool want_title)
 {
@@ -264,7 +264,7 @@ describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm
             flags |= XQAXWindowCanResize;
     }
 
-    return [[[X11AccessibilityWindowState alloc]
+    return [[[XQAccessibilityWindowState alloc]
         initWithNativeID:native_id
                    title:title
                    frame:CGRectMake(pTop->drawable.x - bw + pScreen->x + xqMainScreenX,
@@ -275,10 +275,10 @@ describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm
 }
 
 /* Builds the list of managed windows, front first. */
-static NSArray<X11AccessibilityWindowState *> *
+static NSArray<XQAccessibilityWindowState *> *
 build_snapshot(void)
 {
-    NSMutableArray<X11AccessibilityWindowState *> * const states = [NSMutableArray array];
+    NSMutableArray<XQAccessibilityWindowState *> * const states = [NSMutableArray array];
     NSMutableIndexSet * const seen = [NSMutableIndexSet indexSet];
 
     if (!xqIsRootless)
@@ -296,7 +296,7 @@ build_snapshot(void)
 
         /* dix keeps the top of the stacking order first. */
         for (WindowPtr pTop = pRoot->firstChild; pTop; pTop = pTop->nextSib) {
-            X11AccessibilityWindowState *state;
+            XQAccessibilityWindowState *state;
             WindowPtr pClient;
             CARD32 wm_state;
             uint32_t native_id;
@@ -396,7 +396,7 @@ xqAccessibilityFlush(void *pTimeout)
     dirty = FALSE;
     last_snapshot_ms = now ? now : 1;
     @autoreleasepool {
-        NSArray<X11AccessibilityWindowState *> * const states = build_snapshot();
+        NSArray<XQAccessibilityWindowState *> * const states = build_snapshot();
 
         if ([states isEqualToArray:last_states])
             return;
@@ -438,7 +438,7 @@ find_managed_window(uint32_t native_id, WindowPtr *pTopOut, WindowPtr *pClientOu
             xqReadAtoms(pRoot, xa_net_supported(), &supported);
             xqReadCard32(pRoot, xa_net_active_window(), XA_WINDOW, &active);
             @autoreleasepool {
-                X11AccessibilityWindowState * const state =
+                XQAccessibilityWindowState * const state =
                     describe_window(pTop, pClient, native_id, *wm_state, active, &supported, FALSE);
 
                 if (!state)

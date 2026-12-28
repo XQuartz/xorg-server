@@ -37,7 +37,7 @@
 
 #if __OBJC__
 
-#include "sanitizedCocoa.h"
+#include "xqSanitizedCocoa.h"
 #include "x-list.h"
 
 #ifdef XQUARTZ_SPARKLE

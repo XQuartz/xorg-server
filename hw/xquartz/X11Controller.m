@@ -28,7 +28,7 @@
  * prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
+#include "xqSanitizedCarbon.h"
 
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
@@ -36,11 +36,11 @@
 
 #import "X11Controller.h"
 #import "X11Application.h"
-#import "NSUserDefaults+XQuartzDefaults.h"
+#import "NSUserDefaults+XQDefaults.h"
 
 #include "opaque.h"
-#include "darwin.h"
-#include "darwinEvents.h"
+#include "xqDDX.h"
+#include "xqEventQueue.h"
 #include "xqKeyboard.h"
 #include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"

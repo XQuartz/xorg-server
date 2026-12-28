@@ -32,8 +32,8 @@
 #include <dix-config.h>
 #endif
 
-#ifndef _XQ_ROOTLESS_H
-#define _XQ_ROOTLESS_H
+#ifndef XQ_ROOTLESS_H
+#define XQ_ROOTLESS_H
 
 #include <stdint.h>
 
@@ -430,4 +430,4 @@ void xqNativeWindowMoved(WindowPtr pWin);
 void xqNativeWindowStateChanged(WindowPtr pWin, unsigned int state);
 #endif
 
-#endif                          /* _XQ_ROOTLESS_H */
+#endif                          /* XQ_ROOTLESS_H */

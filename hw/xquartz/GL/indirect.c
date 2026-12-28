@@ -51,10 +51,10 @@
 #include "x-hash.h"
 
 #include "visualConfigs.h"
-#include "dri.h"
+#include "xqDRI.h"
 #include "extension_string.h"
 
-#include "darwin.h"
+#include "xqDDX.h"
 #define GLAQUA_DEBUG_MSG(msg, args ...) XQ_ASL_LOG(ASL_LEVEL_DEBUG, "GLXAqua", \
                                                    msg, \
                                                    ## args)
@@ -609,7 +609,7 @@ __glXAquaDrawableDestroy(__GLXdrawable *base)
     GLAQUA_DEBUG_MSG("XQ_TRACE");
 
     /* It doesn't work to call xqDRIDestroySurface here, the drawable's
-       already gone.. But dri.c notices the window destruction and
+       already gone.. But xqDRI.c notices the window destruction and
        frees the surface itself. */
 
     /*gstaplin: verify the statement above.  The surface destroy

@@ -32,8 +32,8 @@
 #include <dix-config.h>
 #endif
 
-#ifndef _XQ_FRAME_H
-#define _XQ_FRAME_H
+#ifndef XQ_FRAME_H
+#define XQ_FRAME_H
 
 #include "xqRootless.h"
 
@@ -234,4 +234,4 @@ xqFrameHide(xp_window_id wid);
 void
 xqFrameUpdateColormap(xp_window_id wid, ScreenPtr pScreen);
 
-#endif                          /* _XQ_FRAME_H */
+#endif                          /* XQ_FRAME_H */

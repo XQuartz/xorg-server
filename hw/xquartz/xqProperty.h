@@ -26,8 +26,8 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#ifndef QUARTZ_PROPERTY_H
-#define QUARTZ_PROPERTY_H 1
+#ifndef XQ_PROPERTY_H
+#define XQ_PROPERTY_H 1
 
 #include "window.h"
 #include "propertyst.h"
@@ -58,4 +58,4 @@ xqReadAtoms(WindowPtr pWin, Atom name, XQAtomList *list);
 Bool
 xqHasAtom(const XQAtomList *list, Atom atom);
 
-#endif /* QUARTZ_PROPERTY_H */
+#endif /* XQ_PROPERTY_H */

@@ -43,7 +43,7 @@
 #import "xpb-requestor.h"
 #import "xpb-owner.h"
 #import "xpb-pasteboard.h"
-#import "NSUserDefaults+XQuartzDefaults.h"
+#import "NSUserDefaults+XQDefaults.h"
 
 /* Maximum size for a single target fetched on paste. */
 #define FETCH_LIMIT ((NSUInteger)256 * 1024 * 1024)

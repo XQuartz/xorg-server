@@ -26,10 +26,10 @@
  * prior written authorization.
  */
 
-#ifndef __XQ_EVENT_H__
-#define __XQ_EVENT_H__
+#ifndef XQ_EVENT_H
+#define XQ_EVENT_H
 
-#include "darwinEvents.h"
+#include "xqEventQueue.h"
 #include "inputstr.h"
 
 Bool

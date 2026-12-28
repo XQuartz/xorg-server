@@ -34,8 +34,8 @@
 
 /* Prototypes for AppleDRI functions */
 
-#ifndef _DRI_H_
-#define _DRI_H_
+#ifndef XQ_DRI_H
+#define XQ_DRI_H
 
 #include <X11/Xdefs.h>
 #include "scrnintstr.h"

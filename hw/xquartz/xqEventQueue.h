@@ -25,8 +25,8 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#ifndef _DARWIN_EVENTS_H
-#define _DARWIN_EVENTS_H
+#ifndef XQ_EVENT_QUEUE_H
+#define XQ_EVENT_QUEUE_H
 
 /* For extra precision of our cursor and other valuators */
 #define XQ_VALUATOR_LIMIT (1 << 16)
@@ -99,4 +99,4 @@ extern int xqX11ModifierMask;
 /* The current state of the above listed modifiers */
 extern int xqAllModifierFlags;
 
-#endif  /* _DARWIN_EVENTS_H */
+#endif  /* XQ_EVENT_QUEUE_H */

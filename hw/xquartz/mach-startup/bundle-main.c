@@ -61,7 +61,7 @@
 
 #include <asl.h>
 
-/* From darwinEvents.c ... but don't want to pull in all the server cruft */
+/* From xqEventQueue.c ... but don't want to pull in all the server cruft */
 void
 xqListenOnOpenFD(int fd);
 

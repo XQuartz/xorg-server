@@ -29,14 +29,14 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
+#include "xqSanitizedCarbon.h"
 
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
 #endif
 
 #include "xqRandR.h"
-#include "darwin.h"
+#include "xqDDX.h"
 
 #include "X11Application.h"
 

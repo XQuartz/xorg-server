@@ -32,10 +32,10 @@
  *   Jeremy Huddleston <jeremyhu@apple.com>
  */
 
-#ifndef DRI_STRUCT_H
-#define DRI_STRUCT_H
+#ifndef XQ_DRI_STRUCT_H
+#define XQ_DRI_STRUCT_H
 
-#include "dri.h"
+#include "xqDRI.h"
 #include "x-list.h"
 
 #define XQ_DRI_MAX_DRAWABLES 256
@@ -81,4 +81,4 @@ typedef struct _DRIScreenPrivRec {
     DrawablePtr xqDRIDrawables[XQ_DRI_MAX_DRAWABLES];
 } XQDRIScreenPrivRec, *XQDRIScreenPrivPtr;
 
-#endif /* DRI_STRUCT_H */
+#endif /* XQ_DRI_STRUCT_H */

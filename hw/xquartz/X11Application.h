@@ -39,7 +39,7 @@
 
 #import "X11Controller.h"
 
-@class X11AccessibilityWindow;
+@class XQAccessibilityWindow;
 
 @interface X11Application : NSApplication
 
@@ -50,19 +50,19 @@
 - (OSX_BOOL) accessibility_x_focused;
 
 /* The element of the window with this CGWindowID, or nil when the window is gone. */
-- (X11AccessibilityWindow *) accessibility_window_for_native_id:(uint32_t)native_id;
+- (XQAccessibilityWindow *) accessibility_window_for_native_id:(uint32_t)native_id;
 
 @end
 
 extern X11Application * xqApp;
 
-@class X11AccessibilityWindowState;
+@class XQAccessibilityWindowState;
 
 /* Server thread. Hands the states to the main thread. The states never change, so the main thread uses them as they
  * are.
  */
 void
-xqAppSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *states);
+xqAppSetAccessibilityWindows(NSArray<XQAccessibilityWindowState *> *states);
 
 #endif /* __OBJC__ */
 

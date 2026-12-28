@@ -28,18 +28,18 @@
  * prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
+#include "xqSanitizedCarbon.h"
 
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
 #endif
 
 #import "X11Application.h"
-#import "X11AccessibilityWindow.h"
-#import "NSUserDefaults+XQuartzDefaults.h"
+#import "XQAccessibilityWindow.h"
+#import "NSUserDefaults+XQDefaults.h"
 
-#include "darwin.h"
-#include "darwinEvents.h"
+#include "xqDDX.h"
+#include "xqEventQueue.h"
 #include "xqKeyboard.h"
 #include <X11/extensions/applewmconst.h>
 #include "micmap.h"
@@ -184,8 +184,8 @@ X11Application *xqApp;
 
 @interface X11Application ()
 @property (nonatomic, readwrite, assign) OSX_BOOL x_active;
-@property (nonatomic, readwrite, retain) NSMutableArray<X11AccessibilityWindow *> *ax_windows;
-@property (nonatomic, readwrite, retain) NSMutableDictionary<NSNumber *, X11AccessibilityWindow *> *ax_windows_by_id;
+@property (nonatomic, readwrite, retain) NSMutableArray<XQAccessibilityWindow *> *ax_windows;
+@property (nonatomic, readwrite, retain) NSMutableDictionary<NSNumber *, XQAccessibilityWindow *> *ax_windows_by_id;
 @property (nonatomic, readwrite, retain) id ax_main_element;
 @property (nonatomic, readwrite, retain) id ax_focused_element;
 
@@ -925,15 +925,15 @@ force_quit_title(NSString *title)
     return self.x_active && self.isActive && self.keyWindow == nil;
 }
 
-- (X11AccessibilityWindow *) accessibility_window_for_native_id:(uint32_t)native_id
+- (XQAccessibilityWindow *) accessibility_window_for_native_id:(uint32_t)native_id
 {
     return self.ax_windows_by_id[@(native_id)];
 }
 
 /* The X11 window that the window manager last activated, whether or not an AppKit window is main. */
-- (X11AccessibilityWindow *) accessibility_main_x11_window
+- (XQAccessibilityWindow *) accessibility_main_x11_window
 {
-    for (X11AccessibilityWindow *window in self.ax_windows)
+    for (XQAccessibilityWindow *window in self.ax_windows)
         if (window.state.flags & XQAXWindowMain)
             return window;
     return nil;
@@ -946,7 +946,7 @@ force_quit_title(NSString *title)
 {
     id const main = self.accessibilityMainWindow;
     id const focused = self.accessibilityFocusedWindow;
-    Class const x11 = X11AccessibilityWindow.class;
+    Class const x11 = XQAccessibilityWindow.class;
 
     if (main != self.ax_main_element) {
         OSX_BOOL const involves_x11 = [main isKindOfClass:x11] || [self.ax_main_element isKindOfClass:x11];
@@ -970,22 +970,22 @@ force_quit_title(NSString *title)
     [self update_accessibility_focus];
 }
 
-- (void) update_accessibility_windows:(NSArray<X11AccessibilityWindowState *> *)states
+- (void) update_accessibility_windows:(NSArray<XQAccessibilityWindowState *> *)states
 {
-    NSMutableArray<X11AccessibilityWindow *> * const windows = [NSMutableArray arrayWithCapacity:states.count];
-    NSMutableDictionary<NSNumber *, X11AccessibilityWindow *> * const by_id =
+    NSMutableArray<XQAccessibilityWindow *> * const windows = [NSMutableArray arrayWithCapacity:states.count];
+    NSMutableDictionary<NSNumber *, XQAccessibilityWindow *> * const by_id =
         [NSMutableDictionary dictionaryWithCapacity:states.count];
-    NSMutableArray<X11AccessibilityWindow *> * const created = [NSMutableArray array];
+    NSMutableArray<XQAccessibilityWindow *> * const created = [NSMutableArray array];
 
     if (@available(macOS 10.10, *)) {
-        for (X11AccessibilityWindowState *state in states) {
+        for (XQAccessibilityWindowState *state in states) {
             NSNumber * const key = @(state.native_id);
-            X11AccessibilityWindow *window = self.ax_windows_by_id[key];
+            XQAccessibilityWindow *window = self.ax_windows_by_id[key];
 
             if (window) {
                 [window updateState:state];
             } else {
-                window = [[[X11AccessibilityWindow alloc] initWithState:state] autorelease];
+                window = [[[XQAccessibilityWindow alloc] initWithState:state] autorelease];
                 [created addObject:window];
             }
             [windows addObject:window];
@@ -994,7 +994,7 @@ force_quit_title(NSString *title)
     }
 
     for (NSNumber *key in self.ax_windows_by_id) {
-        X11AccessibilityWindow * const window = self.ax_windows_by_id[key];
+        XQAccessibilityWindow * const window = self.ax_windows_by_id[key];
 
         if (!by_id[key]) {
             NSAccessibilityPostNotification(window, NSAccessibilityUIElementDestroyedNotification);
@@ -1005,7 +1005,7 @@ force_quit_title(NSString *title)
     self.ax_windows = windows;
     self.ax_windows_by_id = by_id;
 
-    for (X11AccessibilityWindow *window in created)
+    for (XQAccessibilityWindow *window in created)
         NSAccessibilityPostNotification(window, NSAccessibilityWindowCreatedNotification);
 
     [self update_accessibility_focus];
@@ -1052,7 +1052,7 @@ force_quit_title(NSString *title)
 
     if ([hit isKindOfClass:NSWindow.class] || [hit_window isKindOfClass:NSWindow.class])
         return hit;
-    for (X11AccessibilityWindow *window in self.ax_windows)
+    for (XQAccessibilityWindow *window in self.ax_windows)
         if (!window.isAccessibilityMinimized && NSPointInRect(point, window.accessibilityFrame))
             return window;
     return hit;
@@ -1175,7 +1175,7 @@ xqAppLaunchClient(const char *cmd)
 static _Atomic unsigned accessibility_snapshot_serial;
 
 void
-xqAppSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *states)
+xqAppSetAccessibilityWindows(NSArray<XQAccessibilityWindowState *> *states)
 {
     /* Each snapshot is complete, so the main thread takes only the newest one that is queued. */
     unsigned const serial = atomic_fetch_add(&accessibility_snapshot_serial, 1) + 1;

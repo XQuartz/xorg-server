@@ -38,7 +38,7 @@
  * prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
+#include "xqSanitizedCarbon.h"
 
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
@@ -59,10 +59,10 @@
 #include "os.h"
 #include "exglobals.h"
 
-#include "darwin.h"
+#include "xqDDX.h"
 #include "xqKeyboard.h"
 #include "xqRandR.h"
-#include "darwinEvents.h"
+#include "xqEventQueue.h"
 
 #include <sys/types.h>
 #include <sys/uio.h>

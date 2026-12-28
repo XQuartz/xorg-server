@@ -31,7 +31,7 @@
    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include "sanitizedCarbon.h"
+#include "xqSanitizedCarbon.h"
 
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
@@ -47,8 +47,8 @@
 #include <errno.h>
 #include <sys/stat.h>
 
-#include "darwin.h"
-#include "darwinEvents.h"
+#include "xqDDX.h"
+#include "xqEventQueue.h"
 
 #include "xqKeyboard.h"
 

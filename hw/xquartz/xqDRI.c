@@ -59,15 +59,15 @@
 #define _APPLEDRI_SERVER_
 #include "appledristr.h"
 #include "swaprep.h"
-#include "dri.h"
-#include "dristruct.h"
+#include "xqDRI.h"
+#include "xqDRIStruct.h"
 #include "mi.h"
 #include "mipointer.h"
 #include "xqRootless.h"
 #include "xqFrame.h"
 #include "x-hash.h"
 #include "x-hook.h"
-#include "driWrap.h"
+#include "xqDRIWrap.h"
 
 static DevPrivateKeyRec xqDRIScreenPrivKeyRec;
 #define xqDRIScreenPrivKey       (&xqDRIScreenPrivKeyRec)

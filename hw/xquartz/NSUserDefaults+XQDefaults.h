@@ -1,5 +1,5 @@
 //
-//  NSUserDefaults+XQuartzDefaults.h
+//  NSUserDefaults+XQDefaults.h
 //  XQuartz
 //
 //  Created by Jeremy Huddleston Sequoia on 2021.02.19.

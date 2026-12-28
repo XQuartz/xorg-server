@@ -25,8 +25,8 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#ifndef QUARTZ_KEYBOARD_H
-#define QUARTZ_KEYBOARD_H 1
+#ifndef XQ_KEYBOARD_H
+#define XQ_KEYBOARD_H 1
 
 #define XK_TECHNICAL      // needed to get XK_Escape
 #define XK_PUBLISHING
@@ -44,7 +44,7 @@
 Bool
 xqResyncKeymap(Bool sendDDXEvent);
 
-/* Provided for darwinEvents.c */
+/* Provided for xqEventQueue.c */
 void
 xqKeyboardReloadHandler(void);
 void
@@ -60,8 +60,8 @@ xqModifierNXMaskToNXKey(int mask);
 int
 xqModifierStringToNXMask(const char *string, int separatelr);
 
-/* Provided for darwin.c */
+/* Provided for xqDDX.c */
 void
 xqKeyboardInit(DeviceIntPtr pDev);
 
-#endif /* QUARTZ_KEYBOARD_H */
+#endif /* XQ_KEYBOARD_H */

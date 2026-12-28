@@ -28,8 +28,8 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#ifndef _QUARTZRANDR_H_
-#define _QUARTZRANDR_H_
+#ifndef XQ_RANDR_H
+#define XQ_RANDR_H
 
 #include "randrstr.h"
 

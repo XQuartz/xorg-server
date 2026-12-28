@@ -26,17 +26,17 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
+#include "xqSanitizedCarbon.h"
 
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
 #endif
 
-#import "X11AccessibilityWindow.h"
+#import "XQAccessibilityWindow.h"
 #import "X11Application.h"
 
-#include "darwin.h"
-#include "darwinEvents.h"
+#include "xqDDX.h"
+#include "xqEventQueue.h"
 
 #include <objc/runtime.h>
 
@@ -65,7 +65,7 @@ frames_match(CGRect a, CGRect b)
            fabs(a.size.width - b.size.width) < 1 && fabs(a.size.height - b.size.height) < 1;
 }
 
-@implementation X11AccessibilityWindowState
+@implementation XQAccessibilityWindowState
 
 - (instancetype) initWithNativeID:(uint32_t)native_id
                            title:(NSString *)title
@@ -87,11 +87,11 @@ frames_match(CGRect a, CGRect b)
 
 - (OSX_BOOL) isEqual:(id)object
 {
-    X11AccessibilityWindowState * const other = object;
+    XQAccessibilityWindowState * const other = object;
 
     if (other == self)
         return YES;
-    if (![object isKindOfClass:X11AccessibilityWindowState.class])
+    if (![object isKindOfClass:XQAccessibilityWindowState.class])
         return NO;
     return _native_id == other.native_id && CGRectEqualToRect(_frame, other.frame) && _subrole == other.subrole &&
            _flags == other.flags && [_title isEqualToString:other.title];
@@ -110,18 +110,18 @@ frames_match(CGRect a, CGRect b)
 
 @end
 
-@interface X11AccessibilityWindow ()
+@interface XQAccessibilityWindow ()
 - (void) requestMinimized:(OSX_BOOL)minimized;
 @end
 
 /* The close or minimize button of a window. The window retains its buttons, so a button does not retain the window.
  */
-@interface X11AccessibilityWindowButton : NSAccessibilityElement
+@interface XQAccessibilityWindowButton : NSAccessibilityElement
 
 @property (nonatomic, readonly) uint32_t native_id;
-@property (nonatomic, assign) X11AccessibilityWindow *window;
+@property (nonatomic, assign) XQAccessibilityWindow *window;
 
-- (instancetype) initWithWindow:(X11AccessibilityWindow *)window subrole:(NSAccessibilitySubrole)subrole;
+- (instancetype) initWithWindow:(XQAccessibilityWindow *)window subrole:(NSAccessibilitySubrole)subrole;
 
 @end
 
@@ -137,12 +137,12 @@ flip_rect(CGRect r)
     return NSMakeRect(r.origin.x, height - (r.origin.y + r.size.height), r.size.width, r.size.height);
 }
 
-@implementation X11AccessibilityWindowButton
+@implementation XQAccessibilityWindowButton
 {
     NSAccessibilitySubrole _subrole;
 }
 
-- (instancetype) initWithWindow:(X11AccessibilityWindow *)window subrole:(NSAccessibilitySubrole)subrole
+- (instancetype) initWithWindow:(XQAccessibilityWindow *)window subrole:(NSAccessibilitySubrole)subrole
 {
     self = [super init];
     if (!self)
@@ -231,10 +231,10 @@ flip_rect(CGRect r)
 
 @end
 
-@implementation X11AccessibilityWindow
+@implementation XQAccessibilityWindow
 {
-    X11AccessibilityWindowButton *_close_button;
-    X11AccessibilityWindowButton *_minimize_button;
+    XQAccessibilityWindowButton *_close_button;
+    XQAccessibilityWindowButton *_minimize_button;
 
     /* A minimize or restore that was sent, until a snapshot shows it or it expires */
     OSX_BOOL _has_pending_minimized;
@@ -247,7 +247,7 @@ flip_rect(CGRect r)
     NSUInteger _frame_requests;
 }
 
-- (instancetype) initWithState:(X11AccessibilityWindowState *)state
+- (instancetype) initWithState:(XQAccessibilityWindowState *)state
 {
     self = [super init];
     if (!self)
@@ -255,9 +255,9 @@ flip_rect(CGRect r)
 
     _native_id = state.native_id;
     _state = [state retain];
-    _close_button = [[X11AccessibilityWindowButton alloc] initWithWindow:self
+    _close_button = [[XQAccessibilityWindowButton alloc] initWithWindow:self
                                                                  subrole:NSAccessibilityCloseButtonSubrole];
-    _minimize_button = [[X11AccessibilityWindowButton alloc] initWithWindow:self
+    _minimize_button = [[XQAccessibilityWindowButton alloc] initWithWindow:self
                                                                     subrole:NSAccessibilityMinimizeButtonSubrole];
     return self;
 }
@@ -310,7 +310,7 @@ flip_rect(CGRect r)
      */
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PENDING_MINIMIZED_SECONDS * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        X11AccessibilityWindow * const window = [xqApp accessibility_window_for_native_id:native_id];
+        XQAccessibilityWindow * const window = [xqApp accessibility_window_for_native_id:native_id];
         [window expireMinimizedRequest:request];
     });
 }
@@ -382,7 +382,7 @@ flip_rect(CGRect r)
     /* A refused request changes nothing, so no snapshot ends the pending state. */
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PENDING_FRAME_SECONDS * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        X11AccessibilityWindow * const window = [xqApp accessibility_window_for_native_id:native_id];
+        XQAccessibilityWindow * const window = [xqApp accessibility_window_for_native_id:native_id];
         [window expireFrameRequest:request];
     });
 }
@@ -395,9 +395,9 @@ flip_rect(CGRect r)
     [self postFrameNotificationsFrom:_pending_frame to:_state.frame];
 }
 
-- (void) updateState:(X11AccessibilityWindowState *)state
+- (void) updateState:(XQAccessibilityWindowState *)state
 {
-    X11AccessibilityWindowState * const old = [_state autorelease];
+    XQAccessibilityWindowState * const old = [_state autorelease];
     OSX_BOOL const old_minimized = (old.flags & XQAXWindowMinimized) != 0;
 
     _state = [state retain];

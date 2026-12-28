@@ -42,9 +42,9 @@
 #include   "scrnintstr.h"
 #include   "mipointer.h"
 
-#include "darwin.h"
+#include "xqDDX.h"
 #include "xqKeyboard.h"
-#include "darwinEvents.h"
+#include "xqEventQueue.h"
 
 #include <sys/types.h>
 #include <sys/uio.h>

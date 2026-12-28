@@ -32,7 +32,7 @@
 #include <dix-config.h>
 #endif
 
-#include "dri.h"
+#include "xqDRI.h"
 
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl.h>
@@ -53,7 +53,7 @@
 
 #include "capabilities.h"
 #include "visualConfigs.h"
-#include "darwinfb.h"
+#include "xqFramebuffer.h"
 
 /* Based originally on code from indirect.c which was based on code from i830_dri.c. */
 __GLXconfig *__glXAquaCreateVisualConfigs(int *numConfigsPtr, int screenNumber) {

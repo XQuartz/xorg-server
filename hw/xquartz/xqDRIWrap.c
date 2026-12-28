@@ -39,8 +39,8 @@
 #include "windowstr.h"
 #include "dixfontstr.h"
 #include "mivalidate.h"
-#include "driWrap.h"
-#include "dri.h"
+#include "xqDRIWrap.h"
+#include "xqDRI.h"
 
 #include <OpenGL/OpenGL.h>
 

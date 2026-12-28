@@ -26,19 +26,19 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#ifndef QUARTZ_ACCESSIBILITY_H
-#define QUARTZ_ACCESSIBILITY_H 1
+#ifndef XQ_ACCESSIBILITY_H
+#define XQ_ACCESSIBILITY_H 1
 
 #include <stdint.h>
 
-/* Values of the subrole of an X11AccessibilityWindowState */
+/* Values of the subrole of an XQAccessibilityWindowState */
 enum {
     XQAXSubroleStandard,
     XQAXSubroleDialog,
     XQAXSubroleFloating,
 };
 
-/* Bits in the flags of an X11AccessibilityWindowState */
+/* Bits in the flags of an XQAccessibilityWindowState */
 enum {
     XQAXWindowMinimized   = 1 << 0,
     XQAXWindowMain        = 1 << 1,
@@ -99,4 +99,4 @@ xqAccessibilityFlush(void *pTimeout);
 void
 xqAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t b);
 
-#endif /* QUARTZ_ACCESSIBILITY_H */
+#endif /* XQ_ACCESSIBILITY_H */

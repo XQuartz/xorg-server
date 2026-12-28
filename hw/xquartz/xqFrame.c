@@ -43,7 +43,7 @@
 #include <X11/extensions/applewmconst.h>
 #include "windowstr.h"
 #include "xqAccessibility.h"
-#include "darwin.h"
+#include "xqDDX.h"
 #include "xqDrag.h"
 
 #include <dispatch/dispatch.h>

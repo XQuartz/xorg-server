@@ -26,8 +26,8 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#ifndef _DARWIN_H
-#define _DARWIN_H
+#ifndef XQ_DDX_H
+#define XQ_DDX_H
 
 #include <IOKit/IOTypes.h>
 #include <X11/Xdefs.h>
@@ -42,9 +42,9 @@
 #include <X11/extensions/XKB.h>
 #include <asl.h>
 
-#include "darwinfb.h"
+#include "xqFramebuffer.h"
 
-// From darwin.c
+// From xqDDX.c
 void
 xqPrintBanner(void);
 int
@@ -57,7 +57,7 @@ xqAdjustScreenOrigins(ScreenInfo *pScreenInfo);
                                                        xqFramebufferKey))
 
 /*
- * Global variables from darwin.c
+ * Global variables from xqDDX.c
  */
 extern DevPrivateKeyRec xqFramebufferKeyRec;
 #define xqFramebufferKey (&xqFramebufferKeyRec)
@@ -173,4 +173,4 @@ xqShowFullscreen(Bool state);
 int
 xqServerMain(int argc, char **argv, char **envp);
 
-#endif  /* _DARWIN_H */
+#endif  /* XQ_DDX_H */

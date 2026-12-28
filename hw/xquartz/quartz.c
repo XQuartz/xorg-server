@@ -926,7 +926,7 @@ xqSetupScreen(int index, ScreenPtr pScreen)
 #endif
 
     // Initialize generic rootless code
-    if (!xqInit(pScreen))
+    if (!xqScreenInit(pScreen))
         return FALSE;
 
     return DRIFinishScreenInit(pScreen);

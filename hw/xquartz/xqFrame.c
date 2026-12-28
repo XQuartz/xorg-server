@@ -73,45 +73,45 @@ static dispatch_queue_t window_hash_serial_q;
 
 /* Prototypes for static functions */
 static Bool
-xqCreateFrame(RootlessWindowPtr pFrame, ScreenPtr pScreen, int newX,
+xqFrameCreate(RootlessWindowPtr pFrame, ScreenPtr pScreen, int newX,
               int newY,
               RegionPtr pShape);
 static void
-xqDestroyFrame(RootlessFrameID wid);
+xqFrameDestroy(RootlessFrameID wid);
 static void
-xqMoveFrame(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY);
+xqFrameMove(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY);
 static void
-xqResizeFrame(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY,
+xqFrameResize(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY,
               unsigned int newW, unsigned int newH,
               unsigned int gravity);
 static void
-xqRestackFrame(RootlessFrameID wid, RootlessFrameID nextWid);
+xqFrameRestack(RootlessFrameID wid, RootlessFrameID nextWid);
 static void
-xqReshapeFrame(RootlessFrameID wid, RegionPtr pShape);
+xqFrameReshape(RootlessFrameID wid, RegionPtr pShape);
 static void
-xqUnmapFrame(RootlessFrameID wid);
+xqFrameUnmap(RootlessFrameID wid);
 static void
-xqStartDrawing(RootlessFrameID wid, char **pixelData, int *bytesPerRow);
+xqFrameStartDrawing(RootlessFrameID wid, char **pixelData, int *bytesPerRow);
 static void
-xqStopDrawing(RootlessFrameID wid, Bool flush);
+xqFrameStopDrawing(RootlessFrameID wid, Bool flush);
 static void
-xqUpdateRegion(RootlessFrameID wid, RegionPtr pDamage);
+xqFrameUpdateRegion(RootlessFrameID wid, RegionPtr pDamage);
 static void
-xqDamageRects(RootlessFrameID wid, int nrects, const BoxRec *rects,
-              int shift_x,
-              int shift_y);
+xqFrameDamageRects(RootlessFrameID wid, int nrects, const BoxRec *rects,
+                   int shift_x,
+                   int shift_y);
 static void
-xqSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin);
+xqFrameSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin);
 static Bool
-xqDoReorderWindow(RootlessWindowPtr pFrame);
+xqFrameDoReorderWindow(RootlessWindowPtr pFrame);
 static void
-xqHideWindow(RootlessFrameID wid);
+xqFrameHide(RootlessFrameID wid);
 static void
-xqUpdateColormap(RootlessFrameID wid, ScreenPtr pScreen);
+xqFrameUpdateColormap(RootlessFrameID wid, ScreenPtr pScreen);
 static void
-xqCopyWindow(RootlessFrameID wid, int dstNrects, const BoxRec *dstRects,
-             int dx,
-             int dy);
+xqFrameCopyWindow(RootlessFrameID wid, int dstNrects, const BoxRec *dstRects,
+                  int dx,
+                  int dy);
 
 static inline void
 xqConfigureWindow(xp_window_id id, unsigned int mask,
@@ -183,7 +183,7 @@ xqColormapCallback(void *data, int first_color, int n_colors,
  * Create and display a new frame.
  */
 static Bool
-xqCreateFrame(RootlessWindowPtr pFrame, ScreenPtr pScreen,
+xqFrameCreate(RootlessWindowPtr pFrame, ScreenPtr pScreen,
               int newX, int newY, RegionPtr pShape)
 {
     WindowPtr pWin = pFrame->win;
@@ -251,7 +251,7 @@ xqCreateFrame(RootlessWindowPtr pFrame, ScreenPtr pScreen,
  * Destroy a frame.
  */
 static void
-xqDestroyFrame(RootlessFrameID wid)
+xqFrameDestroy(RootlessFrameID wid)
 {
     xp_error err;
 
@@ -271,13 +271,13 @@ xqDestroyFrame(RootlessFrameID wid)
  * Move a frame on screen.
  */
 static void
-xqMoveFrame(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY)
+xqFrameMove(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY)
 {
     xp_window_changes wc;
 
     wc.x = newX;
     wc.y = newY;
-    //    ErrorF("xqMoveFrame(%d, %p, %d, %d)\n", wid, pScreen, newX, newY);
+    //    ErrorF("xqFrameMove(%d, %p, %d, %d)\n", wid, pScreen, newX, newY);
     xqConfigureWindow(x_cvt_vptr_to_uint(wid), XP_ORIGIN, &wc);
     QuartzAccessibilityWindowsChanged();
 }
@@ -286,7 +286,7 @@ xqMoveFrame(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY)
  * Resize and move a frame.
  */
 static void
-xqResizeFrame(RootlessFrameID wid, ScreenPtr pScreen,
+xqFrameResize(RootlessFrameID wid, ScreenPtr pScreen,
               int newX, int newY, unsigned int newW, unsigned int newH,
               unsigned int gravity)
 {
@@ -309,7 +309,7 @@ xqResizeFrame(RootlessFrameID wid, ScreenPtr pScreen,
  * Change frame stacking.
  */
 static void
-xqRestackFrame(RootlessFrameID wid, RootlessFrameID nextWid)
+xqFrameRestack(RootlessFrameID wid, RootlessFrameID nextWid)
 {
     xp_window_changes wc;
     unsigned int mask = XP_STACKING;
@@ -350,7 +350,7 @@ xqRestackFrame(RootlessFrameID wid, RootlessFrameID nextWid)
  * Change the frame's shape.
  */
 static void
-xqReshapeFrame(RootlessFrameID wid, RegionPtr pShape)
+xqFrameReshape(RootlessFrameID wid, RegionPtr pShape)
 {
     xp_window_changes wc;
 
@@ -372,7 +372,7 @@ xqReshapeFrame(RootlessFrameID wid, RegionPtr pShape)
  * Unmap a frame.
  */
 static void
-xqUnmapFrame(RootlessFrameID wid)
+xqFrameUnmap(RootlessFrameID wid)
 {
     xp_window_changes wc;
 
@@ -388,7 +388,7 @@ xqUnmapFrame(RootlessFrameID wid)
  *  Prepare for direct access to its backing buffer.
  */
 static void
-xqStartDrawing(RootlessFrameID wid, char **pixelData, int *bytesPerRow)
+xqFrameStartDrawing(RootlessFrameID wid, char **pixelData, int *bytesPerRow)
 {
     void *data[2];
     unsigned int rowbytes[2];
@@ -421,7 +421,7 @@ xqStartDrawing(RootlessFrameID wid, char **pixelData, int *bytesPerRow)
  * Stop drawing to a frame.
  */
 static void
-xqStopDrawing(RootlessFrameID wid, Bool flush)
+xqFrameStopDrawing(RootlessFrameID wid, Bool flush)
 {
     xp_error err;
 
@@ -444,7 +444,7 @@ xqStopDrawing(RootlessFrameID wid, Bool flush)
  * Flush drawing updates to the screen.
  */
 static void
-xqUpdateRegion(RootlessFrameID wid, RegionPtr pDamage)
+xqFrameUpdateRegion(RootlessFrameID wid, RegionPtr pDamage)
 {
     xp_flush_window(x_cvt_vptr_to_uint(wid));
 }
@@ -453,8 +453,8 @@ xqUpdateRegion(RootlessFrameID wid, RegionPtr pDamage)
  * Mark damaged rectangles as requiring redisplay to screen.
  */
 static void
-xqDamageRects(RootlessFrameID wid, int nrects, const BoxRec *rects,
-              int shift_x, int shift_y)
+xqFrameDamageRects(RootlessFrameID wid, int nrects, const BoxRec *rects,
+                   int shift_x, int shift_y)
 {
     xp_mark_window(x_cvt_vptr_to_uint(wid), nrects, rects, shift_x, shift_y);
 }
@@ -464,7 +464,7 @@ xqDamageRects(RootlessFrameID wid, int nrects, const BoxRec *rects,
  * to a new top-level parent.
  */
 static void
-xqSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin)
+xqFrameSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin)
 {
     DeleteProperty(serverClient, oldWin, xa_native_window_id());
 
@@ -476,7 +476,7 @@ xqSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin)
  * Called to check if the frame should be reordered when it is restacked.
  */
 static Bool
-xqDoReorderWindow(RootlessWindowPtr pFrame)
+xqFrameDoReorderWindow(RootlessWindowPtr pFrame)
 {
     WindowPtr pWin = pFrame->win;
 
@@ -488,38 +488,38 @@ xqDoReorderWindow(RootlessWindowPtr pFrame)
  *  Used to accelerate scrolling.
  */
 static void
-xqCopyWindow(RootlessFrameID wid, int dstNrects, const BoxRec *dstRects,
-             int dx, int dy)
+xqFrameCopyWindow(RootlessFrameID wid, int dstNrects, const BoxRec *dstRects,
+                  int dx, int dy)
 {
     xp_copy_window(x_cvt_vptr_to_uint(wid), x_cvt_vptr_to_uint(wid),
                    dstNrects, dstRects, dx, dy);
 }
 
 static RootlessFrameProcsRec xqRootlessProcs = {
-    xqCreateFrame,
-    xqDestroyFrame,
-    xqMoveFrame,
-    xqResizeFrame,
-    xqRestackFrame,
-    xqReshapeFrame,
-    xqUnmapFrame,
-    xqStartDrawing,
-    xqStopDrawing,
-    xqUpdateRegion,
-    xqDamageRects,
-    xqSwitchWindow,
-    xqDoReorderWindow,
-    xqHideWindow,
-    xqUpdateColormap,
+    xqFrameCreate,
+    xqFrameDestroy,
+    xqFrameMove,
+    xqFrameResize,
+    xqFrameRestack,
+    xqFrameReshape,
+    xqFrameUnmap,
+    xqFrameStartDrawing,
+    xqFrameStopDrawing,
+    xqFrameUpdateRegion,
+    xqFrameDamageRects,
+    xqFrameSwitchWindow,
+    xqFrameDoReorderWindow,
+    xqFrameHide,
+    xqFrameUpdateColormap,
     xp_copy_bytes,
-    xqCopyWindow
+    xqFrameCopyWindow
 };
 
 /*
  * Initialize the Xplugin frame functions
  */
 Bool
-xqInit(ScreenPtr pScreen)
+xqScreenInit(ScreenPtr pScreen)
 {
     RootlessInit(pScreen, &xqRootlessProcs);
 
@@ -602,7 +602,7 @@ configure_window(xp_window_id id, unsigned int mask,
 
 static
 void
-xqUpdateColormap(RootlessFrameID wid, ScreenPtr pScreen)
+xqFrameUpdateColormap(RootlessFrameID wid, ScreenPtr pScreen)
 {
     /* This is how we tell xp that the colormap may have changed. */
     xp_window_changes wc;
@@ -614,7 +614,7 @@ xqUpdateColormap(RootlessFrameID wid, ScreenPtr pScreen)
 
 static
 void
-xqHideWindow(RootlessFrameID wid)
+xqFrameHide(RootlessFrameID wid)
 {
     xp_window_changes wc;
     wc.stack_mode = XP_UNMAPPED;

@@ -74,7 +74,7 @@ QuartzResumeXCursor(ScreenPtr pScreen);
 void
 AppleDRIExtensionInit(void);
 Bool
-xqInit(ScreenPtr pScreen);
+xqScreenInit(ScreenPtr pScreen);
 
 /* If we are rooted, we need the root window and desktop levels to be below
  * the menubar (24) but above native windows.  Normal window level is 0.

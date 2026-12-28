@@ -53,7 +53,6 @@ srcs_libxquartz = [
     'dri.c',
     'driWrap.c',
     'keysym2ucs.c',
-    'quartz.c',
     'quartzKeyboard.c',
     'quartzProperty.c',
     'quartzStartup.c',

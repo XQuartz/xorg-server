@@ -40,10 +40,12 @@
 #include "quartzAccessibility.h"
 #include "quartzRandR.h"
 #include "xpr.h"
-#include <pthread.h>
+#include <dispatch/dispatch.h>
 
 #include "xprEvent.h"
 #include "darwinEvents.h"
+#include "rootless.h"
+#include "rootlessWindow.h"
 #include "dri.h"
 #include "globals.h"
 #include <Xplugin.h>
@@ -65,9 +67,6 @@
 // Name of GLX bundle for native OpenGL
 static const char *xprOpenGLBundle = "glxCGL.bundle";
 
-/* The thread that runs the X server. DRI surface state is not thread safe, so only this thread changes it. */
-static pthread_t xprServerThread;
-
 static void
 dispatch_surface_notify(unsigned int arg_size, const void *arg, int kind)
 {
@@ -78,10 +77,13 @@ dispatch_surface_notify(unsigned int arg_size, const void *arg, int kind)
 
     sid = *(const xp_surface_id *)arg;
     /* Xplugin can call this handler on its own thread, so hand the event to the server thread. */
-    if (pthread_equal(pthread_self(), xprServerThread))
+    unsigned long expectedGeneration = serverGeneration;
+    XQuartzPerformOnX11Thread(^{
+        if (expectedGeneration != serverGeneration)
+            return;
+        DEBUG_LOG("kXquartzSurfaceNotify\n");
         DRISurfaceNotify(sid, kind);
-    else
-        DarwinSendDDXEvent(kXquartzSurfaceNotify, 2, sid, kind);
+    });
 }
 
 /*
@@ -96,18 +98,25 @@ eventHandler(unsigned int type, const void *arg,
     switch (type) {
     case XP_EVENT_DISPLAY_CHANGED:
         DEBUG_LOG("XP_EVENT_DISPLAY_CHANGED\n");
-        DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+        DarwinSendDisplayChanged();
         break;
 
     case XP_EVENT_WINDOW_STATE_CHANGED:
         if (arg_size >= sizeof(xp_window_state_event)) {
             const xp_window_state_event *ws_arg = arg;
+            xp_window_id id = ws_arg->id;
+            unsigned int state = ws_arg->state;
+            unsigned long expectedGeneration = serverGeneration;
 
             DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: id=%d, state=%d\n",
-                      ws_arg->id,
-                      ws_arg->state);
-            DarwinSendDDXEvent(kXquartzWindowState, 2,
-                               ws_arg->id, ws_arg->state);
+                      id,
+                      state);
+            XQuartzPerformOnX11Thread(^{
+                if (expectedGeneration != serverGeneration)
+                    return;
+                DEBUG_LOG("kXquartzWindowState\n");
+                RootlessNativeWindowStateChanged(xprGetXWindow(id), state);
+            });
         }
         else {
             DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: ignored\n");
@@ -118,7 +127,13 @@ eventHandler(unsigned int type, const void *arg,
         DEBUG_LOG("XP_EVENT_WINDOW_MOVED\n");
         if (arg_size == sizeof(xp_window_id)) {
             xp_window_id id = *(xp_window_id *)arg;
-            DarwinSendDDXEvent(kXquartzWindowMoved, 1, id);
+            unsigned long expectedGeneration = serverGeneration;
+            XQuartzPerformOnX11Thread(^{
+                if (expectedGeneration != serverGeneration)
+                    return;
+                DEBUG_LOG("kXquartzWindowMoved\n");
+                RootlessNativeWindowMoved(xprGetXWindow(id));
+            });
         }
         break;
 
@@ -137,7 +152,9 @@ eventHandler(unsigned int type, const void *arg,
         DEBUG_LOG("XP_EVENT_SPACE_CHANGED\n");
         if (arg_size == sizeof(uint32_t)) {
             uint32_t space_id = *(uint32_t *)arg;
-            DarwinSendDDXEvent(kXquartzSpaceChanged, 1, space_id);
+            XQuartzPerformOnX11Thread(^{
+                QuartzSpaceChanged(space_id);
+            });
         }
         break;
 
@@ -160,8 +177,6 @@ xprDisplayInit(void)
        itself knows about all of the screens. */
     PseudoramiXExtensionInit();
     darwinScreensFound = 1;
-
-    xprServerThread = pthread_self();
 
     if (xp_init(XP_BACKGROUND_EVENTS | XP_NO_DEFERRED_UPDATES) != Success)
         FatalError("Could not initialize the Xplugin library.");
@@ -396,6 +411,14 @@ xprIsPointInX11Window(int x, int y)
     return err == XP_Success && wid != 0;
 }
 
+static void
+xprBringAllToFront(void)
+{
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        xp_window_bring_all_to_front();
+    });
+}
+
 /*
  * xprInitInput
  *  Finalize xpr specific setup.
@@ -423,7 +446,7 @@ static const QuartzModeProcsRec xprModeProcs = {
     QuartzInitCursor,
     QuartzSuspendXCursor,
     QuartzResumeXCursor,
-	QuartzAddPseudoramiXScreens,
+    QuartzAddPseudoramiXScreens,
     xprUpdateScreen,
     xprShowFullscreen,
     xprSetRootless,
@@ -436,6 +459,7 @@ static const QuartzModeProcsRec xprModeProcs = {
     xprActivateWindow,
     xprIsPointInX11Window,
     xprHideWindows,
+    xprBringAllToFront,
     DRIAttachGLContext,
     DRIDetachGLContext
 };

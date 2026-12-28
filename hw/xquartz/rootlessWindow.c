@@ -48,8 +48,7 @@ extern Bool no_configure_window;
 #endif
 #include "fb.h"
 
-#include "rootlessCommon.h"
-#include "rootlessWindow.h"
+#include "rootless.h"
 
 #define SCREEN_TO_GLOBAL_X \
     (pScreen->x + rootlessGlobalOffsetX)

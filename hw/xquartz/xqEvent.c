@@ -53,7 +53,7 @@
 
 #include <dispatch/dispatch.h>
 
-#include "rootlessWindow.h"
+#include "rootless.h"
 #include "xqEvent.h"
 #include "quartzAccessibility.h"
 

@@ -36,7 +36,7 @@
 #include <stddef.h>             /* For NULL */
 #include <limits.h>             /* For CHAR_BIT */
 
-#include "rootlessCommon.h"
+#include "rootless.h"
 #include "colormapst.h"
 
 unsigned int rootless_CopyWindow_threshold = 0;

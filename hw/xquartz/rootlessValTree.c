@@ -104,7 +104,7 @@ Equipment Corporation.
 
 #include    "globals.h"
 
-#include    "rootlessCommon.h"
+#include "rootless.h"
 
 int RootlessMiValidateTree(WindowPtr pRoot, WindowPtr pChild, VTKind kind);
 

@@ -64,7 +64,6 @@
 #include "mi.h"
 #include "mipointer.h"
 #include "rootless.h"
-#include "rootlessCommon.h"
 #include "x-hash.h"
 #include "x-hook.h"
 #include "driWrap.h"

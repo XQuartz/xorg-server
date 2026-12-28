@@ -31,7 +31,7 @@
 #include <dix-config.h>
 #endif
 
-#include "rootlessCommon.h"
+#include "rootless.h"
 #include <Xplugin.h>
 #include "x-hash.h"
 #include "applewmExt.h"

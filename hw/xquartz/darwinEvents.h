@@ -38,6 +38,8 @@ XQuartzInitRunLoop(void);
 void
 XQuartzPerformOnX11Thread(dispatch_block_t block);
 void
+XQuartzPerformOnMainThread(dispatch_block_t block);
+void
 XQuartzPumpRunLoop(void);
 
 Bool

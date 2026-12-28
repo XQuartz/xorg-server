@@ -1,5 +1,5 @@
 /*
- * Screen routines for generic rootless X server
+ * Screen routines for rootless mode
  */
 /*
  * Copyright (c) 2001 Greg Parker. All Rights Reserved.
@@ -89,7 +89,7 @@ DevPrivateKeyRec xqWindowOldPixmapPrivateKeyRec;
  * xqUpdateScreenPixmap
  *  miCreateScreenResources does not like a null framebuffer pointer,
  *  it leaves the screen pixmap with an uninitialized data pointer.
- *  Thus, rootless implementations typically set the framebuffer width
+ *  Thus, XQuartz sets the framebuffer width
  *  to zero so that miCreateScreenResources does not allocate a screen
  *  pixmap for us. We allocate our own screen pixmap here since we need
  *  the screen pixmap to be valid (e.g. CopyArea from the root window).
@@ -157,7 +157,7 @@ xqUpdateScreenPixmap(ScreenPtr pScreen)
 
 /*
  * xqCreateScreenResources
- *  Rootless implementations typically set a null framebuffer pointer, which
+ *  XQuartz sets a null framebuffer pointer, which
  *  causes problems with miCreateScreenResources. We fix things up here.
  */
 static Bool
@@ -977,7 +977,7 @@ xqWrapScreen(ScreenPtr pScreen)
 
 /*
  * xqRootlessInit
- *  Called by the rootless implementation to initialize the rootless layer.
+ *  Called by xqScreenInit to initialize the rootless code.
  *  Rootless wraps lots of stuff and needs a bunch of devPrivates.
  */
 Bool

@@ -159,7 +159,7 @@ fbValidateGC(GCPtr pGC, unsigned long changes, DrawablePtr pDrawable)
          * fill paths take their "all ones" shortcuts, but it also makes them
          * write those bits. A rootless server keeps the alpha channel of its
          * on screen windows opaque by clearing the alpha bits from the
-         * planemask (see miext/rootless/rootlessGC.c), and it can only do so
+         * planemask (see hw/xquartz/xqRootlessGC.c), and it can only do so
          * from its own ValidateGC. mi revalidates the GC in the middle of a
          * drawing operation for dashed lines, dashed arcs and opaque text,
          * and by then the rootless funcs have been unwrapped by the damage

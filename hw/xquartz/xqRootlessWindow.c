@@ -186,7 +186,7 @@ xqCreateWindow(WindowPtr pWin)
 static void
 xqDestroyFrame(WindowPtr pWin, xqWindowPtr winRec)
 {
-    /* The implementation cannot destroy a frame that is locked for drawing. The block handler releases the lock only
+    /* Xplugin cannot destroy a frame that is locked for drawing. The block handler releases the lock only
      * after damage arms a redisplay, and a frame locked after its window was unrealized (see xqSourceValidate())
      * queues no damage.
      */
@@ -426,7 +426,7 @@ xqEnsureFrame(WindowPtr pWin)
                        winRec->x + SCREEN_TO_GLOBAL_X,
                        winRec->y + SCREEN_TO_GLOBAL_Y,
                        pShape)) {
-        RL_DEBUG_MSG("implementation failed to create frame!\n");
+        RL_DEBUG_MSG("xqFrameCreate failed!\n");
         free(winRec);
         SETWINREC(pWin, NULL);
         if (pShape != NULL)
@@ -836,8 +836,8 @@ xqFlushPendingResize(xqWindowRec *winRec)
 /*
  * StartFrameResize
  *  Prepare to resize a top-level window. The old window's pixels are
- *  saved and the implementation is told to change the window size.
- *  An unrealized window only records the size, and the implementation is told later.
+ *  saved and Xplugin is told to change the window size.
+ *  An unrealized window only records the size, and Xplugin is told later.
  *  (x,y,w,h) is outer frame of window (outside border)
  */
 static void
@@ -850,7 +850,7 @@ StartFrameResize(WindowPtr pWin, Bool gravity,
 
     unsigned int weight;
 
-    /* An unrealized window shows nothing. Defer ResizeFrame and the lock, which block on the main thread.
+    /* An unrealized window shows nothing. Defer xqFrameResize and the lock, which block on the main thread.
        A drawing frame is locked, so it resizes now. */
     Bool defer = !pWin->realized && !winRec->is_drawing;
 
@@ -1051,7 +1051,7 @@ xqResizeWindow(WindowPtr pWin, int x, int y,
         /* Special case for resizing the root window */
         BoxRec box;
 
-        /* The implementation rejects a resize of a locked frame. Flush first, because the pending damage uses the old
+        /* Xplugin rejects a resize of a locked frame. Flush first, because the pending damage uses the old
          * geometry.
          */
         if (winRec)
@@ -1094,7 +1094,7 @@ xqResizeWindow(WindowPtr pWin, int x, int y,
 
 /*
  * xqRepositionWindow
- *  Called by the implementation when a window needs to be repositioned to
+ *  Called when a window needs to be repositioned to
  *  its correct location on the screen. This routine is typically needed
  *  due to changes in the underlying window system, such as a screen layout
  *  change.
@@ -1140,7 +1140,7 @@ xqMoveWindowFrame(WindowPtr pWin)
  * xqReparentWindow
  *  Called after a window has been reparented. Generally windows are not
  *  framed until they are mapped. However, a window may be framed early by the
- *  implementation calling xqFrameForWindow. (e.g. this could be needed
+ *  Xplugin code calling xqFrameForWindow. (e.g. this could be needed
  *  to attach a VRAM surface to it.) If the window is subsequently reparented
  *  by the window manager before being mapped, we need to give the frame to
  *  the new top-level window.
@@ -1186,7 +1186,7 @@ xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
     }
     else {
         /* Flush while the damage still matches winRec's geometry, which xqInitializeFrame() changes below. The
-         * implementation rejects ResizeFrame() on a locked frame.
+         * Xplugin rejects a resize on a locked frame.
          */
         xqStopDrawingFrame(winRec, TRUE);
 

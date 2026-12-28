@@ -1,5 +1,5 @@
 /*
- * Xplugin rootless implementation frame functions
+ * Xplugin frame functions
  *
  * Copyright (c) 2002-2012 Apple Computer, Inc. All rights reserved.
  * Copyright (c) 2003 Torrey T. Lyons. All Rights Reserved.
@@ -77,7 +77,7 @@ xqConfigureWindow(xp_window_id id, unsigned int mask,
 {
     xp_error err = xp_configure_window(id, mask, values);
 
-    /* The implementation rejects every reconfigure of a frame that is locked for drawing. */
+    /* Xplugin rejects every reconfigure of a frame that is locked for drawing. */
     if (err != Success)
         ErrorF("Could not configure window %d, mask 0x%x (%d).\n", (int)id, mask, (int)err);
 }
@@ -358,7 +358,7 @@ xqFrameStartDrawing(xp_window_id wid, char **pixelData, int *bytesPerRow)
 #endif
 
     err = xp_lock_window(wid, NULL, NULL, data, rowbytes, NULL);
-    /* Keep this fatal: on failure the implementation leaves data[] unset, and xqStartDrawing() cannot report an
+    /* Keep this fatal: on failure Xplugin leaves data[] unset, and xqStartDrawing() cannot report an
      * error, so fb would draw through an uninitialized pointer.
      */
     if (err != Success)
@@ -521,7 +521,7 @@ const int rooted_window_levels[AppleWMNumWindowLevels + 1] = {
 Bool no_configure_window;
 
 /* As xqConfigureWindow(), but honors no_configure_window, so that a response to a native window change does not echo
- * back to the implementation.
+ * back to Xplugin.
  */
 static inline void
 configure_window(xp_window_id id, unsigned int mask,

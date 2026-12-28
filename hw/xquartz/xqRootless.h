@@ -1,5 +1,5 @@
 /*
- * External interface to generic rootless mode
+ * Rootless window management
  */
 /*
  * Copyright (c) 2001 Greg Parker. All Rights Reserved.
@@ -442,14 +442,6 @@ typedef struct _xqScreenRec {
 
 #define SETWINREC(pWin, v) \
     dixSetPrivate(&(pWin)->devPrivates, xqWindowPrivateKey, v)
-
-// Call a rootless implementation function.
-// Many rootless implementation functions are allowed to be NULL.
-#define CallFrameProc(pScreen, proc, params)            \
-    if (SCREENREC(pScreen)->frameProcs.proc) {          \
-        RL_DEBUG_MSG("calling frame proc " #proc " ");  \
-        SCREENREC(pScreen)->frameProcs.proc params;     \
-    }
 
 // BoxRec manipulators
 // Copied from shadowfb

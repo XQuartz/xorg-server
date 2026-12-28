@@ -69,7 +69,7 @@ void
 QuartzResumeXCursor(ScreenPtr pScreen);
 
 /*
- * Xplugin implementation functions
+ * Xplugin frame functions
  */
 void
 AppleDRIExtensionInit(void);

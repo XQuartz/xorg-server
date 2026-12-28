@@ -919,12 +919,12 @@ xqSetupScreen(int index, ScreenPtr pScreen)
 {
 #ifdef DAMAGE
     // The Damage extension needs to wrap underneath the
-    // generic rootless layer, so do it now.
+    // rootless code, so do it now.
     if (!DamageSetup(pScreen))
         return FALSE;
 #endif
 
-    // Initialize generic rootless code
+    // Initialize the rootless code
     if (!xqScreenInit(pScreen))
         return FALSE;
 

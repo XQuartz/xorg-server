@@ -1,5 +1,5 @@
 /*
- * Graphics Context support for generic rootless X server
+ * Graphics Context support for rootless mode
  */
 /*
  * Copyright (c) 2001 Greg Parker. All Rights Reserved.
@@ -152,8 +152,8 @@ static GCOps xqGCOps = {
    changing the GC.
 
    So the normal situation (in 32 bit mode) is that the planemask is
-   0x00ffffff and thus fb leaves the alpha channel alone. The rootless
-   implementation is responsible for setting the alpha channel opaque
+   0x00ffffff and thus fb leaves the alpha channel alone. The Xplugin
+   frame code is responsible for setting the alpha channel opaque
    initially.
 
    Unfortunately drawing with a planemask that doesn't have all bits set

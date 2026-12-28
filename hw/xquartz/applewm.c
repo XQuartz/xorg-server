@@ -57,7 +57,7 @@
 #include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"
 #include <Xplugin.h>
-#include "rootless.h"
+#include "xqRootless.h"
 #include "x-hash.h"
 #include "X11Application.h"
 #include "protocol-versions.h"

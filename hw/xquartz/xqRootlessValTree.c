@@ -104,7 +104,7 @@ Equipment Corporation.
 
 #include    "globals.h"
 
-#include "rootless.h"
+#include "xqRootless.h"
 
 int xqMiValidateTree(WindowPtr pRoot, WindowPtr pChild, VTKind kind);
 

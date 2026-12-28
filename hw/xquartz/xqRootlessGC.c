@@ -47,7 +47,7 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 
-#include "rootless.h"
+#include "xqRootless.h"
 
 // GC functions
 static void xqValidateGC(GCPtr pGC, unsigned long changes,

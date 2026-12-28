@@ -63,7 +63,7 @@
 #include "dristruct.h"
 #include "mi.h"
 #include "mipointer.h"
-#include "rootless.h"
+#include "xqRootless.h"
 #include "x-hash.h"
 #include "x-hook.h"
 #include "driWrap.h"

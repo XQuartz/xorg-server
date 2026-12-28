@@ -32,7 +32,7 @@
 #include <dix-config.h>
 #endif
 
-#include "rootless.h"
+#include "xqRootless.h"
 #include <Xplugin.h>
 #include "x-hash.h"
 

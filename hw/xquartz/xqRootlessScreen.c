@@ -49,7 +49,7 @@
 #include <fcntl.h>
 #include <string.h>
 
-#include "rootless.h"
+#include "xqRootless.h"
 
 /*
  * Render operations use PictFormat to describe pixel layout.  Depth-24

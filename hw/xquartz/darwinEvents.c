@@ -191,7 +191,8 @@ DarwinDisplayChangeTimer(OsTimerPtr timer, CARD32 now, void *arg)
     QuartzUpdateScreens();
 
     /* Update our RandR info */
-    QuartzRandRUpdateFakeModes(TRUE);
+    if (!XQuartzUsingCDP)
+        QuartzRandRUpdateFakeModes(TRUE);
 
     return 0;
 }
@@ -383,15 +384,15 @@ XQuartzPerformOnX11Thread(dispatch_block_t block)
 void
 XQuartzPerformOnMainThread(dispatch_block_t block)
 {
-	if (!block)
-		return;
+    if (!block)
+        return;
 
-	if (pthread_main_np()) {
-		block();
-		return;
-	}
+    if (pthread_main_np()) {
+        block();
+        return;
+    }
 
-	dispatch_async(dispatch_get_main_queue(), block);
+    dispatch_async(dispatch_get_main_queue(), block);
 }
 
 void

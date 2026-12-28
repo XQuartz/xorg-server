@@ -96,8 +96,8 @@ QuartzInitServer(int argc, char **argv, char **envp)
     noPanoramiXExtension = TRUE;
 
 #ifdef COMPOSITE
-    /* https://gitlab.freedesktop.org/xorg/xserver/-/issues/1409 */
-    noCompositeExtension = TRUE;
+    /* https://gitlab.freedesktop.org/xorg/xserver/-/issues/1409 (xpr only) */
+    noCompositeExtension = !XQuartzUsingCDP;
 #endif
 
     // Make a pipe to pass events

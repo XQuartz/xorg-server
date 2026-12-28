@@ -43,12 +43,19 @@ endif
 
 x11_bin_libs = [
     libXquartz,
-    libXquartzXpr,
     libxpbproxy_core,
     libxserver_fb,
     libxserver,
     libxserver_xkb_stubs,
 ]
+
+if build_xquartz_cdp
+    x11_bin_libs += [libXquartzCdp]
+endif
+
+if build_xquartz_xpr
+    x11_bin_libs += [libXquartzXpr]
+endif
 
 if build_glx
    x11_bin_libs += [libcglcore, libxserver_glx, libglxvnd]

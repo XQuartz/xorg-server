@@ -61,6 +61,10 @@ srcs_libxquartz = [
     '../../mi/miinitext.h',
 ]
 
+xquartz_backend = get_option('xquartz-backend')
+build_xquartz_cdp = xquartz_backend in ['cdp', 'both']
+build_xquartz_xpr = xquartz_backend in ['xpr', 'both']
+
 libxquartz_defs = [
     '-DUSE_NEW_CLUT',
     '-DXFree86Server',
@@ -70,6 +74,12 @@ libxquartz_defs = [
     bundle_id_def,
     sparkle_defs,
 ]
+if build_xquartz_cdp
+    libxquartz_defs += '-DHAVE_XQUARTZ_CDP'
+endif
+if build_xquartz_xpr
+    libxquartz_defs += '-DHAVE_XQUARTZ_XPR'
+endif
 
 if cc.has_function('dispatch_async')
     libxquartz_defs += '-DHAVE_LIBDISPATCH'
@@ -89,7 +99,12 @@ if build_glx
     subdir('GL')
 endif
 subdir('pbproxy')
-subdir('xpr')
+if build_xquartz_cdp
+    subdir('cdp')
+endif
+if build_xquartz_xpr
+    subdir('xpr')
+endif
 subdir('mach-startup')
 
 # manpage

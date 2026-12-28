@@ -16,6 +16,8 @@ option('xwin', type: 'combo', choices: ['true', 'false', 'auto'], value: 'auto',
        description: 'Enable XWin X server')
 option('xquartz', type: 'combo', choices: ['true', 'false', 'auto'], value: 'auto',
        description: 'Enable Xquartz X server')
+option('xquartz-backend', type: 'combo', choices: ['cdp', 'xpr', 'both'], value: 'both',
+       description: 'XQuartz display backend(s) to build')
 
 
 option('builder_addr', type: 'string', description: 'Builder address', value: 'xorg@lists.freedesktop.org')

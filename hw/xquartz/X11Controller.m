@@ -666,6 +666,10 @@ extern char *bundle_id_prefix;
 
 - (IBAction) enable_fullscreen_changed:sender
 {
+    /* shortcut: cdp is rootless-only until cdpFullscreen lands */
+    if (XQuartzUsingCDP)
+        return;
+
     XQuartzRootlessDefault = !self.enable_fullscreen.state;
 
     [self.enable_fullscreen_menu setEnabled:!XQuartzRootlessDefault];
@@ -686,6 +690,10 @@ extern char *bundle_id_prefix;
 
 - (IBAction) toggle_fullscreen:sender
 {
+    /* shortcut: cdp is rootless-only until cdpFullscreen lands */
+    if (XQuartzUsingCDP)
+        return;
+
     XQuartzPerformOnX11Thread(^{
         DEBUG_LOG("kXquartzToggleFullscreen\n");
         if (XQuartzIsRootless)
@@ -808,10 +816,12 @@ extern char *bundle_id_prefix;
     [self.sync_text1 setTextColor:pbproxy_active ? NSColor.controlTextColor : NSColor.disabledControlTextColor];
     [self.sync_text2 setTextColor:pbproxy_active ? NSColor.controlTextColor : NSColor.disabledControlTextColor];
 
-    [self.enable_fullscreen setIntValue:!XQuartzRootlessDefault];
+    BOOL fullscreenSupported = !XQuartzUsingCDP;
+    [self.enable_fullscreen setEnabled:fullscreenSupported];
+    [self.enable_fullscreen setIntValue:fullscreenSupported && !XQuartzRootlessDefault];
     [self.enable_fullscreen_menu setIntValue:XQuartzFullscreenMenu];
-    [self.enable_fullscreen_menu setEnabled:!XQuartzRootlessDefault];
-    [self.enable_fullscreen_menu_text setTextColor:XQuartzRootlessDefault ? NSColor.disabledControlTextColor : NSColor.controlTextColor];
+    [self.enable_fullscreen_menu setEnabled:fullscreenSupported && !XQuartzRootlessDefault];
+    [self.enable_fullscreen_menu_text setTextColor:(fullscreenSupported && !XQuartzRootlessDefault) ? NSColor.controlTextColor : NSColor.disabledControlTextColor];
 
     [self.prefs_panel makeKeyAndOrderFront:sender];
 }
@@ -834,7 +844,7 @@ extern char *bundle_id_prefix;
     NSMenu * const dock_menu = self.dock_menu;
 
     if (item == self.toggle_fullscreen_item)
-        return !XQuartzIsRootless;
+        return !XQuartzUsingCDP && !XQuartzIsRootless;
     else if (menu == [X11App windowsMenu] || menu == dock_menu
              || (menu == [self.x11_about_item menu] && [item tag] == 42))
         return (AppleWMSelectedEvents() & AppleWMControllerNotifyMask) != 0;

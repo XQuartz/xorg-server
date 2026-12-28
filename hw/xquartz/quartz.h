@@ -98,6 +98,7 @@ typedef Bool (*IsX11WindowProc)(int windowNumber);
 typedef Bool (*ActivateWindowProc)(int windowNumber);
 typedef Bool (*IsPointInX11WindowProc)(int x, int y);
 typedef void (*HideWindowsProc)(Bool hide);
+typedef void (*BringAllToFrontProc)(void);
 
 /*
  * GLX context / drawable surface binding
@@ -135,6 +136,7 @@ typedef struct _QuartzModeProcs {
     ActivateWindowProc ActivateWindow;
     IsPointInX11WindowProc IsPointInX11Window;
     HideWindowsProc HideWindows;
+    BringAllToFrontProc BringAllToFront;
 
     AttachGLContextProc AttachGLContext;
     DetachGLContextProc DetachGLContext;
@@ -147,6 +149,7 @@ extern Bool XQuartzServerVisible;     /* Is the server visible ... TODO: Refacto
 extern Bool XQuartzEnableKeyEquivalents;
 extern Bool XQuartzRootlessDefault;  /* Is our default mode rootless? */
 extern Bool XQuartzIsRootless;       /* Is our current mode rootless (or FS)? */
+extern Bool XQuartzUsingCDP;         /* TRUE when cdp backend is active */
 extern Bool XQuartzFullscreenMenu;   /* Show the menu bar (autohide) while in FS */
 extern Bool XQuartzFullscreenDisableHotkeys;
 extern Bool XQuartzOptionSendsAlt;   /* Alt or Mode_switch? */
@@ -179,7 +182,7 @@ void
 QuartzUpdateScreens(void);
 void
 QuartzAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
-							ScreenPtr pScreen);
+                            ScreenPtr pScreen);
 
 void
 QuartzShow(void);
@@ -200,6 +203,9 @@ QuartzRegisterModeProcs(const QuartzModeProcsRec *procs);
 
 Bool
 QuartzModeBundleInit(void);
+
+Bool
+QuartzSelectModeBundle(Bool preferCDP);
 
 int
 server_main(int argc, char **argv, char **envp);

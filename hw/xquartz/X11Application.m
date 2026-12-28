@@ -43,6 +43,7 @@
 #include "darwinEvents.h"
 #include "quartzKeyboard.h"
 #include <X11/extensions/applewmconst.h>
+#include "applewmExt.h"
 #include "micmap.h"
 #include "exglobals.h"
 
@@ -86,7 +87,7 @@ RefreshMenuBarHeight(BOOL notify)
 
     aquaMenuBarHeight = height;
     if (notify)
-        DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+        DarwinSendDisplayChanged();
 }
 
 #ifndef __has_feature
@@ -272,12 +273,18 @@ X11Application *X11App;
                                     0.0, 0.0);
             bgMouseLocationUpdated = FALSE;
         }
-        DarwinSendDDXEvent(kXquartzActivate, 0);
+        XQuartzPerformOnX11Thread(^{
+            DEBUG_LOG("kXquartzActivate\n");
+            QuartzShow();
+            AppleWMSendEvent(AppleWMActivationNotify,
+                             AppleWMActivationNotifyMask,
+                             AppleWMIsActive, 0);
 
-        /* Clicking an X11 window activates X11 without posting
-         * NSApplicationDidBecomeActiveNotification.
-         */
-        DarwinSendDDXEvent(kXquartzReloadKeyRepeat, 0);
+			/* Clicking an X11 window activates X11 without posting
+			 * NSApplicationDidBecomeActiveNotification.
+			 */
+			DarwinKeyboardReloadRepeat();
+        });
     }
     else {
 
@@ -290,7 +297,13 @@ X11Application *X11App;
         DarwinInputReleaseButtonsAndKeys(darwinTabletStylus);
         DarwinInputReleaseButtonsAndKeys(darwinTabletEraser);
 
-        DarwinSendDDXEvent(kXquartzDeactivate, 0);
+        XQuartzPerformOnX11Thread(^{
+            DEBUG_LOG("kXquartzDeactivate\n");
+            AppleWMSendEvent(AppleWMActivationNotify,
+                             AppleWMActivationNotifyMask,
+                             AppleWMIsInactive, 0);
+            QuartzHide();
+        });
     }
 
     self.x_active = state;
@@ -316,7 +329,7 @@ X11Application *X11App;
      * leaves that process with no screen parameter notifications at all and
      * a permanently stale [NSScreen visibleFrame].
      */
-    DarwinSendDDXEvent(kXquartzDisplayChanged, 0);
+    DarwinSendDisplayChanged();
 }
 
 /* macOS posts no notification when key repeat settings change. Switching to
@@ -324,7 +337,9 @@ X11Application *X11App;
  */
 - (void) reload_key_repeat:(NSNotification *)notification
 {
-    DarwinSendDDXEvent(kXquartzReloadKeyRepeat, 0);
+    XQuartzPerformOnX11Thread(^{
+        DarwinKeyboardReloadRepeat();
+    });
 }
 
 /* Symbolic hotkey IDs from com.apple.symbolichotkeys */
@@ -496,7 +511,7 @@ window_cycle_hotkey(NSEvent *e, int *request)
                     do_swallow = YES;
                     for_x = NO;
                     for_appkit = NO;
-                    DarwinSendDDXEvent(kXquartzControllerNotify, 1, cycle_request);
+                    DarwinSendControllerNotify(cycle_request, 0);
                 } else if (XQuartzEnableKeyEquivalents &&
                            quartzProcs->IsSymbolicHotkeyEvent([e eventRef])) {
                     swallow_keycode = [e keyCode];
@@ -521,7 +536,7 @@ window_cycle_hotkey(NSEvent *e, int *request)
                     do_swallow = YES;
                     for_x = NO;
                     for_appkit = NO;
-                    DarwinSendDDXEvent(kXquartzToggleFullscreen, 0);
+                    [self.controller toggle_fullscreen:nil];
                 }
                 else {
                     /* No kit window is focused, so send it to X. */
@@ -590,7 +605,11 @@ window_cycle_hotkey(NSEvent *e, int *request)
                  *       none active.
                  */
                 if ([e data2] & 0x10) {         // 0x10 (bfCPSOrderAllWindowsForward) is set when we use cmd-tab or the dock icon
-                    DarwinSendDDXEvent(kXquartzBringAllToFront, 1, order_all_windows);
+                    XQuartzPerformOnX11Thread(^{
+                        DEBUG_LOG("BringAllToFront\n");
+                        if (quartzProcs && quartzProcs->BringAllToFront)
+                            quartzProcs->BringAllToFront();
+                    });
                 }
             }
             break;
@@ -867,7 +886,7 @@ force_quit_title(NSString *title)
         [self activateX:YES];
 
     if (kind >= 0)
-        DarwinSendDDXEvent(kXquartzControllerNotify, 2, kind, (uint32_t)xid);
+        DarwinSendControllerNotify(kind, (uint32_t)xid);
 }
 
 - (void) force_quit_button:(NSButton *)sender
@@ -890,7 +909,7 @@ force_quit_title(NSString *title)
 
     /* The window manager has no alert to wait for, so it learns at once that this offer ends. */
     if (self.force_quit_alert != nil) {
-        DarwinSendDDXEvent(kXquartzControllerNotify, 2, AppleWMForceQuitDeclined, (uint32_t)xid);
+        DarwinSendControllerNotify(AppleWMForceQuitDeclined, (uint32_t)xid);
         return;
     }
 
@@ -1106,8 +1125,12 @@ force_quit_title(NSString *title)
 /* This will end up at the end of the responder chain. */
 - (void) copy:sender
 {
-    DarwinSendDDXEvent(kXquartzPasteboardNotify, 1,
-                       AppleWMCopyToPasteboard);
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzPasteboardNotify\n");
+        AppleWMSendEvent(AppleWMPasteboardNotify,
+                         AppleWMPasteboardNotifyMask,
+                         AppleWMCopyToPasteboard, 0);
+    });
 }
 
 @end
@@ -1385,10 +1408,11 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         }
 
         /*
-         * The xpr Quartz mode is statically linked into this server.
-         * Initialize all the Quartz functions.
+         * Select the statically linked Quartz backend (xpr by default, or cdp
+         * when opted in via compositeDamagePresent, with fallback to xpr if available).
          */
-        if (!QuartzModeBundleInit())
+        BOOL useCDP = [NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeyUseCDPBackend];
+        if (!QuartzSelectModeBundle(useCDP))
             FatalError("Could not initialize Quartz display mode.\n");
 
         /* Calculate the height of the menubar so we can avoid it. */
@@ -1936,7 +1960,9 @@ handle_mouse:
          */
         static int force_resync_keymap = YES;
         if (force_resync_keymap) {
-            DarwinSendDDXEvent(kXquartzReloadKeymap, 0);
+            XQuartzPerformOnX11Thread(^{
+                DarwinKeyboardReloadHandler();
+            });
             force_resync_keymap = NO;
         }
     }

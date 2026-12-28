@@ -249,6 +249,45 @@ QuartzRegisterModeProcs(const QuartzModeProcsRec *procs)
     quartzModeRegistered = TRUE;
     return TRUE;
 }
+
+Bool XQuartzUsingCDP = FALSE;
+
+#ifdef HAVE_XQUARTZ_CDP
+extern Bool CDPModeBundleInit(void);
+#endif
+
+Bool
+QuartzSelectModeBundle(Bool preferCDP)
+{
+    XQuartzUsingCDP = FALSE;
+
+#ifdef HAVE_XQUARTZ_CDP
+#ifdef HAVE_XQUARTZ_XPR
+    if (preferCDP) {
+        if (CDPModeBundleInit()) {
+            XQuartzUsingCDP = TRUE;
+            return TRUE;
+        }
+        ErrorF("CDP backend unavailable; falling back to xpr.\n");
+    }
+    return QuartzModeBundleInit();
+#else
+    (void)preferCDP;
+    if (CDPModeBundleInit()) {
+        XQuartzUsingCDP = TRUE;
+        return TRUE;
+    }
+    return FALSE;
+#endif
+#elif defined(HAVE_XQUARTZ_XPR)
+    (void)preferCDP;
+    return QuartzModeBundleInit();
+#else
+    (void)preferCDP;
+    return FALSE;
+#endif
+}
+
 const char             *quartzOpenGLBundle = NULL;
 
 /* These are initialized by X11Application with default values set in NSUserDefaults+XQuartzDefaults */
@@ -310,7 +349,9 @@ QuartzSetupScreen(int index,
         return FALSE;
 
 #if defined(RANDR)
-    if (!QuartzRandRInit(pScreen)) {
+    Bool randrOk = XQuartzUsingCDP ? QuartzRandR12Init(pScreen)
+                                   : QuartzRandRInit(pScreen);
+    if (!randrOk) {
         DEBUG_LOG("Failed to init RandR extension.\n");
         return FALSE;
     }
@@ -431,8 +472,15 @@ QuartzUpdateScreens(void)
 
     pScreen = screenInfo.screens[0];
 
-    PseudoramiXResetScreens();
-    quartzProcs->AddPseudoramiXScreens(&x, &y, &width, &height, pScreen);
+    if (XQuartzUsingCDP) {
+        int count = 0;
+        QuartzDisplayInfo *displays = QuartzEnumerateDisplays(pScreen, &count,
+                                                              &x, &y, &width, &height);
+        free(displays);
+    } else {
+        PseudoramiXResetScreens();
+        quartzProcs->AddPseudoramiXScreens(&x, &y, &width, &height, pScreen);
+    }
 
     pScreen->x = x;
     pScreen->y = y;
@@ -489,7 +537,10 @@ QuartzUpdateScreens(void)
     pScreen->PaintWindow(pRoot, &pRoot->borderClip, PW_BACKGROUND);
 
     /* Tell RandR about the new size and emit change events even if the bounding box is unchanged. */
-    RRScreenSizeNotify(pScreen);
+    if (XQuartzUsingCDP)
+        QuartzRandR12Update(pScreen);
+    else
+        RRScreenSizeNotify(pScreen);
     RRTellChanged(pScreen);
 }
 
@@ -687,36 +738,36 @@ QuartzCopyDisplayIDs(ScreenPtr pScreen,
 CGRect
 QuartzDisplayScreenBounds(CGDirectDisplayID id)
 {
-	CGRect frame;
+    CGRect frame;
 
-	frame = CGDisplayBounds(id);
+    frame = CGDisplayBounds(id);
 
-	DEBUG_LOG("    %dx%d @ (%d,%d).\n",
-			  (int)frame.size.width, (int)frame.size.height,
-			  (int)frame.origin.x, (int)frame.origin.y);
+    DEBUG_LOG("    %dx%d @ (%d,%d).\n",
+              (int)frame.size.width, (int)frame.size.height,
+              (int)frame.origin.x, (int)frame.origin.y);
 
-	Boolean ok;
-	(void)CFPreferencesAppSynchronize(CFSTR("com.apple.spaces"));
-	Boolean spacePerDisplay = !CFPreferencesGetAppBooleanValue(CFSTR("spans-displays"),
-															   CFSTR("com.apple.spaces"),
-															   &ok);
-	if (!ok)
-		spacePerDisplay = true;
+    Boolean ok;
+    (void)CFPreferencesAppSynchronize(CFSTR("com.apple.spaces"));
+    Boolean spacePerDisplay = !CFPreferencesGetAppBooleanValue(CFSTR("spans-displays"),
+                                                               CFSTR("com.apple.spaces"),
+                                                               &ok);
+    if (!ok)
+        spacePerDisplay = true;
 
-	/* Remove menubar to help standard X11 window managers.
-	 * On Mavericks and later, the menu bar is on all displays when spans-displays is false or unset.
-	 */
-	if (XQuartzIsRootless &&
-		(spacePerDisplay || (frame.origin.x == 0 && frame.origin.y == 0))) {
-		frame.origin.y += aquaMenuBarHeight;
-		frame.size.height -= aquaMenuBarHeight;
-	}
+    /* Remove menubar to help standard X11 window managers.
+     * On Mavericks and later, the menu bar is on all displays when spans-displays is false or unset.
+     */
+    if (XQuartzIsRootless &&
+        (spacePerDisplay || (frame.origin.x == 0 && frame.origin.y == 0))) {
+        frame.origin.y += aquaMenuBarHeight;
+        frame.size.height -= aquaMenuBarHeight;
+    }
 
-	DEBUG_LOG("    %dx%d @ (%d,%d).\n",
-			  (int)frame.size.width, (int)frame.size.height,
-			  (int)frame.origin.x, (int)frame.origin.y);
+    DEBUG_LOG("    %dx%d @ (%d,%d).\n",
+              (int)frame.size.width, (int)frame.size.height,
+              (int)frame.origin.x, (int)frame.origin.y);
 
-	return frame;
+    return frame;
 }
 
 QuartzDisplayInfo *

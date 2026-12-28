@@ -37,6 +37,8 @@
 #include <dix-config.h>
 #endif
 
+#include <stdint.h>
+
 #include <X11/Xfuncproto.h>
 
 #include "pseudoramiX.h"
@@ -48,7 +50,7 @@
 #include "globals.h"
 
 #define TRACE LogMessageVerb(X_NONE, 10, "TRACE " __FILE__ ":%s", __FUNCTION__)
-#define DEBUG_LOG(...) LogMessageVerb(X_NONE, 3, __VA_ARGS__);
+#define DEBUG_LOG(...) LogMessageVerb(X_NONE, 3, __VA_ARGS__)
 
 Bool noPseudoramiXExtension = FALSE;
 extern Bool noRRXineramaExtension;
@@ -75,17 +77,11 @@ static int
 ProcPseudoramiXDispatch(ClientPtr client);
 
 static int
-SProcPseudoramiXQueryVersion(ClientPtr client);
-static int
 SProcPseudoramiXGetState(ClientPtr client);
 static int
 SProcPseudoramiXGetScreenCount(ClientPtr client);
 static int
 SProcPseudoramiXGetScreenSize(ClientPtr client);
-static int
-SProcPseudoramiXIsActive(ClientPtr client);
-static int
-SProcPseudoramiXQueryScreens(ClientPtr client);
 static int
 SProcPseudoramiXDispatch(ClientPtr client);
 
@@ -113,10 +109,18 @@ PseudoramiXAddScreen(int x, int y, int w, int h)
     if (noPseudoramiXExtension) return;
 
     if (pseudoramiXNumScreens == pseudoramiXScreensAllocated) {
-        pseudoramiXScreensAllocated += pseudoramiXScreensAllocated + 1;
-        pseudoramiXScreens = reallocarray(pseudoramiXScreens,
-                                          pseudoramiXScreensAllocated,
-                                          sizeof(PseudoramiXScreenRec));
+        int newAlloc = pseudoramiXScreensAllocated
+                           ? pseudoramiXScreensAllocated * 2
+                           : 1;
+        PseudoramiXScreenRec *newScreens = reallocarray(pseudoramiXScreens,
+                                                        newAlloc,
+                                                        sizeof(PseudoramiXScreenRec));
+        if (!newScreens) {
+            ErrorF("PseudoramiXAddScreen(): reallocarray failed\n");
+            return;
+        }
+        pseudoramiXScreens = newScreens;
+        pseudoramiXScreensAllocated = newAlloc;
     }
 
     DEBUG_LOG("x: %d, y: %d, w: %d, h: %d\n", x, y, w, h);
@@ -150,19 +154,20 @@ PseudoramiXExtensionInit(void)
     }
 #endif
 
-    if (pseudoramiXGeneration != serverGeneration) {
-        extEntry = AddExtension(PANORAMIX_PROTOCOL_NAME, 0, 0,
-                                ProcPseudoramiXDispatch,
-                                SProcPseudoramiXDispatch,
-                                PseudoramiXResetProc,
-                                StandardMinorOpcode);
-        if (!extEntry) {
-            ErrorF("PseudoramiXExtensionInit(): AddExtension failed\n");
-        }
-        else {
-            pseudoramiXGeneration = serverGeneration;
-            success = TRUE;
-        }
+    if (pseudoramiXGeneration == serverGeneration)
+        return;
+
+    extEntry = AddExtension(PANORAMIX_PROTOCOL_NAME, 0, 0,
+                            ProcPseudoramiXDispatch,
+                            SProcPseudoramiXDispatch,
+                            PseudoramiXResetProc,
+                            StandardMinorOpcode);
+    if (!extEntry) {
+        ErrorF("PseudoramiXExtensionInit(): AddExtension failed\n");
+    }
+    else {
+        pseudoramiXGeneration = serverGeneration;
+        success = TRUE;
     }
 
     /* Do not allow RRXinerama to initialize if we did */
@@ -206,7 +211,7 @@ ProcPseudoramiXGetState(ClientPtr client)
 {
     REQUEST(xPanoramiXGetStateReq);
     WindowPtr pWin;
-    xPanoramiXGetStateReply rep;
+    xPanoramiXGetStateReply rep = { 0 };
     register int rc;
 
     TRACE;
@@ -236,7 +241,7 @@ ProcPseudoramiXGetScreenCount(ClientPtr client)
 {
     REQUEST(xPanoramiXGetScreenCountReq);
     WindowPtr pWin;
-    xPanoramiXGetScreenCountReply rep;
+    xPanoramiXGetScreenCountReply rep = { 0 };
     register int rc;
 
     TRACE;
@@ -266,7 +271,7 @@ ProcPseudoramiXGetScreenSize(ClientPtr client)
 {
     REQUEST(xPanoramiXGetScreenSizeReq);
     WindowPtr pWin;
-    xPanoramiXGetScreenSizeReply rep;
+    xPanoramiXGetScreenSizeReply rep = { 0 };
     register int rc;
 
     TRACE;
@@ -307,7 +312,7 @@ static int
 ProcPseudoramiXIsActive(ClientPtr client)
 {
     /* REQUEST(xXineramaIsActiveReq); */
-    xXineramaIsActiveReply rep;
+    xXineramaIsActiveReply rep = { 0 };
 
     TRACE;
 
@@ -326,12 +331,32 @@ ProcPseudoramiXIsActive(ClientPtr client)
     return Success;
 }
 
+static INT16
+clamp_int16(int v)
+{
+    if (v < INT16_MIN)
+        return INT16_MIN;
+    if (v > INT16_MAX)
+        return INT16_MAX;
+    return (INT16)v;
+}
+
+static CARD16
+clamp_card16(int v)
+{
+    if (v < 0)
+        return 0;
+    if (v > UINT16_MAX)
+        return UINT16_MAX;
+    return (CARD16)v;
+}
+
 // was Xinerama
 static int
 ProcPseudoramiXQueryScreens(ClientPtr client)
 {
     /* REQUEST(xXineramaQueryScreensReq); */
-    xXineramaQueryScreensReply rep;
+    xXineramaQueryScreensReply rep = { 0 };
 
     DEBUG_LOG("noPseudoramiXExtension=%d, pseudoramiXNumScreens=%d\n",
               noPseudoramiXExtension,
@@ -351,14 +376,14 @@ ProcPseudoramiXQueryScreens(ClientPtr client)
     WriteToClient(client, sizeof(xXineramaQueryScreensReply),&rep);
 
     if (!noPseudoramiXExtension) {
-        xXineramaScreenInfo scratch;
+        xXineramaScreenInfo scratch = { 0 };
         int i;
 
         for (i = 0; i < pseudoramiXNumScreens; i++) {
-            scratch.x_org = pseudoramiXScreens[i].x;
-            scratch.y_org = pseudoramiXScreens[i].y;
-            scratch.width = pseudoramiXScreens[i].w;
-            scratch.height = pseudoramiXScreens[i].h;
+            scratch.x_org = clamp_int16(pseudoramiXScreens[i].x);
+            scratch.y_org = clamp_int16(pseudoramiXScreens[i].y);
+            scratch.width = clamp_card16(pseudoramiXScreens[i].w);
+            scratch.height = clamp_card16(pseudoramiXScreens[i].h);
 
             if (client->swapped) {
                 swaps(&scratch.x_org);
@@ -402,17 +427,6 @@ ProcPseudoramiXDispatch(ClientPtr client)
 }
 
 static int
-SProcPseudoramiXQueryVersion(ClientPtr client)
-{
-    REQUEST(xPanoramiXQueryVersionReq);
-
-    TRACE;
-
-    REQUEST_SIZE_MATCH(xPanoramiXQueryVersionReq);
-    return ProcPseudoramiXQueryVersion(client);
-}
-
-static int
 SProcPseudoramiXGetState(ClientPtr client)
 {
     REQUEST(xPanoramiXGetStateReq);
@@ -450,28 +464,6 @@ SProcPseudoramiXGetScreenSize(ClientPtr client)
 }
 
 static int
-SProcPseudoramiXIsActive(ClientPtr client)
-{
-    REQUEST(xXineramaIsActiveReq);
-
-    TRACE;
-
-    REQUEST_SIZE_MATCH(xXineramaIsActiveReq);
-    return ProcPseudoramiXIsActive(client);
-}
-
-static int
-SProcPseudoramiXQueryScreens(ClientPtr client)
-{
-    REQUEST(xXineramaQueryScreensReq);
-
-    TRACE;
-
-    REQUEST_SIZE_MATCH(xXineramaQueryScreensReq);
-    return ProcPseudoramiXQueryScreens(client);
-}
-
-static int
 SProcPseudoramiXDispatch(ClientPtr client)
 {
     REQUEST(xReq);
@@ -480,7 +472,7 @@ SProcPseudoramiXDispatch(ClientPtr client)
 
     switch (stuff->data) {
     case X_PanoramiXQueryVersion:
-        return SProcPseudoramiXQueryVersion(client);
+        return ProcPseudoramiXQueryVersion(client);
 
     case X_PanoramiXGetState:
         return SProcPseudoramiXGetState(client);
@@ -492,10 +484,10 @@ SProcPseudoramiXDispatch(ClientPtr client)
         return SProcPseudoramiXGetScreenSize(client);
 
     case X_XineramaIsActive:
-        return SProcPseudoramiXIsActive(client);
+        return ProcPseudoramiXIsActive(client);
 
     case X_XineramaQueryScreens:
-        return SProcPseudoramiXQueryScreens(client);
+        return ProcPseudoramiXQueryScreens(client);
     }
     return BadRequest;
 }

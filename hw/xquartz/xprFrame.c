@@ -31,7 +31,6 @@
 #include <dix-config.h>
 #endif
 
-#include "xpr.h"
 #include "rootlessCommon.h"
 #include <Xplugin.h>
 #include "x-hash.h"
@@ -40,11 +39,14 @@
 #include "propertyst.h"
 #include "dix.h"
 #include <X11/Xatom.h>
+#include <limits.h>
+#include <X11/extensions/applewmconst.h>
 #include "windowstr.h"
 #include "quartz.h"
 #include "quartzAccessibility.h"
 #include "darwin.h"
 #include "xprDrag.h"
+#include "xprEvent.h"
 
 #include <dispatch/dispatch.h>
 
@@ -574,6 +576,13 @@ xprIsX11Window(int windowNumber)
 
     return ret;
 }
+
+const int normal_window_levels[AppleWMNumWindowLevels + 1] = {
+    0, 3, 4, 5, INT_MIN + 30, INT_MIN + 29,
+};
+const int rooted_window_levels[AppleWMNumWindowLevels + 1] = {
+    20, 21, 22, 23, 19, 18,
+};
 
 // XXX: identical to x_cvt_vptr_to_uint ?
 #define MAKE_WINDOW_ID(x) ((xp_window_id)((size_t)(x)))

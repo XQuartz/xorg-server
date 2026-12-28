@@ -54,9 +54,9 @@
 #include "swaprep.h"
 #include "dri.h"
 #include "dristruct.h"
-#include "xpr.h"
 #include "x-hash.h"
 #include "protocol-versions.h"
+#include "quartz.h"
 
 static int DRIErrorBase = 0;
 

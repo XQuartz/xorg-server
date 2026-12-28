@@ -68,6 +68,24 @@ QuartzSuspendXCursor(ScreenPtr pScreen);
 void
 QuartzResumeXCursor(ScreenPtr pScreen);
 
+/*
+ * Xplugin implementation functions
+ */
+void
+AppleDRIExtensionInit(void);
+void
+xprAppleWMInit(void);
+Bool
+xprInit(ScreenPtr pScreen);
+
+/* If we are rooted, we need the root window and desktop levels to be below
+ * the menubar (24) but above native windows.  Normal window level is 0.
+ * Floating window level is 3.  The rest are filled in as appropriate.
+ * See CGWindowLevel.h
+ */
+extern const int normal_window_levels[];
+extern const int rooted_window_levels[];
+
 extern Bool XQuartzFullscreenVisible; /* Are the windows visible (predicated on !rootless) */
 extern Bool XQuartzServerVisible;     /* Is the server visible ... TODO: Refactor to "active" */
 extern Bool XQuartzEnableKeyEquivalents;

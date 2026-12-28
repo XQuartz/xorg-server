@@ -31,7 +31,6 @@
 #include <dix-config.h>
 #endif
 
-#include "xpr.h"
 
 #include <X11/extensions/applewmproto.h>
 

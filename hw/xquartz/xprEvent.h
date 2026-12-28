@@ -29,7 +29,14 @@
 #ifndef __XPR_EVENT_H__
 #define __XPR_EVENT_H__
 
+#include <Xplugin.h>
+
+#include "windowstr.h"
+
 Bool
 QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
+
+WindowPtr
+xprGetXWindow(xp_window_id wid);
 
 #endif

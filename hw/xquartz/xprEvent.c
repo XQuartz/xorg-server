@@ -30,8 +30,6 @@
 #include <dix-config.h>
 #endif
 
-#include "xpr.h"
-
 #include   <X11/X.h>
 #include   <X11/Xmd.h>
 #include   <X11/Xproto.h>
@@ -45,6 +43,7 @@
 #include   "mipointer.h"
 
 #include "quartz.h"
+#include "darwin.h"
 #include "quartzKeyboard.h"
 #include "darwinEvents.h"
 

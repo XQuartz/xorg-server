@@ -32,7 +32,6 @@
 #include <dix-config.h>
 #endif
 
-#include "xpr.h"
 #include "rootlessCommon.h"
 #include <Xplugin.h>
 #include "x-hash.h"

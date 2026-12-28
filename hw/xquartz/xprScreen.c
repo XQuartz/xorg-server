@@ -35,8 +35,8 @@
 
 #include "inputstr.h"
 #include "quartz.h"
+#include "darwin.h"
 #include "quartzRandR.h"
-#include "xpr.h"
 #include "xprEvent.h"
 #include "pseudoramiX.h"
 #include "darwinEvents.h"

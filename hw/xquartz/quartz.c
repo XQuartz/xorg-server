@@ -88,6 +88,13 @@
 void * _Nonnull objc_autoreleasePoolPush(void);
 void objc_autoreleasePoolPop(void * _Nonnull context);
 
+/* 10.4's deferred update makes X slower.. have to live with the tearing
+ * for now.. */
+#define XP_NO_DEFERRED_UPDATES 8
+
+static void
+eventHandler(unsigned int type, const void *arg, unsigned int arg_size, void *data);
+
 DevPrivateKeyRec quartzScreenKeyRec;
 int aquaMenuBarHeight = 0;
 
@@ -111,51 +118,6 @@ int32_t XQuartzShieldingWindowLevel = 0;
 
    ===========================================================================
  */
-
-/*
- * QuartzAddScreen
- *  Do Quartz initialization of each screen.
- */
-Bool
-QuartzAddScreen(int index,
-                ScreenPtr pScreen)
-{
-    // The clang static analyzer thinks we leak displayInfo here
-#ifndef __clang_analyzer__
-    // allocate space for private per screen Quartz specific storage
-    QuartzScreenPtr displayInfo = calloc(1, sizeof(QuartzScreenRec));
-
-    // QUARTZ_PRIV(pScreen) = displayInfo;
-    dixSetPrivate(&pScreen->devPrivates, quartzScreenKey, displayInfo);
-#endif /* __clang_analyzer__ */
-
-    return xqAddScreen(index, pScreen);
-}
-
-/*
- * QuartzSetupScreen
- *  Finalize setup of each screen.
- */
-Bool
-QuartzSetupScreen(int index,
-                  ScreenPtr pScreen)
-{
-    if (!xqSetupScreen(index, pScreen))
-        return FALSE;
-
-    // setup cursor support
-    if (!QuartzInitCursor(pScreen))
-        return FALSE;
-
-#if defined(RANDR)
-    if (!QuartzRandRInit(pScreen)) {
-        DEBUG_LOG("Failed to init RandR extension.\n");
-        return FALSE;
-    }
-#endif
-
-    return TRUE;
-}
 
 /*
  * QuartzBlockHandler
@@ -191,6 +153,8 @@ void
 QuartzInitOutput(int argc,
                  char **argv)
 {
+    CGDisplayCount displayCount;
+
     /* For XQuartz, we want to just use the default signal handler to work better with CrashTracer */
     signal(SIGSEGV, SIG_DFL);
     signal(SIGABRT, SIG_DFL);
@@ -222,7 +186,39 @@ QuartzInitOutput(int argc,
         FatalError("Failed to alloc quartz screen private.\n");
 
     // Initialize the display
-    xqDisplayInit();
+    TRACE();
+
+    CGGetActiveDisplayList(0, NULL, &displayCount);
+
+    /* With PseudoramiX, the X server only sees one screen; only PseudoramiX
+       itself knows about all of the screens. */
+
+    if (noPseudoramiXExtension) {
+        darwinScreensFound = displayCount;
+    } else {
+        PseudoramiXExtensionInit();
+        darwinScreensFound = 1;
+    }
+
+    if (xp_init(XP_BACKGROUND_EVENTS | XP_NO_DEFERRED_UPDATES) != Success)
+        FatalError("Could not initialize the Xplugin library.");
+
+    xp_select_events(XP_EVENT_DISPLAY_CHANGED
+                     | XP_EVENT_WINDOW_STATE_CHANGED
+                     | XP_EVENT_WINDOW_MOVED
+#ifdef XP_EVENT_SPACE_CHANGED
+                     | XP_EVENT_SPACE_CHANGED
+#endif
+                     | XP_EVENT_SURFACE_CHANGED
+                     | XP_EVENT_SURFACE_DESTROYED,
+                     eventHandler, NULL);
+
+    AppleDRIExtensionInit();
+    AppleWMExtensionInit();
+
+    XQuartzIsRootless = XQuartzRootlessDefault;
+    if (!XQuartzIsRootless)
+        xqHideAllWindows();
 
     QuartzAccessibilityInit();
 }
@@ -235,10 +231,16 @@ void
 QuartzInitInput(int argc,
                 char **argv)
 {
+    int i;
+
     X11ApplicationSetCanQuit(0);
     X11ApplicationServerReady();
     // Do final display initialization before handling events
-    xqInitInput(argc, argv);
+    xqGlobalOffsetX = darwinMainScreenX;
+    xqGlobalOffsetY = darwinMainScreenY;
+
+    for (i = 0; i < screenInfo.numScreens; i++)
+        AppleWMSetScreenOrigin(screenInfo.screens[i]->root);
 }
 
 void
@@ -316,9 +318,16 @@ QuartzUpdateScreens(void)
     e.u.configureNotify.override = pRoot->overrideRedirect;
     DeliverEvents(pRoot, &e, 1, NullWindow);
 
-    xqUpdateScreen(pScreen);
+    // The window server origin and the screen pixmap change with the screen configuration.
+    xqGlobalOffsetX = darwinMainScreenX;
+    xqGlobalOffsetY = darwinMainScreenY;
 
-    /* PaintWindow needs to be called after xqUpdateScreenPixmap (from xqUpdateScreen) */
+    AppleWMSetScreenOrigin(pRoot);
+
+    xqMoveWindows(pScreen);
+    xqUpdateScreenPixmap(pScreen);
+
+    /* PaintWindow needs to be called after xqUpdateScreenPixmap */
     pScreen->PaintWindow(pRoot, &pRoot->borderClip, PW_BACKGROUND);
 
     /* Tell RandR about the new size, so new connections get the correct info */
@@ -561,10 +570,6 @@ DDXRingBell(int volume,              // volume is % of max
         NSBeep();
 }
 
-/* 10.4's deferred update makes X slower.. have to live with the tearing
- * for now.. */
-#define XP_NO_DEFERRED_UPDATES 8
-
 /*
  * eventHandler
  *  Callback handler for Xplugin events.
@@ -769,58 +774,23 @@ xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
 }
 
 /*
- * xqDisplayInit
- *  Find number of CoreGraphics displays and initialize Xplugin.
- */
-void
-xqDisplayInit(void)
-{
-    CGDisplayCount displayCount;
-
-    TRACE();
-
-    CGGetActiveDisplayList(0, NULL, &displayCount);
-
-    /* With PseudoramiX, the X server only sees one screen; only PseudoramiX
-       itself knows about all of the screens. */
-
-    if (noPseudoramiXExtension) {
-        darwinScreensFound = displayCount;
-    } else {
-        PseudoramiXExtensionInit();
-        darwinScreensFound = 1;
-    }
-
-    if (xp_init(XP_BACKGROUND_EVENTS | XP_NO_DEFERRED_UPDATES) != Success)
-        FatalError("Could not initialize the Xplugin library.");
-
-    xp_select_events(XP_EVENT_DISPLAY_CHANGED
-                     | XP_EVENT_WINDOW_STATE_CHANGED
-                     | XP_EVENT_WINDOW_MOVED
-#ifdef XP_EVENT_SPACE_CHANGED
-                     | XP_EVENT_SPACE_CHANGED
-#endif
-                     | XP_EVENT_SURFACE_CHANGED
-                     | XP_EVENT_SURFACE_DESTROYED,
-                     eventHandler, NULL);
-
-    AppleDRIExtensionInit();
-    AppleWMExtensionInit();
-
-    XQuartzIsRootless = XQuartzRootlessDefault;
-    if (!XQuartzIsRootless)
-        xqHideAllWindows();
-}
-
-/*
- * xqAddScreen
+ * QuartzAddScreen
  *  Init the framebuffer and record pixmap parameters for the screen.
  */
 Bool
-xqAddScreen(int index, ScreenPtr pScreen)
+QuartzAddScreen(int index, ScreenPtr pScreen)
 {
     DarwinFramebufferPtr dfb = SCREEN_PRIV(pScreen);
     int depth = darwinDesiredDepth;
+
+    // The clang static analyzer thinks we leak displayInfo here
+#ifndef __clang_analyzer__
+    // allocate space for private per screen Quartz specific storage
+    QuartzScreenPtr displayInfo = calloc(1, sizeof(QuartzScreenRec));
+
+    // QUARTZ_PRIV(pScreen) = displayInfo;
+    dixSetPrivate(&pScreen->devPrivates, quartzScreenKey, displayInfo);
+#endif /* __clang_analyzer__ */
 
     DEBUG_LOG("index=%d depth=%d\n", index, depth);
 
@@ -912,11 +882,11 @@ have_depth:
 }
 
 /*
- * xqSetupScreen
+ * QuartzSetupScreen
  *  Setup the screen for rootless access.
  */
 Bool
-xqSetupScreen(int index, ScreenPtr pScreen)
+QuartzSetupScreen(int index, ScreenPtr pScreen)
 {
 #ifdef DAMAGE
     // The Damage extension needs to wrap underneath the
@@ -931,37 +901,19 @@ xqSetupScreen(int index, ScreenPtr pScreen)
     if (!xqFrameInit(pScreen))
         return FALSE;
 
-    return DRIFinishScreenInit(pScreen);
-}
+    if (!DRIFinishScreenInit(pScreen))
+        return FALSE;
 
-/*
- * xqUpdateScreen
- *  Update screen after configuration change.
- */
-void
-xqUpdateScreen(ScreenPtr pScreen)
-{
-    xqGlobalOffsetX = darwinMainScreenX;
-    xqGlobalOffsetY = darwinMainScreenY;
+    // setup cursor support
+    if (!QuartzInitCursor(pScreen))
+        return FALSE;
 
-    AppleWMSetScreenOrigin(pScreen->root);
+#if defined(RANDR)
+    if (!QuartzRandRInit(pScreen)) {
+        DEBUG_LOG("Failed to init RandR extension.\n");
+        return FALSE;
+    }
+#endif
 
-    xqMoveWindows(pScreen);
-    xqUpdateScreenPixmap(pScreen);
-}
-
-/*
- * xqInitInput
- *  Finalize setup before handling events.
- */
-void
-xqInitInput(int argc, char **argv)
-{
-    int i;
-
-    xqGlobalOffsetX = darwinMainScreenX;
-    xqGlobalOffsetY = darwinMainScreenY;
-
-    for (i = 0; i < screenInfo.numScreens; i++)
-        AppleWMSetScreenOrigin(screenInfo.screens[i]->root);
+    return TRUE;
 }

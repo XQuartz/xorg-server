@@ -44,17 +44,7 @@
  * Screen functions
  */
 void
-xqDisplayInit(void);
-Bool
-xqAddScreen(int index, ScreenPtr pScreen);
-Bool
-xqSetupScreen(int index, ScreenPtr pScreen);
-void
-xqInitInput(int argc, char **argv);
-void
 xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height, ScreenPtr pScreen);
-void
-xqUpdateScreen(ScreenPtr pScreen);
 Bool
 xqIsX11Window(int windowNumber);
 

@@ -36,7 +36,6 @@
 
 #include <errno.h>
 
-#include "quartz.h"
 #include "quartzProperty.h"
 
 #include "misc.h"

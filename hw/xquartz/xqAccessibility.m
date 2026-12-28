@@ -45,7 +45,6 @@
 #include "scrnintstr.h"
 
 #include "darwin.h"
-#include "quartz.h"
 #include "quartzAccessibility.h"
 #include "quartzProperty.h"
 #include "utf8Support.h"

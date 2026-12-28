@@ -41,7 +41,6 @@
 #include "opaque.h"
 #include "darwin.h"
 #include "darwinEvents.h"
-#include "quartz.h"
 #include "quartzKeyboard.h"
 #include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"

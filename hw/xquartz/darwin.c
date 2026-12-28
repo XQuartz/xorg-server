@@ -75,7 +75,6 @@
 #include "darwin.h"
 #include "darwinEvents.h"
 #include "quartzKeyboard.h"
-#include "quartz.h"
 
 #include "X11Application.h"
 

@@ -39,7 +39,6 @@
 #import "NSUserDefaults+XQuartzDefaults.h"
 
 #include "darwin.h"
-#include "quartz.h"
 #include "darwinEvents.h"
 #include "quartzKeyboard.h"
 #include <X11/extensions/applewmconst.h>

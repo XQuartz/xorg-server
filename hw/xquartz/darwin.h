@@ -1,5 +1,6 @@
 /*
- * Copyright (C) 2008-2012 Apple, Inc.
+ * Copyright (C) 2002-2012 Apple, Inc.
+ * Copyright (c) 2001-2004 Greg Parker. All Rights Reserved.
  * Copyright (c) 2001-2004 Torrey T. Lyons. All Rights Reserved.
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
@@ -29,10 +30,15 @@
 #define _DARWIN_H
 
 #include <IOKit/IOTypes.h>
+#include <X11/Xdefs.h>
 #include <X11/Xfuncproto.h>
 
 #include "inputstr.h"
+#include "pixmap.h"
+#include "privates.h"
+#include "screenint.h"
 #include "scrnintstr.h"
+#include "window.h"
 #include <X11/extensions/XKB.h>
 #include <asl.h>
 
@@ -97,5 +103,79 @@ xq_asl_log(int level, const char *subsystem, const char *file,
                                                          "XQuartz", msg, \
                                                          ## args)
 #define TRACE()                                  DEBUG_LOG("TRACE")
+
+/*
+ * Screen functions
+ */
+void
+xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height, ScreenPtr pScreen);
+Bool
+xqIsX11Window(int windowNumber);
+
+/*
+ * Cursor functions
+ */
+Bool
+QuartzInitCursor(ScreenPtr pScreen);
+void
+QuartzSuspendXCursor(ScreenPtr pScreen);
+void
+QuartzResumeXCursor(ScreenPtr pScreen);
+
+/*
+ * Extension functions
+ */
+void
+AppleDRIExtensionInit(void);
+
+extern Bool XQuartzFullscreenVisible; /* Are the windows visible (predicated on !rootless) */
+extern Bool XQuartzServerVisible;     /* Is the server visible ... TODO: Refactor to "active" */
+extern Bool XQuartzEnableKeyEquivalents;
+extern Bool XQuartzRootlessDefault;  /* Is our default mode rootless? */
+extern Bool XQuartzIsRootless;       /* Is our current mode rootless (or FS)? */
+extern Bool XQuartzFullscreenMenu;   /* Show the menu bar (autohide) while in FS */
+extern Bool XQuartzFullscreenDisableHotkeys;
+extern Bool XQuartzOptionSendsAlt;   /* Alt or Mode_switch? */
+
+extern int32_t XQuartzShieldingWindowLevel; /* CGShieldingWindowLevel() or 0 */
+
+// Other shared data
+extern DevPrivateKeyRec quartzScreenKeyRec;
+#define quartzScreenKey (&quartzScreenKeyRec)
+extern int aquaMenuBarHeight;
+
+Bool
+QuartzAddScreen(int index, ScreenPtr pScreen);
+Bool
+QuartzSetupScreen(int index, ScreenPtr pScreen);
+void
+QuartzInitOutput(int argc, char **argv);
+void
+QuartzInitInput(int argc, char **argv);
+void
+QuartzInitServer(int argc, char **argv, char **envp);
+void
+QuartzGiveUp(void);
+void
+QuartzProcessEvent(xEvent *xe);
+void
+QuartzUpdateScreens(void);
+
+void
+QuartzShow(void);
+void
+QuartzHide(void);
+void
+QuartzSetRootClip(int mode);
+void
+QuartzSpaceChanged(uint32_t space_id);
+
+void
+QuartzSetRootless(Bool state);
+void
+QuartzShowFullscreen(Bool state);
+
+int
+server_main(int argc, char **argv, char **envp);
 
 #endif  /* _DARWIN_H */

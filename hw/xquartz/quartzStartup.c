@@ -39,7 +39,6 @@
 #include "X11Controller.h"
 #include "darwin.h"
 #include "darwinEvents.h"
-#include "quartz.h"
 #include "opaque.h"
 #include "micmap.h"
 

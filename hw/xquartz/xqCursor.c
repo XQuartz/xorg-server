@@ -35,7 +35,6 @@
 #include <dix-config.h>
 #endif
 
-#include "quartz.h"
 #include "darwin.h"
 #include "darwinEvents.h"
 #include <Xplugin.h>

@@ -43,7 +43,6 @@
 #include <limits.h>
 #include <X11/extensions/applewmconst.h>
 #include "windowstr.h"
-#include "quartz.h"
 #include "quartzAccessibility.h"
 #include "darwin.h"
 #include "xqDrag.h"

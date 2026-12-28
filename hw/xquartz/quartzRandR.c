@@ -36,7 +36,6 @@
 #endif
 
 #include "quartzRandR.h"
-#include "quartz.h"
 #include "darwin.h"
 
 #include "X11Application.h"

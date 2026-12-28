@@ -56,7 +56,7 @@
 #include "dristruct.h"
 #include "x-hash.h"
 #include "protocol-versions.h"
-#include "quartz.h"
+#include "darwin.h"
 
 static int DRIErrorBase = 0;
 

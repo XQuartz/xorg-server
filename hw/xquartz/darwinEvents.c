@@ -60,7 +60,6 @@
 #include "exglobals.h"
 
 #include "darwin.h"
-#include "quartz.h"
 #include "quartzKeyboard.h"
 #include "quartzRandR.h"
 #include "darwinEvents.h"

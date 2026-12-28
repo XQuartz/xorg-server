@@ -47,7 +47,6 @@
 #include <errno.h>
 #include <sys/stat.h>
 
-#include "quartz.h"
 #include "darwin.h"
 #include "darwinEvents.h"
 

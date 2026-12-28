@@ -42,7 +42,6 @@
 #include   "scrnintstr.h"
 #include   "mipointer.h"
 
-#include "quartz.h"
 #include "darwin.h"
 #include "quartzKeyboard.h"
 #include "darwinEvents.h"

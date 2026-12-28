@@ -147,4 +147,13 @@ if get_option('tests')
         dependencies: [xproto_dep, pixman_dep, cocoa],
     )
     test('xquartz-randr12', randr12_test, suite: 'xquartz')
+
+    mode_select_test = executable('xquartz-mode-select-test',
+        ['tests/mode-select-test.c', 'quartz.c'],
+        include_directories: [inc, '../../pseudoramiX', top_dir_inc],
+        c_args: libxquartz_defs,
+        dependencies: [xproto_dep, pixman_dep, cocoa],
+        link_with: [libxserver, libxserver_xkb_stubs],
+    )
+    test('xquartz-mode-select', mode_select_test, suite: 'xquartz')
 endif

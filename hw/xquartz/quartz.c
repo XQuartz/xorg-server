@@ -924,8 +924,10 @@ xqSetupScreen(int index, ScreenPtr pScreen)
         return FALSE;
 #endif
 
-    // Initialize the rootless code
-    if (!xqScreenInit(pScreen))
+    if (!xqRootlessInit(pScreen))
+        return FALSE;
+
+    if (!xqFrameInit(pScreen))
         return FALSE;
 
     return DRIFinishScreenInit(pScreen);

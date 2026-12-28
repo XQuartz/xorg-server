@@ -451,13 +451,11 @@ xqFrameCopyWindow(xp_window_id wid, int dstNrects, const BoxRec *dstRects,
 }
 
 /*
- * Initialize the Xplugin frame functions
+ * Initialize the state that the frame functions share
  */
 Bool
-xqScreenInit(ScreenPtr pScreen)
+xqFrameInit(ScreenPtr pScreen)
 {
-    xqRootlessInit(pScreen);
-
     xqCopyWindowThreshold = xp_scroll_area_threshold;
 
     /* Create these once. This runs for each screen and each server generation, and other threads read them. */

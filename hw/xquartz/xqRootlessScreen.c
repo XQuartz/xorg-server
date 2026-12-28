@@ -977,7 +977,7 @@ xqWrapScreen(ScreenPtr pScreen)
 
 /*
  * xqRootlessInit
- *  Called by xqScreenInit to initialize the rootless code.
+ *  Called by xqSetupScreen to initialize the rootless code.
  *  Rootless wraps lots of stuff and needs a bunch of devPrivates.
  */
 Bool

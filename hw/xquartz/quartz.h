@@ -69,12 +69,10 @@ void
 QuartzResumeXCursor(ScreenPtr pScreen);
 
 /*
- * Xplugin frame functions
+ * Extension functions
  */
 void
 AppleDRIExtensionInit(void);
-Bool
-xqScreenInit(ScreenPtr pScreen);
 
 /* If we are rooted, we need the root window and desktop levels to be below
  * the menubar (24) but above native windows.  Normal window level is 0.

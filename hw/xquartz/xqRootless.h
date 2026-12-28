@@ -290,6 +290,11 @@ xqFrameUpdateColormap(xp_window_id wid, ScreenPtr pScreen);
 Bool xqRootlessInit(ScreenPtr pScreen);
 
 /*
+ * Initialize the state that the frame functions share.
+ */
+Bool xqFrameInit(ScreenPtr pScreen);
+
+/*
  * Return the frame ID for the physical window displaying the given window.
  *
  *  create      If true and the window has no frame, attempt to create one

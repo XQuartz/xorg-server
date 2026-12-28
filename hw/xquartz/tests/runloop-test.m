@@ -32,6 +32,9 @@
 /* Minimal DDX stubs so darwinEvents.c links cleanly without AppKit/Xplugin. */
 int darwinEventWriteFD = -1;
 int darwinEventReadFD = -1;
+Bool XQuartzUsingCDP = FALSE;
+static QuartzModeProcsRec gFakeQuartzProcs;
+QuartzModeProcsPtr quartzProcs = &gFakeQuartzProcs;
 DeviceIntPtr darwinPointer = NULL;
 DeviceIntPtr darwinKeyboard = NULL;
 int darwinMainScreenX = 0;

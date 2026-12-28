@@ -68,7 +68,6 @@ srcs_libxquartz = [
     'xprDrag.m',
     'xprEvent.c',
     'xprFrame.c',
-    'xprScreen.c',
     '../../mi/miinitext.c',
     '../../mi/miinitext.h',
 ]

@@ -289,12 +289,12 @@ test_resolve_window_style(void)
     assert(cdpResolveWindowStyle(&win, TRUE) == NSWindowStyleMaskBorderless);
     win.overrideRedirect = FALSE;
 
-    /* Shaped window -> borderless */
+    /* Shaped window -> keeps native titlebar so apps like xeyes remain movable */
     RegionRec shape;
     BoxRec box = { .x1 = 0, .y1 = 0, .x2 = 10, .y2 = 10 };
     RegionInit(&shape, &box, 1);
     opt.boundingShape = &shape;
-    assert(cdpResolveWindowStyle(&win, TRUE) == NSWindowStyleMaskBorderless);
+    assert(cdpResolveWindowStyle(&win, TRUE) == standardMask);
     opt.boundingShape = NULL;
     RegionUninit(&shape);
 

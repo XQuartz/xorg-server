@@ -237,7 +237,8 @@ cdpFindAtom(const char *name)
 unsigned long
 cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
 {
-    if (!pWin || pWin->overrideRedirect || !nativeDecorations || wBoundingShape(pWin) != NULL)
+    /* shortcut: shaped windows keep native titlebar so xeyes is movable; revisit content transparency vs Ctrl+Option drag */
+    if (!pWin || pWin->overrideRedirect || !nativeDecorations)
         return (unsigned long)NSWindowStyleMaskBorderless;
 
     Atom motifAtom = cdpFindAtom("_MOTIF_WM_HINTS");

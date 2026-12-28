@@ -334,6 +334,17 @@ main(void)
         assert(cdpWmGetClient() == NULL);
         assert(cdpWmGetSentinelWindow(0) == NULL);
         assert(cdpAppleWMGetNativeDecorations() == FALSE);
+
+        /* 8. Regression: external KillAllClients()-style teardown before CloseScreen must not UAF. */
+        assert(cdpWmArbitratorStartNow() == TRUE);
+        ClientPtr doomedWm = cdpWmGetClient();
+        assert(doomedWm != NULL);
+        OsDestroyInternalClient(doomedWm);
+        assert(cdpWmGetClient() == NULL);
+        assert(cdpWmIsActive() == FALSE);
+        cdpWmArbitratorTeardown();
+        assert(cdpWmGetClient() == NULL);
+        assert(cdpAppleWMGetNativeDecorations() == FALSE);
     }
     return 0;
 }

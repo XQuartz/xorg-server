@@ -373,8 +373,17 @@ cdpWmClientStateCallback(CallbackListPtr *pcbl, void *closure, void *calldata)
     (void)closure;
 
     NewClientInfoRec *info = calldata;
-    if (!info || !info->client || info->client == gCdpWmClient)
+    if (!info || !info->client)
         return;
+    if (info->client == gCdpWmClient) {
+        if (info->client->clientState == ClientStateGone) {
+            /* Clear dangling pointer before Dispatch()/KillAllClients() frees it. */
+            gCdpWmClient = NULL;
+            gCdpWmActive = FALSE;
+            memset(gCdpWmSentinelWins, 0, sizeof(gCdpWmSentinelWins));
+        }
+        return;
+    }
     if (dispatchException != 0 || gCdpWmActive || !gCdpWmEnabled)
         return;
 

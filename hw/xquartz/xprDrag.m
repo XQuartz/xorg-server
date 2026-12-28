@@ -88,7 +88,7 @@ drag_handler(const xp_drag_event *event, void *data)
         NSString *pasteboardName = event->pasteboard_name ? @(event->pasteboard_name) : nil;
         NSArray<NSString *> *urls = [dragged_file_urls(pasteboardName) valueForKey:@"absoluteString"];
 
-        if (!xprDragGlobalToRoot(event->x, event->y, &x, &y))
+        if (!xqDragGlobalToRoot(event->x, event->y, &x, &y))
             return 0;
         drag_window = event->window;
         /* xpbproxy_drag copies the array. */
@@ -96,7 +96,7 @@ drag_handler(const xp_drag_event *event, void *data)
         return update_drop_feedback();
     }
     case XP_DRAG_MOVE:
-        if (event->window != drag_window || !xprDragGlobalToRoot(event->x, event->y, &x, &y))
+        if (event->window != drag_window || !xqDragGlobalToRoot(event->x, event->y, &x, &y))
             return 0;
         xpbproxy_drag(XPBDragMove, x, y, NULL);
         return update_drop_feedback();
@@ -112,7 +112,7 @@ drag_handler(const xp_drag_event *event, void *data)
         return event->window == drag_window && xpbproxy_drag_accepting();
     case XP_DRAG_DROP:
         /* No leave event follows a drop, so end the drag explicitly if the drop cannot be forwarded to pbproxy. */
-        if (event->window == drag_window && xprDragGlobalToRoot(event->x, event->y, &x, &y))
+        if (event->window == drag_window && xqDragGlobalToRoot(event->x, event->y, &x, &y))
             xpbproxy_drag(XPBDragDrop, x, y, NULL);
         else
             xpbproxy_drag(XPBDragLeave, 0, 0, NULL);
@@ -123,7 +123,7 @@ drag_handler(const xp_drag_event *event, void *data)
 }
 
 void
-xprDragFrameCreated(unsigned int window)
+xqDragFrameCreated(unsigned int window)
 {
 #if XPLUGIN_VERSION_MIN_REQUIRED < 9
     /* xp_window_set_drag_handler() links weakly here, so call it only if the loaded libXplugin has it. */
@@ -139,7 +139,7 @@ xprDragFrameCreated(unsigned int window)
 }
 
 void
-xprDragFrameDestroyed(unsigned int window)
+xqDragFrameDestroyed(unsigned int window)
 {
     /* libXplugin removes the handler with the window and sends no leave, so end a drag over the frame here. */
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -153,12 +153,12 @@ xprDragFrameDestroyed(unsigned int window)
 #else /* XPLUGIN_VERSION < 9 */
 
 void
-xprDragFrameCreated(unsigned int window)
+xqDragFrameCreated(unsigned int window)
 {
 }
 
 void
-xprDragFrameDestroyed(unsigned int window)
+xqDragFrameDestroyed(unsigned int window)
 {
 }
 

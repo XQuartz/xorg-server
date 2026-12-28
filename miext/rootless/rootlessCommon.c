@@ -293,7 +293,7 @@ RootlessStartDrawing(WindowPtr pWindow)
 
         winRec->is_drawing = TRUE;
     } else {
-        RL_DEBUG_MSG("Skipped call to xprStartDrawing (wid: %lu) because winRec->is_drawing says we already did.\n", RootlessWID(pWindow));
+        RL_DEBUG_MSG("Skipped call to StartDrawing (wid: %lu) because winRec->is_drawing says we already did.\n", RootlessWID(pWindow));
     }
 
     curPixmap = pScreen->GetWindowPixmap(pWindow);

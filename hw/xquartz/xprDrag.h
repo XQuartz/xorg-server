@@ -28,24 +28,24 @@
  * prior written authorization.
  */
 
-#ifndef XPR_DRAG_H
-#define XPR_DRAG_H 1
+#ifndef XQ_DRAG_H
+#define XQ_DRAG_H 1
 
 #include <stdbool.h>
 
 /* Registers a frame as a drop target. window is the libXplugin window id. Call from the server thread. */
 extern void
-xprDragFrameCreated(unsigned int window);
+xqDragFrameCreated(unsigned int window);
 
 /* Ends any active drag over the frame; libXplugin removes the drag handler when the window is destroyed. Call from the server thread. */
 extern void
-xprDragFrameDestroyed(unsigned int window);
+xqDragFrameDestroyed(unsigned int window);
 
 /*
  * Converts a global screen position to X11 root window coordinates. Returns false if the server has no active screen.
  * Implemented in xprFrame.c because xprDrag.m cannot include X server headers.
  */
 extern bool
-xprDragGlobalToRoot(double globalX, double globalY, int *x, int *y);
+xqDragGlobalToRoot(double globalX, double globalY, int *x, int *y);
 
-#endif /* XPR_DRAG_H */
+#endif /* XQ_DRAG_H */

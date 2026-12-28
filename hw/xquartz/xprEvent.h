@@ -26,8 +26,8 @@
  * prior written authorization.
  */
 
-#ifndef __XPR_EVENT_H__
-#define __XPR_EVENT_H__
+#ifndef __XQ_EVENT_H__
+#define __XQ_EVENT_H__
 
 #include <Xplugin.h>
 
@@ -37,6 +37,6 @@ Bool
 QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
 
 WindowPtr
-xprGetXWindow(xp_window_id wid);
+xqGetXWindow(xp_window_id wid);
 
 #endif

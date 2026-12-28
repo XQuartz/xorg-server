@@ -367,7 +367,7 @@ struct message_struct {
             /* Must be an X window. Tell appkit windows to resign main/key */
             for_appkit = NO;
 
-            if (!x_active && xprIsX11Window([e windowNumber])) {
+            if (!x_active && xqIsX11Window([e windowNumber])) {
                 if ([self respondsToSelector:@selector(_setKeyWindow:)] && [self respondsToSelector:@selector(_setMainWindow:)]) {
                     NSWindow *keyWindow = [self keyWindow];
                     if (keyWindow) {
@@ -596,7 +596,7 @@ x11_front_window_id(void)
         int num = 0;
 
         if (numRef != NULL && CFNumberGetValue(numRef, kCFNumberIntType, &num)
-            && xprIsX11Window(num)) {
+            && xqIsX11Window(num)) {
             ret = (xp_native_window_id)num;
             break;
         }

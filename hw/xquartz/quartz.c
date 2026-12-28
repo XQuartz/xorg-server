@@ -130,7 +130,7 @@ QuartzAddScreen(int index,
 #endif /* __clang_analyzer__ */
 
     // do Quartz mode specific initialization
-    return xprAddScreen(index, pScreen);
+    return xqAddScreen(index, pScreen);
 }
 
 /*
@@ -142,7 +142,7 @@ QuartzSetupScreen(int index,
                   ScreenPtr pScreen)
 {
     // do Quartz mode specific setup
-    if (!xprSetupScreen(index, pScreen))
+    if (!xqSetupScreen(index, pScreen))
         return FALSE;
 
     // setup cursor support
@@ -224,7 +224,7 @@ QuartzInitOutput(int argc,
         FatalError("Failed to alloc quartz screen private.\n");
 
     // Initialize the display
-    xprDisplayInit();
+    xqDisplayInit();
 
     QuartzAccessibilityInit();
 }
@@ -240,7 +240,7 @@ QuartzInitInput(int argc,
     X11ApplicationSetCanQuit(0);
     X11ApplicationServerReady();
     // Do final display initialization before handling events
-    xprInitInput(argc, argv);
+    xqInitInput(argc, argv);
 }
 
 void
@@ -267,7 +267,7 @@ QuartzUpdateScreens(void)
     pScreen = screenInfo.screens[0];
 
     PseudoramiXResetScreens();
-    xprAddPseudoramiXScreens(&x, &y, &width, &height, pScreen);
+    xqAddPseudoramiXScreens(&x, &y, &width, &height, pScreen);
 
     pScreen->x = x;
     pScreen->y = y;
@@ -318,9 +318,9 @@ QuartzUpdateScreens(void)
     e.u.configureNotify.override = pRoot->overrideRedirect;
     DeliverEvents(pRoot, &e, 1, NullWindow);
 
-    xprUpdateScreen(pScreen);
+    xqUpdateScreen(pScreen);
 
-    /* PaintWindow needs to be called after RootlessUpdateScreenPixmap (from xprUpdateScreen) */
+    /* PaintWindow needs to be called after RootlessUpdateScreenPixmap (from xqUpdateScreen) */
     pScreen->PaintWindow(pRoot, &pRoot->borderClip, PW_BACKGROUND);
 
     /* Tell RandR about the new size, so new connections get the correct info */
@@ -635,7 +635,7 @@ eventHandler(unsigned int type, const void *arg,
 
 #endif
     default:
-        ErrorF("Unknown XP_EVENT type (%d) in xprScreen:eventHandler\n", type);
+        ErrorF("Unknown XP_EVENT type (%d) in eventHandler\n", type);
     }
 }
 
@@ -698,13 +698,13 @@ displayScreenBounds(CGDirectDisplayID id)
 }
 
 /*
- * xprAddPseudoramiXScreens
+ * xqAddPseudoramiXScreens
  *  Add a single virtual screen encompassing all the physical screens
  *  with PseudoramiX.
  */
 void
-xprAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
-                         ScreenPtr pScreen)
+xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
+                        ScreenPtr pScreen)
 {
     CGDisplayCount i, displayCount;
     CGDirectDisplayID *displayList = NULL;
@@ -773,11 +773,11 @@ xprAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
 }
 
 /*
- * xprDisplayInit
+ * xqDisplayInit
  *  Find number of CoreGraphics displays and initialize Xplugin.
  */
 void
-xprDisplayInit(void)
+xqDisplayInit(void)
 {
     CGDisplayCount displayCount;
 
@@ -817,11 +817,11 @@ xprDisplayInit(void)
 }
 
 /*
- * xprAddScreen
+ * xqAddScreen
  *  Init the framebuffer and record pixmap parameters for the screen.
  */
 Bool
-xprAddScreen(int index, ScreenPtr pScreen)
+xqAddScreen(int index, ScreenPtr pScreen)
 {
     DarwinFramebufferPtr dfb = SCREEN_PRIV(pScreen);
     int depth = darwinDesiredDepth;
@@ -900,8 +900,8 @@ have_depth:
         dfb->height = frame.size.height;
     }
     else {
-        xprAddPseudoramiXScreens(&dfb->x, &dfb->y, &dfb->width, &dfb->height,
-                                 pScreen);
+        xqAddPseudoramiXScreens(&dfb->x, &dfb->y, &dfb->width, &dfb->height,
+                                pScreen);
     }
 
     /* Passing zero width (pitch) makes miCreateScreenResources set the
@@ -916,11 +916,11 @@ have_depth:
 }
 
 /*
- * xprSetupScreen
+ * xqSetupScreen
  *  Setup the screen for rootless access.
  */
 Bool
-xprSetupScreen(int index, ScreenPtr pScreen)
+xqSetupScreen(int index, ScreenPtr pScreen)
 {
 #ifdef DAMAGE
     // The Damage extension needs to wrap underneath the
@@ -930,18 +930,18 @@ xprSetupScreen(int index, ScreenPtr pScreen)
 #endif
 
     // Initialize generic rootless code
-    if (!xprInit(pScreen))
+    if (!xqInit(pScreen))
         return FALSE;
 
     return DRIFinishScreenInit(pScreen);
 }
 
 /*
- * xprUpdateScreen
+ * xqUpdateScreen
  *  Update screen after configuration change.
  */
 void
-xprUpdateScreen(ScreenPtr pScreen)
+xqUpdateScreen(ScreenPtr pScreen)
 {
     rootlessGlobalOffsetX = darwinMainScreenX;
     rootlessGlobalOffsetY = darwinMainScreenY;
@@ -953,11 +953,11 @@ xprUpdateScreen(ScreenPtr pScreen)
 }
 
 /*
- * xprInitInput
- *  Finalize xpr specific setup.
+ * xqInitInput
+ *  Finalize setup before handling events.
  */
 void
-xprInitInput(int argc, char **argv)
+xqInitInput(int argc, char **argv)
 {
     int i;
 

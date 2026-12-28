@@ -44,19 +44,19 @@
  * Screen functions
  */
 void
-xprDisplayInit(void);
+xqDisplayInit(void);
 Bool
-xprAddScreen(int index, ScreenPtr pScreen);
+xqAddScreen(int index, ScreenPtr pScreen);
 Bool
-xprSetupScreen(int index, ScreenPtr pScreen);
+xqSetupScreen(int index, ScreenPtr pScreen);
 void
-xprInitInput(int argc, char **argv);
+xqInitInput(int argc, char **argv);
 void
-xprAddPseudoramiXScreens(int *x, int *y, int *width, int *height, ScreenPtr pScreen);
+xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height, ScreenPtr pScreen);
 void
-xprUpdateScreen(ScreenPtr pScreen);
+xqUpdateScreen(ScreenPtr pScreen);
 Bool
-xprIsX11Window(int windowNumber);
+xqIsX11Window(int windowNumber);
 
 /*
  * Cursor functions
@@ -74,7 +74,7 @@ QuartzResumeXCursor(ScreenPtr pScreen);
 void
 AppleDRIExtensionInit(void);
 Bool
-xprInit(ScreenPtr pScreen);
+xqInit(ScreenPtr pScreen);
 
 /* If we are rooted, we need the root window and desktop levels to be below
  * the menubar (24) but above native windows.  Normal window level is 0.

@@ -339,7 +339,7 @@ AppleWMSelectedEvents(void)
 }
 
 static int
-xprSetWindowLevel(WindowPtr pWin, int level)
+xqSetWindowLevel(WindowPtr pWin, int level)
 {
     xp_window_id wid;
     xp_window_changes wc;
@@ -378,7 +378,7 @@ xprSetWindowLevel(WindowPtr pWin, int level)
 }
 
 static int
-xprAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
+xqAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
 {
     xp_window_id child_wid, parent_wid;
     xp_window_changes wc;
@@ -411,7 +411,7 @@ xprAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
 
 #if XPLUGIN_VERSION >= 8
 static Bool
-xprCanDrawFrameIcon(void)
+xqCanDrawFrameIcon(void)
 {
 #if XPLUGIN_VERSION_MIN_REQUIRED < 8
     /* Weakly imported: NULL on a system with an older libXplugin. */
@@ -423,17 +423,17 @@ xprCanDrawFrameIcon(void)
 #endif
 
 static int
-xprFrameDraw(WindowPtr pWin,
-             xp_frame_class class,
-             xp_frame_attr attr,
-             const BoxRec *outer,
-             const BoxRec *inner,
-             unsigned int title_len,
-             const unsigned char *title_bytes,
-             Bool with_icon,
-             unsigned int icon_width,
-             unsigned int icon_height,
-             const uint32_t *icon_argb)
+xqFrameDraw(WindowPtr pWin,
+            xp_frame_class class,
+            xp_frame_attr attr,
+            const BoxRec *outer,
+            const BoxRec *inner,
+            unsigned int title_len,
+            const unsigned char *title_bytes,
+            Bool with_icon,
+            unsigned int icon_width,
+            unsigned int icon_height,
+            const uint32_t *icon_argb)
 {
     xp_window_id wid;
     xp_error err;
@@ -450,7 +450,7 @@ xprFrameDraw(WindowPtr pWin,
 
     /* Without WITH_ICON, or when libXplugin cannot draw an icon, draw the X11 logo. A NULL ICON_ARGB draws no icon. */
 #if XPLUGIN_VERSION >= 8
-    if (with_icon && xprCanDrawFrameIcon())
+    if (with_icon && xqCanDrawFrameIcon())
         err = xp_frame_draw_with_icon(wid, class, attr, outer, inner,
                                       title_len, title_bytes,
                                       icon_width, icon_height, icon_argb);
@@ -583,7 +583,7 @@ ProcAppleWMSetWindowLevel(register ClientPtr client)
         return BadValue;
     }
 
-    err = xprSetWindowLevel(pWin, stuff->level);
+    err = xqSetWindowLevel(pWin, stuff->level);
     if (err != Success) {
         return err;
     }
@@ -629,7 +629,7 @@ ProcAppleWMAttachTransient(register ClientPtr client)
         pWinParent = NULL;
     }
 
-    err = xprAttachTransient(pWinChild, pWinParent);
+    err = xqAttachTransient(pWinChild, pWinParent);
     if (err != Success) {
         return err;
     }
@@ -815,10 +815,10 @@ ProcAppleWMFrameDraw(register ClientPtr client)
 
     title_bytes = (unsigned char *)&stuff[1];
 
-    errno = xprFrameDraw(pWin, stuff->frame_class,
-                         stuff->frame_attr, &or, &ir,
-                         title_length, title_bytes,
-                         FALSE, 0, 0, NULL);
+    errno = xqFrameDraw(pWin, stuff->frame_class,
+                        stuff->frame_attr, &or, &ir,
+                        title_length, title_bytes,
+                        FALSE, 0, 0, NULL);
     if (errno != Success) {
         return errno;
     }
@@ -867,11 +867,11 @@ ProcAppleWMFrameDrawWithIcon(register ClientPtr client)
     ir = make_box(stuff->ix, stuff->iy, stuff->iw, stuff->ih);
     or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
 
-    err = xprFrameDraw(pWin, stuff->frame_class,
-                       stuff->frame_attr, &or, &ir,
-                       stuff->title_length, title_bytes,
-                       TRUE, stuff->icon_width, stuff->icon_height,
-                       icon_argb);
+    err = xqFrameDraw(pWin, stuff->frame_class,
+                      stuff->frame_attr, &or, &ir,
+                      stuff->title_length, title_bytes,
+                      TRUE, stuff->icon_width, stuff->icon_height,
+                      icon_argb);
     return err;
 }
 

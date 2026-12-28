@@ -1,6 +1,6 @@
 libcglcore = static_library('CGLCore',
      ['indirect.c', 'capabilities.c', 'visualConfigs.c'],
      c_args: ['-DGL_SILENCE_DEPRECATION'],
-     include_directories: [inc, glx_inc, '..', '../xpr'],
+     include_directories: [inc, glx_inc, '..'],
      dependencies: [xproto_dep, pixman_dep],
 )

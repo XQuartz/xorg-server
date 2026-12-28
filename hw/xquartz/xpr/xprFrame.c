@@ -31,10 +31,12 @@
 #include <dix-config.h>
 #endif
 
+#include <stdint.h>
+#include <CoreFoundation/CoreFoundation.h>
+
 #include "xpr.h"
 #include "rootlessCommon.h"
 #include <Xplugin.h>
-#include "x-hash.h"
 #include "applewmExt.h"
 
 #include "propertyst.h"
@@ -62,7 +64,7 @@
 DEFINE_ATOM_HELPER(xa_native_window_id, "_NATIVE_WINDOW_ID")
 
 /* Maps xp_window_id -> RootlessWindowRec */
-static x_hash_table * window_hash;
+static CFMutableDictionaryRef window_hash;
 
 /* Guards window_hash, because xprIsX11Window() runs on other threads. Only the server thread frees and changes frame
  * records, so other threads must not dereference a record that they find in the hash.
@@ -111,6 +113,12 @@ xprCopyWindow(RootlessFrameID wid, int dstNrects, const BoxRec *dstRects,
               int dx,
               int dy);
 
+static inline xp_window_id
+xpr_window_id(RootlessFrameID wid)
+{
+    return (xp_window_id)(uintptr_t)wid;
+}
+
 static inline void
 xprConfigureWindow(xp_window_id id, unsigned int mask,
                    const xp_window_changes *values)
@@ -129,7 +137,7 @@ xprSetNativeProperty(RootlessWindowPtr pFrame)
     unsigned int native_id;
     long data;
 
-    err = xp_get_native_window(x_cvt_vptr_to_uint(pFrame->wid), &native_id);
+    err = xp_get_native_window(xpr_window_id(pFrame->wid), &native_id);
     if (err == Success) {
         /* FIXME: move this to AppleWM extension */
 
@@ -145,13 +153,13 @@ xprSetNativeProperty(RootlessWindowPtr pFrame)
 static void
 xprDragRegisterFrame(RootlessWindowPtr pFrame)
 {
-    xprDragFrameCreated(x_cvt_vptr_to_uint(pFrame->wid));
+    xprDragFrameCreated(xpr_window_id(pFrame->wid));
 }
 
 static void
 xprDragUnregisterFrame(RootlessFrameID wid)
 {
-    xprDragFrameDestroyed(x_cvt_vptr_to_uint(wid));
+    xprDragFrameDestroyed(xpr_window_id(wid));
 }
 
 bool
@@ -235,7 +243,7 @@ xprCreateFrame(RootlessWindowPtr pFrame, ScreenPtr pScreen,
     }
 
     dispatch_sync(window_hash_serial_q, ^ {
-                      x_hash_table_insert(window_hash, pFrame->wid, pFrame);
+                      CFDictionarySetValue(window_hash, pFrame->wid, pFrame);
                   });
 
     xprSetNativeProperty(pFrame);
@@ -254,15 +262,15 @@ xprDestroyFrame(RootlessFrameID wid)
     xp_error err;
 
     dispatch_sync(window_hash_serial_q, ^ {
-                      x_hash_table_remove(window_hash, wid);
+                      CFDictionaryRemoveValue(window_hash, wid);
                   });
     xprDragUnregisterFrame(wid);
     QuartzAccessibilityWindowsChanged();
 
-    err = xp_destroy_window(x_cvt_vptr_to_uint(wid));
+    err = xp_destroy_window(xpr_window_id(wid));
     /* Leak the window rather than end every client session. */
     if (err != Success)
-        ErrorF("Could not destroy window %d (%d).\n", (int)x_cvt_vptr_to_uint(wid), (int)err);
+        ErrorF("Could not destroy window %d (%d).\n", (int)xpr_window_id(wid), (int)err);
 }
 
 /*
@@ -276,7 +284,7 @@ xprMoveFrame(RootlessFrameID wid, ScreenPtr pScreen, int newX, int newY)
     wc.x = newX;
     wc.y = newY;
     //    ErrorF("xprMoveFrame(%d, %p, %d, %d)\n", wid, pScreen, newX, newY);
-    xprConfigureWindow(x_cvt_vptr_to_uint(wid), XP_ORIGIN, &wc);
+    xprConfigureWindow(xpr_window_id(wid), XP_ORIGIN, &wc);
     QuartzAccessibilityWindowsChanged();
 }
 
@@ -299,7 +307,7 @@ xprResizeFrame(RootlessFrameID wid, ScreenPtr pScreen,
     /* It's unlikely that being async will save us anything here.
        But it can't hurt. */
 
-    xprConfigureWindow(x_cvt_vptr_to_uint(wid), XP_BOUNDS, &wc);
+    xprConfigureWindow(xpr_window_id(wid), XP_BOUNDS, &wc);
     QuartzAccessibilityWindowsChanged();
 }
 
@@ -323,11 +331,11 @@ xprRestackFrame(RootlessFrameID wid, RootlessFrameID nextWid)
     }
     else {
         wc.stack_mode = XP_MAPPED_BELOW;
-        wc.sibling = x_cvt_vptr_to_uint(nextWid);
+        wc.sibling = xpr_window_id(nextWid);
     }
 
     dispatch_sync(window_hash_serial_q, ^ {
-                      winRec = x_hash_table_lookup(window_hash, wid, NULL);
+                      winRec = (RootlessWindowRec *)CFDictionaryGetValue(window_hash, wid);
                   });
 
     if (winRec) {
@@ -340,7 +348,7 @@ xprRestackFrame(RootlessFrameID wid, RootlessFrameID nextWid)
         mask |= XP_WINDOW_LEVEL;
     }
 
-    xprConfigureWindow(x_cvt_vptr_to_uint(wid), mask, &wc);
+    xprConfigureWindow(xpr_window_id(wid), mask, &wc);
     QuartzAccessibilityWindowsChanged();
 }
 
@@ -363,7 +371,7 @@ xprReshapeFrame(RootlessFrameID wid, RegionPtr pShape)
 
     wc.shape_tx = wc.shape_ty = 0;
 
-    xprConfigureWindow(x_cvt_vptr_to_uint(wid), XP_SHAPE, &wc);
+    xprConfigureWindow(xpr_window_id(wid), XP_SHAPE, &wc);
 }
 
 /*
@@ -377,7 +385,7 @@ xprUnmapFrame(RootlessFrameID wid)
     wc.stack_mode = XP_UNMAPPED;
     wc.sibling = 0;
 
-    xprConfigureWindow(x_cvt_vptr_to_uint(wid), XP_STACKING, &wc);
+    xprConfigureWindow(xpr_window_id(wid), XP_STACKING, &wc);
     QuartzAccessibilityWindowsChanged();
 }
 
@@ -393,19 +401,17 @@ xprStartDrawing(RootlessFrameID wid, char **pixelData, int *bytesPerRow)
     xp_error err;
 
 #ifdef DEBUG_XP_LOCK_WINDOW
-    ErrorF("=== LOCK %d ===\n", (int)x_cvt_vptr_to_uint(wid));
+    ErrorF("=== LOCK %d ===\n", (int)xpr_window_id(wid));
     xorg_backtrace();
 #endif
 
-    err = xp_lock_window(x_cvt_vptr_to_uint(
-                             wid), NULL, NULL, data, rowbytes, NULL);
+    err = xp_lock_window(xpr_window_id(wid), NULL, NULL, data, rowbytes, NULL);
     /* Keep this fatal: on failure the implementation leaves data[] unset, and RootlessStartDrawing() cannot report an
      * error, so fb would draw through an uninitialized pointer.
      */
     if (err != Success)
         FatalError("Could not lock window %d for drawing (%d).",
-                   (int)x_cvt_vptr_to_uint(
-                       wid), (int)err);
+                   (int)xpr_window_id(wid), (int)err);
 
 #ifdef DEBUG_XP_LOCK_WINDOW
     ErrorF("  bits: %p\n", *data);
@@ -424,18 +430,17 @@ xprStopDrawing(RootlessFrameID wid, Bool flush)
     xp_error err;
 
 #ifdef DEBUG_XP_LOCK_WINDOW
-    ErrorF("=== UNLOCK %d ===\n", (int)x_cvt_vptr_to_uint(wid));
+    ErrorF("=== UNLOCK %d ===\n", (int)xpr_window_id(wid));
     xorg_backtrace();
 #endif
 
-    err = xp_unlock_window(x_cvt_vptr_to_uint(wid), flush);
+    err = xp_unlock_window(xpr_window_id(wid), flush);
     /* This should be a FatalError, but we started tripping over it.  Make it a
      * FatalError after http://xquartz.macosforge.org/trac/ticket/482 is fixed.
      */
     if (err != Success)
         ErrorF("Could not unlock window %d after drawing (%d).\n",
-               (int)x_cvt_vptr_to_uint(
-                   wid), (int)err);
+               (int)xpr_window_id(wid), (int)err);
 }
 
 /*
@@ -444,7 +449,7 @@ xprStopDrawing(RootlessFrameID wid, Bool flush)
 static void
 xprUpdateRegion(RootlessFrameID wid, RegionPtr pDamage)
 {
-    xp_flush_window(x_cvt_vptr_to_uint(wid));
+    xp_flush_window(xpr_window_id(wid));
 }
 
 /*
@@ -454,7 +459,7 @@ static void
 xprDamageRects(RootlessFrameID wid, int nrects, const BoxRec *rects,
                int shift_x, int shift_y)
 {
-    xp_mark_window(x_cvt_vptr_to_uint(wid), nrects, rects, shift_x, shift_y);
+    xp_mark_window(xpr_window_id(wid), nrects, rects, shift_x, shift_y);
 }
 
 /*
@@ -489,7 +494,7 @@ static void
 xprCopyWindow(RootlessFrameID wid, int dstNrects, const BoxRec *dstRects,
               int dx, int dy)
 {
-    xp_copy_window(x_cvt_vptr_to_uint(wid), x_cvt_vptr_to_uint(wid),
+    xp_copy_window(xpr_window_id(wid), xpr_window_id(wid),
                    dstNrects, dstRects, dx, dy);
 }
 
@@ -526,7 +531,7 @@ xprInit(ScreenPtr pScreen)
 
     /* Create these once. This runs for each screen and each server generation, and other threads read them. */
     if (window_hash == NULL) {
-        window_hash = x_hash_table_new(NULL, NULL, NULL, NULL);
+        window_hash = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, NULL, NULL);
         if (window_hash == NULL)
             FatalError("Could not allocate window hash.");
 
@@ -547,9 +552,8 @@ xprGetXWindow(xp_window_id wid)
 {
     RootlessWindowRec *winRec __block;
     dispatch_sync(window_hash_serial_q, ^ {
-                      winRec =
-                          x_hash_table_lookup(window_hash,
-                                              x_cvt_uint_to_vptr(wid), NULL);
+                      winRec = (RootlessWindowRec *)CFDictionaryGetValue(
+                          window_hash, (const void *)(uintptr_t)wid);
                   });
 
     return winRec != NULL ? winRec->win : NULL;
@@ -569,7 +573,7 @@ xprIsX11Window(int windowNumber)
         return FALSE;
 
     dispatch_sync(window_hash_serial_q, ^ {
-                      ret = x_hash_table_lookup(window_hash, x_cvt_uint_to_vptr(wid), NULL) != NULL;
+                      ret = CFDictionaryContainsKey(window_hash, (const void *)(uintptr_t)wid) != FALSE;
                   });
 
     return ret;
@@ -589,12 +593,19 @@ xprHideWindows(Bool hide)
 
     for (screen = 0; screen < screenInfo.numScreens; screen++) {
         RootlessFrameID prevWid = NULL;
+        if (screenInfo.screens[screen] == NULL)
+            continue;
         pRoot = screenInfo.screens[screen]->root;
+        if (pRoot == NULL)
+            continue;
 
         for (pWin = pRoot->firstChild; pWin; pWin = pWin->nextSib) {
             RootlessWindowRec *winRec = WINREC(pWin);
 
             if (winRec != NULL) {
+                /* Do not reconfigure a frame that is currently locked for drawing. */
+                RootlessStopDrawing(pWin, FALSE);
+
                 if (hide) {
                     xprUnmapFrame(winRec->wid);
                 }
@@ -619,9 +630,6 @@ xprHideWindows(Bool hide)
     }
 }
 
-// XXX: identical to x_cvt_vptr_to_uint ?
-#define MAKE_WINDOW_ID(x) ((xp_window_id)((size_t)(x)))
-
 Bool no_configure_window;
 
 /* As xprConfigureWindow(), but honors no_configure_window, so that a response to a native window change does not echo
@@ -644,7 +652,7 @@ xprUpdateColormap(RootlessFrameID wid, ScreenPtr pScreen)
     wc.colormap = xprColormapCallback;
     wc.colormap_data = pScreen;
 
-    configure_window(MAKE_WINDOW_ID(wid), XP_COLORMAP, &wc);
+    configure_window(xpr_window_id(wid), XP_COLORMAP, &wc);
 }
 
 static
@@ -654,5 +662,5 @@ xprHideWindow(RootlessFrameID wid)
     xp_window_changes wc;
     wc.stack_mode = XP_UNMAPPED;
     wc.sibling = 0;
-    configure_window(MAKE_WINDOW_ID(wid), XP_STACKING, &wc);
+    configure_window(xpr_window_id(wid), XP_STACKING, &wc);
 }

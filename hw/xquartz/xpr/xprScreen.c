@@ -27,20 +27,23 @@
  * use or other dealings in this Software without prior written authorization.
  */
 
-#include "sanitizedCarbon.h"
-
 #ifdef HAVE_DIX_CONFIG_H
 #include <dix-config.h>
 #endif
 
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
+#include <IOKit/graphics/IOGraphicsTypes.h>
+
 #include "inputstr.h"
 #include "quartz.h"
+#include "quartzAccessibility.h"
 #include "quartzRandR.h"
 #include "xpr.h"
+#include <pthread.h>
+
 #include "xprEvent.h"
-#include "pseudoramiX.h"
 #include "darwinEvents.h"
-#include "rootless.h"
 #include "dri.h"
 #include "globals.h"
 #include <Xplugin.h>
@@ -61,6 +64,25 @@
 
 // Name of GLX bundle for native OpenGL
 static const char *xprOpenGLBundle = "glxCGL.bundle";
+
+/* The thread that runs the X server. DRI surface state is not thread safe, so only this thread changes it. */
+static pthread_t xprServerThread;
+
+static void
+dispatch_surface_notify(unsigned int arg_size, const void *arg, int kind)
+{
+    xp_surface_id sid;
+
+    if (arg_size != sizeof(xp_surface_id))
+        return;
+
+    sid = *(const xp_surface_id *)arg;
+    /* Xplugin can call this handler on its own thread, so hand the event to the server thread. */
+    if (pthread_equal(pthread_self(), xprServerThread))
+        DRISurfaceNotify(sid, kind);
+    else
+        DarwinSendDDXEvent(kXquartzSurfaceNotify, 2, sid, kind);
+}
 
 /*
  * eventHandler
@@ -102,19 +124,12 @@ eventHandler(unsigned int type, const void *arg,
 
     case XP_EVENT_SURFACE_DESTROYED:
         DEBUG_LOG("XP_EVENT_SURFACE_DESTROYED\n");
+        dispatch_surface_notify(arg_size, arg, AppleDRISurfaceNotifyDestroyed);
+        break;
 
     case XP_EVENT_SURFACE_CHANGED:
         DEBUG_LOG("XP_EVENT_SURFACE_CHANGED\n");
-        if (arg_size == sizeof(xp_surface_id)) {
-            int kind;
-
-            if (type == XP_EVENT_SURFACE_DESTROYED)
-                kind = AppleDRISurfaceNotifyDestroyed;
-            else
-                kind = AppleDRISurfaceNotifyChanged;
-
-            DRISurfaceNotify(*(xp_surface_id *)arg, kind);
-        }
+        dispatch_surface_notify(arg_size, arg, AppleDRISurfaceNotifyChanged);
         break;
 
 #ifdef XP_EVENT_SPACE_CHANGED
@@ -133,160 +148,20 @@ eventHandler(unsigned int type, const void *arg,
 }
 
 /*
- * displayAtIndex
- *  Return the display ID for a particular display index.
- */
-static CGDirectDisplayID
-displayAtIndex(int index)
-{
-    CGError err;
-    CGDisplayCount cnt;
-    CGDirectDisplayID dpy[index + 1];
-
-    err = CGGetActiveDisplayList(index + 1, dpy, &cnt);
-    if (err == kCGErrorSuccess && cnt == index + 1)
-        return dpy[index];
-    else
-        return kCGNullDirectDisplay;
-}
-
-/*
- * displayScreenBounds
- *  Return the bounds of a particular display.
- */
-static CGRect
-displayScreenBounds(CGDirectDisplayID id)
-{
-    CGRect frame;
-
-    frame = CGDisplayBounds(id);
-
-    DEBUG_LOG("    %dx%d @ (%d,%d).\n",
-              (int)frame.size.width, (int)frame.size.height,
-              (int)frame.origin.x, (int)frame.origin.y);
-
-    Boolean spacePerDisplay = false;
-    Boolean ok;
-    (void)CFPreferencesAppSynchronize(CFSTR("com.apple.spaces"));
-    spacePerDisplay = ! CFPreferencesGetAppBooleanValue(CFSTR("spans-displays"),
-                                                        CFSTR("com.apple.spaces"),
-                                                        &ok);
-    if (!ok)
-        spacePerDisplay = true;
-
-    /* Remove menubar to help standard X11 window managers.
-     * On Mavericks and later, the menu bar is on all displays when spans-displays is false or unset.
-     */
-    if (XQuartzIsRootless &&
-        (spacePerDisplay || (frame.origin.x == 0 && frame.origin.y == 0))) {
-        frame.origin.y += aquaMenuBarHeight;
-        frame.size.height -= aquaMenuBarHeight;
-    }
-
-    DEBUG_LOG("    %dx%d @ (%d,%d).\n",
-              (int)frame.size.width, (int)frame.size.height,
-              (int)frame.origin.x, (int)frame.origin.y);
-
-    return frame;
-}
-
-/*
- * xprAddPseudoramiXScreens
- *  Add a single virtual screen encompassing all the physical screens
- *  with PseudoramiX.
- */
-static void
-xprAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
-                         ScreenPtr pScreen)
-{
-    CGDisplayCount i, displayCount;
-    CGDirectDisplayID *displayList = NULL;
-    CGRect unionRect = CGRectNull, frame;
-
-    // Find all the CoreGraphics displays
-    CGGetActiveDisplayList(0, NULL, &displayCount);
-    DEBUG_LOG("displayCount: %d\n", (int)displayCount);
-
-    if (!displayCount) {
-        ErrorF(
-            "CoreGraphics has reported no connected displays.  Creating a stub 800x600 display.\n");
-        *x = *y = 0;
-        *width = 800;
-        *height = 600;
-        PseudoramiXAddScreen(*x, *y, *width, *height);
-        QuartzCopyDisplayIDs(pScreen, 0, NULL);
-        return;
-    }
-
-    /* If the displays are captured, we are in a RandR game mode
-     * on the primary display, so we only want to include the first
-     * display.  The others are covered by the shield window.
-     */
-    if (CGDisplayIsCaptured(kCGDirectMainDisplay))
-        displayCount = 1;
-
-    displayList = malloc(displayCount * sizeof(CGDirectDisplayID));
-    if (!displayList)
-        FatalError("Unable to allocate memory for list of displays.\n");
-    CGGetActiveDisplayList(displayCount, displayList, &displayCount);
-    QuartzCopyDisplayIDs(pScreen, displayCount, displayList);
-
-    /* Get the union of all screens */
-    for (i = 0; i < displayCount; i++) {
-        CGDirectDisplayID dpy = displayList[i];
-        frame = displayScreenBounds(dpy);
-        unionRect = CGRectUnion(unionRect, frame);
-    }
-
-    /* Use unionRect as the screen size for the X server. */
-    *x = unionRect.origin.x;
-    *y = unionRect.origin.y;
-    *width = unionRect.size.width;
-    *height = unionRect.size.height;
-
-    DEBUG_LOG("  screen union origin: (%d,%d) size: (%d,%d).\n",
-              *x, *y, *width, *height);
-
-    /* Tell PseudoramiX about the real screens. */
-    for (i = 0; i < displayCount; i++) {
-        CGDirectDisplayID dpy = displayList[i];
-
-        frame = displayScreenBounds(dpy);
-        frame.origin.x -= unionRect.origin.x;
-        frame.origin.y -= unionRect.origin.y;
-
-        DEBUG_LOG("    placed at X11 coordinate (%d,%d).\n",
-                  (int)frame.origin.x, (int)frame.origin.y);
-
-        PseudoramiXAddScreen(frame.origin.x, frame.origin.y,
-                             frame.size.width, frame.size.height);
-    }
-
-    free(displayList);
-}
-
-/*
  * xprDisplayInit
- *  Find number of CoreGraphics displays and initialize Xplugin.
+ *  Initialize PseudoramiX and Xplugin.
  */
 static void
 xprDisplayInit(void)
 {
-    CGDisplayCount displayCount;
-
     TRACE();
-
-    CGGetActiveDisplayList(0, NULL, &displayCount);
 
     /* With PseudoramiX, the X server only sees one screen; only PseudoramiX
        itself knows about all of the screens. */
+    PseudoramiXExtensionInit();
+    darwinScreensFound = 1;
 
-    if (noPseudoramiXExtension) {
-        darwinScreensFound = displayCount;
-    } else {
-        PseudoramiXExtensionInit();
-        darwinScreensFound = 1;
-    }
+    xprServerThread = pthread_self();
 
     if (xp_init(XP_BACKGROUND_EVENTS | XP_NO_DEFERRED_UPDATES) != Success)
         FatalError("Could not initialize the Xplugin library.");
@@ -376,26 +251,8 @@ have_depth:
         break;
     }
 
-    if (noPseudoramiXExtension) {
-        CGDirectDisplayID dpy;
-        CGRect frame;
-
-        ErrorF("Warning: noPseudoramiXExtension!\n");
-
-        dpy = displayAtIndex(index);
-        QuartzCopyDisplayIDs(pScreen, 1, &dpy);
-
-        frame = displayScreenBounds(dpy);
-
-        dfb->x = frame.origin.x;
-        dfb->y = frame.origin.y;
-        dfb->width = frame.size.width;
-        dfb->height = frame.size.height;
-    }
-    else {
-        xprAddPseudoramiXScreens(&dfb->x, &dfb->y, &dfb->width, &dfb->height,
-                                 pScreen);
-    }
+    QuartzAddPseudoramiXScreens(&dfb->x, &dfb->y, &dfb->width, &dfb->height,
+                                pScreen);
 
     /* Passing zero width (pitch) makes miCreateScreenResources set the
        screen pixmap to the framebuffer pointer, i.e. NULL. The generic
@@ -439,10 +296,104 @@ xprUpdateScreen(ScreenPtr pScreen)
     rootlessGlobalOffsetX = darwinMainScreenX;
     rootlessGlobalOffsetY = darwinMainScreenY;
 
-    AppleWMSetScreenOrigin(pScreen->root);
-
     RootlessMoveWindows(pScreen);
     RootlessUpdateScreenPixmap(pScreen);
+}
+
+/*
+ * xprShowFullscreen
+ *  Show or hide X11 windows when toggling fullscreen visibility.
+ */
+static void
+xprShowFullscreen(Bool state)
+{
+    int i;
+
+    xp_disable_update();
+
+    if (!state)
+        RootlessHideAllWindows();
+
+    RootlessUpdateRooted(state);
+
+    if (state) {
+        RootlessShowAllWindows();
+        for (i = 0; i < screenInfo.numScreens; i++) {
+            ScreenPtr pScreen = screenInfo.screens[i];
+            RootlessRepositionWindows(pScreen);
+            // JH: I don't think this is necessary, but keeping it here as a reminder
+            //RootlessUpdateScreenPixmap(pScreen);
+        }
+    }
+
+    xp_reenable_update();
+
+    if (XQuartzFullscreenDisableHotkeys)
+        xp_disable_hot_keys(state);
+}
+
+/*
+ * xprSetRootless
+ *  Switch between rootless and rooted/fullscreen modes.
+ */
+static void
+xprSetRootless(Bool state)
+{
+    xp_disable_update();
+
+    /* When in rootless, the menubar is not part of the screen, so we need to update our screens on toggle */
+    QuartzUpdateScreens();
+
+    if (state) {
+        RootlessShowAllWindows();
+    }
+    else {
+        RootlessHideAllWindows();
+    }
+
+    xp_reenable_update();
+
+    xp_disable_hot_keys(FALSE);
+}
+
+/*
+ * xprIsSymbolicHotkeyEvent
+ *  Check if an event matches a macOS symbolic hotkey.
+ */
+static Bool
+xprIsSymbolicHotkeyEvent(const void *eventRef)
+{
+    return xp_is_symbolic_hotkey_event(eventRef);
+}
+
+/*
+ * xprActivateWindow
+ *  Activate a specific native window via Xplugin when supported.
+ */
+static Bool
+xprActivateWindow(int windowNumber)
+{
+#if XPLUGIN_VERSION >= 7
+#if XPLUGIN_VERSION_MIN_REQUIRED < 7
+    if (xp_api_version() < 7)
+        return FALSE;
+#endif
+    return xp_window_activate((xp_native_window_id)windowNumber) == XP_Success;
+#else
+    return FALSE;
+#endif
+}
+
+/*
+ * xprIsPointInX11Window
+ *  Return TRUE if the given global screen coordinates are over one of our X11 windows.
+ */
+static Bool
+xprIsPointInX11Window(int x, int y)
+{
+    xp_window_id wid = 0;
+    xp_error err = xp_find_window(x, y, 0, &wid);
+    return err == XP_Success && wid != 0;
 }
 
 /*
@@ -464,7 +415,7 @@ xprInitInput(int argc, char **argv)
 /*
  * Quartz display mode function list.
  */
-static QuartzModeProcsRec xprModeProcs = {
+static const QuartzModeProcsRec xprModeProcs = {
     xprDisplayInit,
     xprAddScreen,
     xprSetupScreen,
@@ -472,14 +423,21 @@ static QuartzModeProcsRec xprModeProcs = {
     QuartzInitCursor,
     QuartzSuspendXCursor,
     QuartzResumeXCursor,
-    xprAddPseudoramiXScreens,
+	QuartzAddPseudoramiXScreens,
     xprUpdateScreen,
+    xprShowFullscreen,
+    xprSetRootless,
+    QuartzModeEventHandler,
+    QuartzAccessibilityInit,
+    QuartzAccessibilityWindowsChanged,
+    QuartzAccessibilityFlush,
+    xprIsSymbolicHotkeyEvent,
     xprIsX11Window,
+    xprActivateWindow,
+    xprIsPointInX11Window,
     xprHideWindows,
-    RootlessFrameForWindow,
-    TopLevelParent,
-    DRICreateSurface,
-    DRIDestroySurface
+    DRIAttachGLContext,
+    DRIDetachGLContext
 };
 
 /*
@@ -489,7 +447,9 @@ static QuartzModeProcsRec xprModeProcs = {
 Bool
 QuartzModeBundleInit(void)
 {
-    quartzProcs = &xprModeProcs;
+    if (!QuartzRegisterModeProcs(&xprModeProcs))
+        return FALSE;
+
     quartzOpenGLBundle = xprOpenGLBundle;
     return TRUE;
 }

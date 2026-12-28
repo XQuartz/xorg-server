@@ -57,6 +57,8 @@ typedef struct {
 void
 QuartzCopyDisplayIDs(ScreenPtr pScreen, int displayCount,
                      CGDirectDisplayID *displayIDs);
+CGRect
+QuartzDisplayScreenBounds(CGDirectDisplayID id);
 
 Bool
 QuartzRandRUpdateFakeModes(BOOL force_update);

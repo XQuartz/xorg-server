@@ -48,13 +48,11 @@
 #include <glxserver.h>
 #include <glxutil.h>
 
-#include "x-hash.h"
-
 #include "visualConfigs.h"
-#include "dri.h"
 #include "extension_string.h"
 
 #include "darwin.h"
+#include "quartz.h"
 #define GLAQUA_DEBUG_MSG(msg, args ...) ASL_LOG(ASL_LEVEL_DEBUG, "GLXAqua", \
                                                 msg, \
                                                 ## args)
@@ -118,14 +116,10 @@ struct __GLXAquaContext {
     __GLXcontext base;
     CGLContextObj ctx;
     CGLPixelFormatObj pixelFormat;
-    xp_surface_id sid;
-    unsigned isAttached : 1;
 };
 
 struct __GLXAquaDrawable {
     __GLXdrawable base;
-    DrawablePtr pDraw;
-    xp_surface_id sid;
     __GLXAquaContext *context;
 };
 
@@ -152,8 +146,6 @@ __glXAquaScreenCreateContext(__GLXscreen *screen,
 
     if (context == NULL)
         return NULL;
-
-    memset(context, 0, sizeof *context);
 
     context->base.pGlxScreen = screen;
     context->base.config = conf;
@@ -188,29 +180,17 @@ __glXAquaScreenCreateContext(__GLXscreen *screen,
     return &context->base;
 }
 
-/* maps from surface id -> list of __GLcontext */
-static x_hash_table *surface_hash;
-
 static void
 __glXAquaContextDestroy(__GLXcontext *baseContext)
 {
-    x_list *lst;
-
     __GLXAquaContext *context = (__GLXAquaContext *)baseContext;
 
     GLAQUA_DEBUG_MSG("glAquaContextDestroy (ctx %p)\n", baseContext);
     if (context != NULL) {
-        if (context->sid != 0 && surface_hash != NULL) {
-            lst =
-                x_hash_table_lookup(surface_hash, x_cvt_uint_to_vptr(
-                                        context->sid), NULL);
-            lst = x_list_remove(lst, context);
-            x_hash_table_insert(surface_hash, x_cvt_uint_to_vptr(
-                                    context->sid), lst);
-        }
-
-        if (context->ctx != NULL)
+        if (context->ctx != NULL) {
+            quartzProcs->DetachGLContext(context->ctx);
             CGLDestroyContext(context->ctx);
+        }
 
         if (context->pixelFormat != NULL)
             CGLDestroyPixelFormat(context->pixelFormat);
@@ -239,47 +219,6 @@ __glXAquaContextLoseCurrent(__GLXcontext *baseContext)
     return GL_TRUE;
 }
 
-/* Called when a surface is destroyed as a side effect of destroying
-   the window it's attached to. */
-static void
-surface_notify(void *_arg, void *data)
-{
-    DRISurfaceNotifyArg *arg = (DRISurfaceNotifyArg *)_arg;
-    __GLXAquaDrawable *draw = (__GLXAquaDrawable *)data;
-    __GLXAquaContext *context;
-    x_list *lst;
-    if (_arg == NULL || data == NULL) {
-        ErrorF("surface_notify called with bad params");
-        return;
-    }
-
-    GLAQUA_DEBUG_MSG("surface_notify(%p, %p)\n", _arg, data);
-    switch (arg->kind) {
-    case AppleDRISurfaceNotifyDestroyed:
-        if (surface_hash != NULL)
-            x_hash_table_remove(surface_hash, x_cvt_uint_to_vptr(arg->id));
-        draw->pDraw = NULL;
-        draw->sid = 0;
-        break;
-
-    case AppleDRISurfaceNotifyChanged:
-        if (surface_hash != NULL) {
-            lst =
-                x_hash_table_lookup(surface_hash, x_cvt_uint_to_vptr(
-                                        arg->id), NULL);
-            for (; lst != NULL; lst = lst->next) {
-                context = lst->data;
-                xp_update_gl_context(context->ctx);
-            }
-        }
-        break;
-
-    default:
-        ErrorF("surface_notify: unknown kind %d\n", arg->kind);
-        break;
-    }
-}
-
 static BOOL
 attach(__GLXAquaContext *context, __GLXAquaDrawable *draw)
 {
@@ -297,53 +236,8 @@ attach(__GLXAquaContext *context, __GLXAquaDrawable *draw)
         return TRUE;
     }
 
-    if (draw->sid == 0) {
-        //if (!quartzProcs->CreateSurface(pDraw->pScreen, pDraw->id, pDraw,
-        if (!DRICreateSurface(pDraw->pScreen, pDraw->id, pDraw,
-                              0, &draw->sid, NULL,
-                              surface_notify, draw)) {
-            ErrorF("%s: DRICreateSurface failed for drawable 0x%x\n",
-                   __func__, (unsigned int)pDraw->id);
-            return TRUE;
-        }
-        draw->pDraw = pDraw;
-    }
-
-    if (!context->isAttached || context->sid != draw->sid) {
-        x_list *lst;
-        xp_error xp_err = xp_attach_gl_context(context->ctx, draw->sid);
-
-        if (xp_err != Success) {
-            ErrorF("%s: xp_attach_gl_context(ctx %p, sid 0x%x) failed: %d\n",
-                   __func__, context->ctx, (unsigned int)draw->sid, xp_err);
-            //quartzProcs->DestroySurface(pDraw->pScreen, pDraw->id, pDraw,
-            DRIDestroySurface(pDraw->pScreen, pDraw->id, pDraw,
-                              surface_notify, draw);
-            if (surface_hash != NULL)
-                x_hash_table_remove(surface_hash,
-                                    x_cvt_uint_to_vptr(draw->sid));
-
-            draw->sid = 0;
-            return TRUE;
-        }
-
-        context->isAttached = TRUE;
-        context->sid = draw->sid;
-
-        if (surface_hash == NULL)
-            surface_hash = x_hash_table_new(NULL, NULL, NULL, NULL);
-
-        lst =
-            x_hash_table_lookup(surface_hash, x_cvt_uint_to_vptr(
-                                    context->sid), NULL);
-        if (x_list_find(lst, context) == NULL) {
-            lst = x_list_prepend(lst, context);
-            x_hash_table_insert(surface_hash, x_cvt_uint_to_vptr(
-                                    context->sid), lst);
-        }
-
-        GLAQUA_DEBUG_MSG("attached 0x%x to 0x%x\n", (unsigned int)pDraw->id,
-                         (unsigned int)draw->sid);
+    if (!quartzProcs->AttachGLContext(context->ctx, pDraw)) {
+        return TRUE;
     }
 
     draw->context = context;
@@ -549,8 +443,8 @@ __glXAquaScreenProbe(ScreenPtr pScreen)
     return &screen->base;
 }
 
-/* GL renders into an Xplugin surface, not into the pixmap's own memory.  Copy the result back, so X requests that read
- * the pixmap (CopyArea, GetImage) see it.
+/* GL renders into a mode-managed surface, not into the pixmap's own memory.  Copy the result back, so X requests that
+ * read the pixmap (CopyArea, GetImage) see it.
  */
 static void
 __glXAquaDrawableWaitGL(__GLXdrawable *base)
@@ -610,16 +504,8 @@ __glXAquaDrawableDestroy(__GLXdrawable *base)
 
     GLAQUA_DEBUG_MSG("TRACE");
 
-    /* It doesn't work to call DRIDestroySurface here, the drawable's
-       already gone.. But dri.c notices the window destruction and
-       frees the surface itself. */
-
-    /*gstaplin: verify the statement above.  The surface destroy
-       *messages weren't making it through, and may still not be.
-       *We need a good test case for surface creation and destruction.
-       *We also need a good way to enable introspection on the server
-       *to validate the test, beyond using gdb with print.
-     */
+    /* The display mode tracks window destruction and frees any backing
+       surface itself. */
 
     free(glxPriv);
 }
@@ -656,8 +542,6 @@ __glXAquaScreenCreateDrawable(ClientPtr client,
         glxPriv->base.waitGL = __glXAquaDrawableWaitGL;
     }
 
-    glxPriv->pDraw = pDraw;
-    glxPriv->sid = 0;
     glxPriv->context = NULL;
 
     return &glxPriv->base;

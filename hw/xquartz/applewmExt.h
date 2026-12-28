@@ -32,20 +32,22 @@
 #ifndef _APPLEWMEXT_H_
 #define _APPLEWMEXT_H_
 
+#include <stdint.h>
+
+#include "miscstruct.h"
 #include "window.h"
-#include <Xplugin.h>
 
 typedef int (*DisableUpdateProc)(void);
 typedef int (*EnableUpdateProc)(void);
 typedef int (*SetWindowLevelProc)(WindowPtr pWin, int level);
-typedef int (*FrameGetRectProc)(xp_frame_rect type, xp_frame_class class,
+typedef int (*FrameGetRectProc)(unsigned int type, unsigned int class,
                                 const BoxRec *outer,
                                 const BoxRec *inner, BoxRec *ret);
-typedef int (*FrameHitTestProc)(xp_frame_class class, int x, int y,
+typedef int (*FrameHitTestProc)(unsigned int class, int x, int y,
                                 const BoxRec *outer,
                                 const BoxRec *inner, int *ret);
-typedef int (*FrameDrawProc)(WindowPtr pWin, xp_frame_class class,
-                             xp_frame_attr attr,
+typedef int (*FrameDrawProc)(WindowPtr pWin, unsigned int class,
+                             unsigned int attr,
                              const BoxRec *outer, const BoxRec *inner,
                              unsigned int title_len,
                              const unsigned char *title_bytes,

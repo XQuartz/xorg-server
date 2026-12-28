@@ -1574,7 +1574,11 @@ damageSetWindowPixmap(WindowPtr pWindow, PixmapPtr pPixmap)
         DamagePtr *pPrev = getPixmapDamageRef(pPixmap);
 
         while (pDamage) {
-            damageInsertDamage(pPrev, pDamage);
+            if (pDamage->pListHead != pPrev) {
+                if (pDamage->pListHead)
+                    damageRemoveDamage(pDamage->pListHead, pDamage);
+                damageInsertDamage(pPrev, pDamage);
+            }
             pDamage = pDamage->pNextWin;
         }
     }

@@ -58,6 +58,10 @@ typedef struct {
 typedef struct {
     xp_surface_id id;
     int kind;
+    RegionPtr shape;           /* visible region in screen coordinates, or NULL */
+    int origin_x, origin_y;    /* screen coordinates of the surface origin */
+    int width, height;         /* surface size */
+    Bool shape_changed;        /* the region or the size differs from the last notification */
 } DRISurfaceNotifyArg;
 
 extern Bool
@@ -96,6 +100,25 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
                                  void *data), void *notify_data);
 
 extern Bool
+DRIAttachGLContext(void *glContext, DrawablePtr pDrawable);
+
+extern void
+DRIDetachGLContext(void *glContext);
+
+extern void
+DRIReleaseSurface(xp_surface_id id, unsigned int count);
+
+extern xp_surface_id
+DRIGetSurfaceID(DrawablePtr pDrawable);
+
+extern void
+DRIRemoveSurfaceNotifiers(void (*notify)(void *arg, void *data), void *notify_data);
+
+extern void
+DRIForEachSurfaceNotifier(void (*notify)(void *arg, void *data), void *notify_data,
+                          void (*fn)(DRISurfaceNotifyArg *arg, void *closure), void *closure);
+
+extern Bool
 DRIDrawablePrivDelete(void *pResource, XID id);
 
 extern DRIWrappedFuncsRec *
@@ -109,6 +132,16 @@ DRIClipNotify(WindowPtr pWin, int dx, int dy);
 
 extern void
 DRISurfaceNotify(xp_surface_id id, int kind);
+
+extern void
+DRISurfaceShape(DrawablePtr pDraw, DRISurfaceNotifyArg *arg);
+
+extern void
+DRIInvalidateSurfaceShape(xp_surface_id id);
+
+/* Count the clients that want the region of a surface. The server stores the region only while the count is not 0. */
+extern void
+DRIAdjustShapeListeners(int delta);
 
 extern void
 DRIQueryVersion(int *majorVersion, int *minorVersion, int *patchVersion);

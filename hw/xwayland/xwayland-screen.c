@@ -212,7 +212,7 @@ xwl_access_property_callback(CallbackListPtr *pcbl, void *closure,
     if (prop->propertyName == xwl_screen->allow_commits_prop) {
         /* Only the WM and the Xserver itself */
         if (client != serverClient &&
-            client->index != xwl_screen->wm_client_id &&
+            client->index != RootcompGetWMClientID(pScreen) &&
             (access_mode & ~readOnlyPropertyAccessMask) != 0)
             rec->status = BadAccess;
     }
@@ -239,6 +239,28 @@ xwl_root_window_finalized_callback(CallbackListPtr *pcbl,
     }
 #endif
     DeleteCallback(&RootWindowFinalizeCallback, xwl_root_window_finalized_callback, screen);
+}
+
+static Bool
+xwl_destroy_window(WindowPtr window)
+{
+    ScreenPtr screen = window->drawable.pScreen;
+    struct xwl_screen *xwl_screen = xwl_screen_get(screen);
+    Bool ret;
+
+    xwl_present_cleanup(window);
+
+    screen->DestroyWindow = xwl_screen->DestroyWindow;
+
+    if (screen->DestroyWindow)
+        ret = (*screen->DestroyWindow)(window);
+    else
+        ret = TRUE;
+
+    xwl_screen->DestroyWindow = screen->DestroyWindow;
+    screen->DestroyWindow = xwl_destroy_window;
+
+    return ret;
 }
 
 Bool
@@ -329,6 +351,9 @@ xwl_close_screen(ScreenPtr screen)
 
     xwl_picture_close(xwl_screen);
 
+    if (xwl_screen->present)
+        screen->DestroyWindow = xwl_screen->DestroyWindow;
+
     screen->CloseScreen = close_screen;
     ret = close_screen(screen);
 
@@ -415,32 +440,6 @@ xwl_cursor_warped_to(DeviceIntPtr device,
     xwl_seat_emulate_pointer_warp(xwl_seat, xwl_window, sprite, x, y);
 }
 
-static void
-xwl_set_shape(WindowPtr window,
-              int kind)
-{
-    ScreenPtr screen = window->drawable.pScreen;
-    struct xwl_screen *xwl_screen;
-    struct xwl_window *xwl_window;
-
-    xwl_screen = xwl_screen_get(screen);
-    xwl_window = xwl_window_get(window);
-
-    screen->SetShape = xwl_screen->SetShape;
-    (*screen->SetShape) (window, kind);
-    xwl_screen->SetShape = screen->SetShape;
-    screen->SetShape = xwl_set_shape;
-
-    if (!xwl_window)
-        return;
-
-    if (kind == ShapeInput) {
-        xwl_window_set_input_region(xwl_window, wInputShape(window));
-        if (xwl_window->allow_commits)
-            wl_surface_commit(xwl_window->surface);
-    }
-}
-
 static struct xwl_window *
 find_matching_input_output_window(struct xwl_screen *xwl_screen,
                                   WindowPtr window)
@@ -513,50 +512,6 @@ xwl_screen_check_resolution_change_emulation(struct xwl_screen *xwl_screen)
 
     xorg_list_for_each_entry(xwl_window, &xwl_screen->window_list, link_window)
         xwl_window_check_resolution_change_emulation(xwl_window);
-}
-
-static void
-xwl_screen_post_damage(struct xwl_screen *xwl_screen)
-{
-    struct xwl_window *xwl_window, *next_xwl_window;
-    struct xorg_list commit_window_list;
-
-    xorg_list_init(&commit_window_list);
-
-    xorg_list_for_each_entry_safe(xwl_window, next_xwl_window,
-                                  &xwl_screen->damage_window_list, link_damage) {
-        /* If we're waiting on a frame callback from the server,
-         * don't attach a new buffer. */
-        if (xwl_window->frame_callback)
-            continue;
-
-        if (!xwl_window->allow_commits)
-            continue;
-
-        /* Running rootful, we must wait for the initial configuration
-         * negotiation to complete before we can post damage.
-         */
-        if (xwl_window->awaiting_initial_configure_event)
-            continue;
-
-        xwl_window_post_damage(xwl_window);
-        xorg_list_del(&xwl_window->link_damage);
-        xorg_list_append(&xwl_window->link_damage, &commit_window_list);
-    }
-
-    if (xorg_list_is_empty(&commit_window_list))
-        return;
-
-#ifdef XWL_HAS_GLAMOR
-    if (xwl_screen->glamor)
-        glamor_block_handler(xwl_screen->screen);
-#endif
-
-    xorg_list_for_each_entry_safe(xwl_window, next_xwl_window,
-                                  &commit_window_list, link_damage) {
-        wl_surface_commit(xwl_window->surface);
-        xorg_list_del(&xwl_window->link_damage);
-    }
 }
 
 static void
@@ -806,7 +761,7 @@ block_handler(void *data, void *timeout)
 {
     struct xwl_screen *xwl_screen = data;
 
-    xwl_screen_post_damage(xwl_screen);
+    RootcompFlush(xwl_screen->screen);
 #ifdef XWL_HAS_LIBDECOR
     if (xwl_screen->libdecor_context) {
         xwl_dispatch_events_with_libdecor(xwl_screen);
@@ -862,7 +817,7 @@ xwl_server_grab(ClientPtr client)
      * for the first and only screen here.
      */
     xwl_screen = xwl_screen_get(screenInfo.screens[0]);
-    if (xwl_screen->wm_client_id == client->index)
+    if (RootcompGetWMClientID(xwl_screen->screen) == client->index)
         return xwl_screen->GrabServer(client);
 
     /* For all other clients, just pretend it works for compatibility,
@@ -877,7 +832,7 @@ xwl_server_ungrab(ClientPtr client)
 
     /* Same as above, allow UngrabServer for the X11 window manager only */
     xwl_screen = xwl_screen_get(screenInfo.screens[0]);
-    if (xwl_screen->wm_client_id == client->index)
+    if (RootcompGetWMClientID(xwl_screen->screen) == client->index)
         return xwl_screen->UngrabServer(client);
 
     /* For all other clients, just pretend it works for compatibility,
@@ -1044,8 +999,6 @@ xwl_screen_init(ScreenPtr pScreen, int argc, char **argv)
         return FALSE;
     if (!xwl_pixmap_init())
         return FALSE;
-    if (!xwl_window_init())
-        return FALSE;
     /* There are no easy to use new / delete client hooks, we could use a
      * ClientStateCallback, but it is easier to let the dix code manage the
      * memory for us. This will zero fill the initial xwl_client data.
@@ -1175,7 +1128,6 @@ xwl_screen_init(ScreenPtr pScreen, int argc, char **argv)
 
     xorg_list_init(&xwl_screen->output_list);
     xorg_list_init(&xwl_screen->seat_list);
-    xorg_list_init(&xwl_screen->damage_window_list);
     xorg_list_init(&xwl_screen->window_list);
     xorg_list_init(&xwl_screen->drm_lease_devices);
     xorg_list_init(&xwl_screen->queued_drm_lease_devices);
@@ -1288,41 +1240,26 @@ xwl_screen_init(ScreenPtr pScreen, int argc, char **argv)
         pScreen->DestroyPixmap = xwl_shm_destroy_pixmap;
     }
 
-    xwl_screen->RealizeWindow = pScreen->RealizeWindow;
-    pScreen->RealizeWindow = xwl_realize_window;
+    {
+        RootcompConfigRec rootcomp_config = {
+            .redirect_subwindows = FALSE,
+            .suppress_cow = xwl_screen->rootless,
+            .root_clip_input_only = xwl_screen->rootless,
+            .dispose_on_unrealize = TRUE,
+            .track_wm_windows = TRUE,
+        };
 
-    xwl_screen->UnrealizeWindow = pScreen->UnrealizeWindow;
-    pScreen->UnrealizeWindow = xwl_unrealize_window;
+        if (!RootcompScreenInit(pScreen, &rootcomp_config, &xwl_rootcomp_procs))
+            return FALSE;
+    }
 
-    xwl_screen->DestroyWindow = pScreen->DestroyWindow;
-    pScreen->DestroyWindow = xwl_destroy_window;
+    if (xwl_screen->present) {
+        xwl_screen->DestroyWindow = pScreen->DestroyWindow;
+        pScreen->DestroyWindow = xwl_destroy_window;
+    }
 
     xwl_screen->CloseScreen = pScreen->CloseScreen;
     pScreen->CloseScreen = xwl_close_screen;
-
-    xwl_screen->ChangeWindowAttributes = pScreen->ChangeWindowAttributes;
-    pScreen->ChangeWindowAttributes = xwl_change_window_attributes;
-
-    xwl_screen->ClipNotify = pScreen->ClipNotify;
-    pScreen->ClipNotify = xwl_clip_notify;
-
-    xwl_screen->ConfigNotify = pScreen->ConfigNotify;
-    pScreen->ConfigNotify = xwl_config_notify;
-
-    xwl_screen->ReparentWindow = pScreen->ReparentWindow;
-    pScreen->ReparentWindow = xwl_reparent_window;
-
-    xwl_screen->ResizeWindow = pScreen->ResizeWindow;
-    pScreen->ResizeWindow = xwl_resize_window;
-
-    xwl_screen->MoveWindow = pScreen->MoveWindow;
-    pScreen->MoveWindow = xwl_move_window;
-
-    xwl_screen->SetWindowPixmap = pScreen->SetWindowPixmap;
-    pScreen->SetWindowPixmap = xwl_window_set_window_pixmap;
-
-    xwl_screen->SetShape = pScreen->SetShape;
-    pScreen->SetShape = xwl_set_shape;
 
     pScreen->CursorWarpedTo = xwl_cursor_warped_to;
     pScreen->CursorConfinedTo = xwl_cursor_confined_to;

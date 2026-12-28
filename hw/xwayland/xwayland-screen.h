@@ -34,6 +34,7 @@
 #include <dix.h>
 #include <picturestr.h>
 
+#include "rootcomp.h"
 #include "xwayland-types.h"
 #include "xwayland-window.h"
 #include "xwayland-output.h"
@@ -55,7 +56,6 @@ struct xwl_screen {
     int global_surface_scale;
     int output_name_serial;
     ScreenPtr screen;
-    int wm_client_id;
     int expecting_event;
     enum RootClipMode root_clip_mode;
 
@@ -74,21 +74,10 @@ struct xwl_screen {
     int hidpi;
     int clipboard;
 
-    ClipNotifyProcPtr ClipNotify;
     CreateScreenResourcesProcPtr CreateScreenResources;
     CloseScreenProcPtr CloseScreen;
-    ConfigNotifyProcPtr ConfigNotify;
-    RealizeWindowProcPtr RealizeWindow;
-    UnrealizeWindowProcPtr UnrealizeWindow;
     DestroyWindowProcPtr DestroyWindow;
     XYToWindowProcPtr XYToWindow;
-    SetWindowPixmapProcPtr SetWindowPixmap;
-    ChangeWindowAttributesProcPtr ChangeWindowAttributes;
-    ReparentWindowProcPtr ReparentWindow;
-    ResizeWindowProcPtr ResizeWindow;
-    MoveWindowProcPtr MoveWindow;
-    SourceValidateProcPtr SourceValidate;
-    SetShapeProcPtr SetShape;
     CompositeRectsProcPtr CompositeRects;
     TrapezoidsProcPtr Trapezoids;
     TrianglesProcPtr Triangles;
@@ -98,11 +87,7 @@ struct xwl_screen {
 
     struct xorg_list output_list;
     struct xorg_list seat_list;
-    struct xorg_list damage_window_list;
     struct xorg_list window_list;
-    Bool ignore_damage;
-
-    int need_source_validate;
 
     int wayland_fd;
     struct wl_display *display;

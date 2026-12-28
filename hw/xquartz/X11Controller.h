@@ -38,7 +38,6 @@
 #if __OBJC__
 
 #include "sanitizedCocoa.h"
-#include "xpr/x-list.h"
 
 #ifdef XQUARTZ_SPARKLE
 #define BOOL OSX_BOOL
@@ -46,7 +45,7 @@
 #undef BOOL
 #endif
 
-@interface X11Controller : NSObject <NSTableViewDataSource>
+@interface X11Controller : NSObject <NSTableViewDataSource, NSApplicationDelegate>
 @property (nonatomic, readwrite, strong) IBOutlet NSPanel *prefs_panel;
 
 @property (nonatomic, readwrite, strong) IBOutlet NSButton *fake_buttons;
@@ -76,6 +75,7 @@
 @property (nonatomic, readwrite, strong) IBOutlet NSMenuItem *apps_separator;
 @property (nonatomic, readwrite, strong) IBOutlet NSMenuItem *toggle_fullscreen_item;
 
+- (NSMenuItem *)copy_menu_item __attribute__((objc_method_family(none)));
 @property (nonatomic, readwrite, strong) IBOutlet NSMenuItem *copy_menu_item;
 @property (nonatomic, readwrite, strong) IBOutlet NSMenu *dock_apps_menu;
 @property (nonatomic, readwrite, strong) IBOutlet NSTableView *apps_table;
@@ -116,8 +116,5 @@
 @end
 
 #endif /* __OBJC__ */
-
-void
-X11ControllerMain(int argc, char **argv, char **envp);
 
 #endif /* X11CONTROLLER_H */

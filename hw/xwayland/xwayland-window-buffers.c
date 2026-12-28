@@ -282,45 +282,6 @@ xwl_window_buffers_dispose(struct xwl_window *xwl_window, Bool force)
         TimerCancel(xwl_window->window_buffers_timer);
 }
 
-struct pixmap_visit {
-    PixmapPtr old;
-    PixmapPtr new;
-};
-
-static int
-xwl_set_pixmap_visit_window(WindowPtr window, void *data)
-{
-    ScreenPtr screen = window->drawable.pScreen;
-    struct pixmap_visit *visit = data;
-
-    if (screen->GetWindowPixmap(window) == visit->old) {
-        screen->SetWindowPixmap(window, visit->new);
-        return WT_WALKCHILDREN;
-    }
-
-    return WT_DONTWALKCHILDREN;
-}
-
-static void
-xwl_window_set_pixmap(WindowPtr window, PixmapPtr pixmap)
-{
-    ScreenPtr screen = window->drawable.pScreen;
-    struct pixmap_visit visit;
-
-    visit.old = screen->GetWindowPixmap(window);
-    visit.new = pixmap;
-
-#ifdef COMPOSITE
-    pixmap->screen_x = visit.old->screen_x;
-    pixmap->screen_y = visit.old->screen_y;
-#endif
-
-    TraverseTree(window, xwl_set_pixmap_visit_window, &visit);
-
-    if (window == screen->root &&
-        screen->GetScreenPixmap(screen) == visit.old)
-        screen->SetScreenPixmap(pixmap);
-}
 
 static PixmapPtr
 xwl_window_allocate_pixmap(struct xwl_window *xwl_window)
@@ -362,7 +323,7 @@ xwl_window_realloc_pixmap(struct xwl_window *xwl_window)
                      0, 0,
                      window_pixmap->drawable.width,
                      window_pixmap->drawable.height);
-    xwl_window_set_pixmap(xwl_window->surface_window, new_window_pixmap);
+    RootcompSetPixmapInternal(xwl_window->surface_window, new_window_pixmap);
     screen->DestroyPixmap(window_pixmap);
 }
 
@@ -444,7 +405,7 @@ xwl_window_swap_pixmap(struct xwl_window *xwl_window, Bool handle_sync)
 
         RegionEmpty(xwl_window_buffer->damage_region);
         xorg_list_del(&xwl_window_buffer->link_buffer);
-        xwl_window_set_pixmap(surface_window, xwl_window_buffer->pixmap);
+        RootcompSetPixmapInternal(surface_window, xwl_window_buffer->pixmap);
 
         /* Can't re-use client pixmap as a window buffer */
         if (xwl_is_client_pixmap(window_pixmap)) {

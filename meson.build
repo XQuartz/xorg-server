@@ -690,6 +690,7 @@ inc = include_directories(
     'glamor',
     'mi',
     'miext/damage',
+    'miext/rootcomp',
     'miext/shadow',
     'miext/sync',
     'dbe',
@@ -800,6 +801,7 @@ subdir('composite')
 subdir('damageext')
 subdir('dbe')
 subdir('miext/damage')
+subdir('miext/rootcomp')
 subdir('miext/shadow')
 subdir('miext/sync')
 if build_rootless
@@ -830,6 +832,7 @@ libxserver = [
     libxserver_mi,
     libxserver_dix,
 
+    libxserver_miext_rootcomp,
     libxserver_composite,
     libxserver_damageext,
     libxserver_dbe,

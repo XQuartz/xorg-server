@@ -57,7 +57,7 @@ int
 main(int argc, const char *argv[])
 {
     pthread_t thread;
-    dispatch_source_t hup;
+    static dispatch_source_t hup;
 
     xpbproxy_is_standalone = YES;
 

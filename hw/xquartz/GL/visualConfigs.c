@@ -32,13 +32,12 @@
 #include <dix-config.h>
 #endif
 
-#include "dri.h"
-
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl.h>
 #include <OpenGL/glext.h>
 #include <OpenGL/CGLContext.h>
 
+#include <X11/Xproto.h>
 #include <GL/glxproto.h>
 #include <windowstr.h>
 #include <resource.h>

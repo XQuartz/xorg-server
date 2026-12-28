@@ -31,6 +31,8 @@
 #include <dix-config.h>
 #endif
 
+#include <stdint.h>
+
 #include "xpr.h"
 
 #include <X11/extensions/applewmproto.h>
@@ -41,7 +43,12 @@
 #include <Xplugin.h>
 #include <X11/X.h>
 #include "quartz.h"
-#include "x-hash.h"
+
+static inline xp_window_id
+xpr_window_id(RootlessFrameID wid)
+{
+    return (xp_window_id)(uintptr_t)wid;
+}
 
 static int
 xprSetWindowLevel(WindowPtr pWin, int level)
@@ -56,7 +63,7 @@ xprSetWindowLevel(WindowPtr pWin, int level)
         return BadValue;
     }
 
-    wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWin, TRUE));
+    wid = xpr_window_id(RootlessFrameForWindow(pWin, TRUE));
     if (wid == 0)
         return BadWindow;
 
@@ -88,13 +95,13 @@ xprAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
     xp_window_id child_wid, parent_wid;
     xp_window_changes wc;
 
-    child_wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWinChild, TRUE));
+    child_wid = xpr_window_id(RootlessFrameForWindow(pWinChild, TRUE));
     if (child_wid == 0)
         return BadWindow;
 
     if (pWinParent) {
         parent_wid =
-            x_cvt_vptr_to_uint(RootlessFrameForWindow(pWinParent, TRUE));
+            xpr_window_id(RootlessFrameForWindow(pWinParent, TRUE));
         if (parent_wid == 0)
             return BadWindow;
     }
@@ -114,6 +121,28 @@ xprAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
     return Success;
 }
 
+static int
+xprFrameGetRect(unsigned int type,
+                unsigned int class,
+                const BoxRec *outer,
+                const BoxRec *inner,
+                BoxRec *ret)
+{
+    return xp_frame_get_rect((xp_frame_rect)type, (xp_frame_class)class,
+                             outer, inner, ret);
+}
+
+static int
+xprFrameHitTest(unsigned int class,
+                int x,
+                int y,
+                const BoxRec *outer,
+                const BoxRec *inner,
+                int *ret)
+{
+    return xp_frame_hit_test((xp_frame_class)class, x, y, outer, inner, ret);
+}
+
 #if XPLUGIN_VERSION >= 8
 static Bool
 xprCanDrawFrameIcon(void)
@@ -129,8 +158,8 @@ xprCanDrawFrameIcon(void)
 
 static int
 xprFrameDraw(WindowPtr pWin,
-             xp_frame_class class,
-             xp_frame_attr attr,
+             unsigned int class,
+             unsigned int attr,
              const BoxRec *outer,
              const BoxRec *inner,
              unsigned int title_len,
@@ -143,7 +172,7 @@ xprFrameDraw(WindowPtr pWin,
     xp_window_id wid;
     xp_error err;
 
-    wid = x_cvt_vptr_to_uint(RootlessFrameForWindow(pWin, FALSE));
+    wid = xpr_window_id(RootlessFrameForWindow(pWin, FALSE));
     if (wid == 0)
         return BadWindow;
 
@@ -156,19 +185,20 @@ xprFrameDraw(WindowPtr pWin,
     /* Without WITH_ICON, or when libXplugin cannot draw an icon, draw the X11 logo. A NULL ICON_ARGB draws no icon. */
 #if XPLUGIN_VERSION >= 8
     if (with_icon && xprCanDrawFrameIcon())
-        err = xp_frame_draw_with_icon(wid, class, attr, outer, inner,
+        err = xp_frame_draw_with_icon(wid, (xp_frame_class)class,
+                                      (xp_frame_attr)attr, outer, inner,
                                       title_len, title_bytes,
                                       icon_width, icon_height, icon_argb);
     else
-        err = xp_frame_draw(wid, class, attr, outer, inner,
-                            title_len, title_bytes);
+        err = xp_frame_draw(wid, (xp_frame_class)class, (xp_frame_attr)attr,
+                            outer, inner, title_len, title_bytes);
 #else
     (void)with_icon;
     (void)icon_width;
     (void)icon_height;
     (void)icon_argb;
-    err = xp_frame_draw(wid, class, attr, outer, inner,
-                        title_len, title_bytes);
+    err = xp_frame_draw(wid, (xp_frame_class)class, (xp_frame_attr)attr,
+                        outer, inner, title_len, title_bytes);
 #endif
 
     if (err != Success) {
@@ -182,8 +212,8 @@ static AppleWMProcsRec xprAppleWMProcs = {
     xp_disable_update,
     xp_reenable_update,
     xprSetWindowLevel,
-    xp_frame_get_rect,
-    xp_frame_hit_test,
+    xprFrameGetRect,
+    xprFrameHitTest,
     xprFrameDraw,
     xp_set_dock_proxy,
     xprAttachTransient

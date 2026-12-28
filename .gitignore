@@ -2,3 +2,5 @@
 *.swp
 *.patch
 tags
+/test/pyxtest/proto/__pycache__
+/test/pyxtest/__pycache__

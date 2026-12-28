@@ -27,10 +27,10 @@
  * prior written authorization.
  */
 
-#ifndef DRIWRAP_H
+#ifndef xqDRIWRAP_H
 #include "scrnintstr.h"
 
 Bool
-DRIWrapInit(ScreenPtr pScreen);
+xqDRIWrapInit(ScreenPtr pScreen);
 
-#endif /*DRIWRAP_H*/
+#endif /*xqDRIWRAP_H*/

@@ -105,12 +105,12 @@
 #include "damage.h"
 #endif
 
-aslclient aslc;
+aslclient xqASLClient;
 
 void
-xq_asl_log(int level, const char *subsystem, const char *file,
-           const char *function, int line, const char *fmt,
-           ...)
+xqASLLog(int level, const char *subsystem, const char *file,
+         const char *function, int line, const char *fmt,
+         ...)
 {
     va_list args;
     aslmsg msg = asl_new(ASL_TYPE_MSG);
@@ -130,7 +130,7 @@ xq_asl_log(int level, const char *subsystem, const char *file,
     }
 
     va_start(args, fmt);
-    asl_vlog(aslc, msg, level, fmt, args);
+    asl_vlog(xqASLClient, msg, level, fmt, args);
     va_end(args);
 
     if (msg)
@@ -140,42 +140,42 @@ xq_asl_log(int level, const char *subsystem, const char *file,
 /*
  * X server shared global variables
  */
-int darwinScreensFound = 0;
-DevPrivateKeyRec darwinScreenKeyRec;
-io_connect_t darwinParamConnect = 0;
-int darwinEventReadFD = -1;
-int darwinEventWriteFD = -1;
-int darwinFakeButtons = 0;
+int xqScreensFound = 0;
+DevPrivateKeyRec xqFramebufferKeyRec;
+io_connect_t xqParamConnect = 0;
+int xqEventReadFD = -1;
+int xqEventWriteFD = -1;
+int xqFakeButtons = 0;
 
 // location of X11's (0,0) point in global screen coordinates
-int darwinMainScreenX = 0;
-int darwinMainScreenY = 0;
+int xqMainScreenX = 0;
+int xqMainScreenY = 0;
 
 // parameters read from the command line or user preferences
-int darwinDesiredDepth = -1;
-int darwinSyncKeymap = FALSE;
+int xqDesiredDepth = -1;
+int xqSyncKeymap = FALSE;
 
 // modifier masks for faking mouse buttons - ANY of these bits trigger it  (not all)
 #ifdef NX_DEVICELCMDKEYMASK
-int darwinFakeMouse2Mask = NX_DEVICELALTKEYMASK | NX_DEVICERALTKEYMASK;
-int darwinFakeMouse3Mask = NX_DEVICELCMDKEYMASK | NX_DEVICERCMDKEYMASK;
+int xqFakeMouse2Mask = NX_DEVICELALTKEYMASK | NX_DEVICERALTKEYMASK;
+int xqFakeMouse3Mask = NX_DEVICELCMDKEYMASK | NX_DEVICERCMDKEYMASK;
 #else
-int darwinFakeMouse2Mask = NX_ALTERNATEMASK;
-int darwinFakeMouse3Mask = NX_COMMANDMASK;
+int xqFakeMouse2Mask = NX_ALTERNATEMASK;
+int xqFakeMouse3Mask = NX_COMMANDMASK;
 #endif
 
 // Modifier mask for overriding event delivery to appkit (might be useful to set this to rcommand for input menu
-unsigned int darwinAppKitModMask = 0;            // Any of these bits
+unsigned int xqAppKitModMask = 0;            // Any of these bits
 
 // Modifier mask for items in the Window menu (0 and -1 cause shortcuts to be disabled)
-unsigned int windowItemModMask = NX_COMMANDMASK;
+unsigned int xqWindowItemModMask = NX_COMMANDMASK;
 
 // devices
-DeviceIntPtr darwinKeyboard = NULL;
-DeviceIntPtr darwinPointer = NULL;
-DeviceIntPtr darwinTabletStylus = NULL;
-DeviceIntPtr darwinTabletCursor = NULL;
-DeviceIntPtr darwinTabletEraser = NULL;
+DeviceIntPtr xqKeyboard = NULL;
+DeviceIntPtr xqPointer = NULL;
+DeviceIntPtr xqTabletStylus = NULL;
+DeviceIntPtr xqTabletCursor = NULL;
+DeviceIntPtr xqTabletEraser = NULL;
 
 // Common pixmap formats
 static PixmapFormatRec formats[] = {
@@ -189,26 +189,26 @@ static PixmapFormatRec formats[] = {
 };
 
 void
-DarwinPrintBanner(void)
+xqPrintBanner(void)
 {
     ErrorF("Xquartz starting:\n");
     ErrorF("X.Org X Server %s\n", XSERVER_VERSION);
 }
 
 /*
- * DarwinScreenInit
+ * xqScreenInit
  *  This is a callback from dix during AddScreen() from InitOutput().
  *  Initialize the screen and communicate information about it back to dix.
  */
 static Bool
-DarwinScreenInit(ScreenPtr pScreen, int argc, char **argv)
+xqScreenInit(ScreenPtr pScreen, int argc, char **argv)
 {
     int dpi;
     static int foundIndex = 0;
     Bool ret;
     XQFramebufferPtr dfb;
 
-    if (!dixRegisterPrivateKey(&darwinScreenKeyRec, PRIVATE_SCREEN, 0))
+    if (!dixRegisterPrivateKey(&xqFramebufferKeyRec, PRIVATE_SCREEN, 0))
         return FALSE;
 
     // reset index of found screens for each server generation
@@ -223,7 +223,7 @@ DarwinScreenInit(ScreenPtr pScreen, int argc, char **argv)
     dfb = malloc(sizeof(XQFramebufferRec));
 
     // XQ_FRAMEBUFFER_PRIV(pScreen) = dfb;
-    dixSetPrivate(&pScreen->devPrivates, darwinScreenKey, dfb);
+    dixSetPrivate(&pScreen->devPrivates, xqFramebufferKey, dfb);
 
     // setup hardware details
     ret = xqAddScreen(foundIndex, pScreen);
@@ -310,15 +310,15 @@ DarwinScreenInit(ScreenPtr pScreen, int argc, char **argv)
  */
 
 static void
-DarwinInputHandlerNotify(int fd __unused, int ready __unused, void *data __unused)
+xqInputHandlerNotify(int fd __unused, int ready __unused, void *data __unused)
 {
 }
 
 /*
- * DarwinMouseProc: Handle the initialization, etc. of a mouse
+ * xqMouseProc: Handle the initialization, etc. of a mouse
  */
 static int
-DarwinMouseProc(DeviceIntPtr pPointer, int what)
+xqMouseProc(DeviceIntPtr pPointer, int what)
 {
 #define NBUTTONS 3
 #define NAXES    6
@@ -373,13 +373,13 @@ DarwinMouseProc(DeviceIntPtr pPointer, int what)
 
     case DEVICE_ON:
         pPointer->public.on = TRUE;
-        SetNotifyFd(darwinEventReadFD, DarwinInputHandlerNotify, X_NOTIFY_READ, NULL);
+        SetNotifyFd(xqEventReadFD, xqInputHandlerNotify, X_NOTIFY_READ, NULL);
         return Success;
 
     case DEVICE_CLOSE:
     case DEVICE_OFF:
         pPointer->public.on = FALSE;
-        RemoveNotifyFd(darwinEventReadFD);
+        RemoveNotifyFd(xqEventReadFD);
         return Success;
     }
 
@@ -389,7 +389,7 @@ DarwinMouseProc(DeviceIntPtr pPointer, int what)
 }
 
 static int
-DarwinTabletProc(DeviceIntPtr pPointer, int what)
+xqTabletProc(DeviceIntPtr pPointer, int what)
 {
 #define NBUTTONS 3
 #define NAXES    5
@@ -442,13 +442,13 @@ DarwinTabletProc(DeviceIntPtr pPointer, int what)
 
     case DEVICE_ON:
         pPointer->public.on = TRUE;
-        SetNotifyFd(darwinEventReadFD, DarwinInputHandlerNotify, X_NOTIFY_READ, NULL);
+        SetNotifyFd(xqEventReadFD, xqInputHandlerNotify, X_NOTIFY_READ, NULL);
         return Success;
 
     case DEVICE_CLOSE:
     case DEVICE_OFF:
         pPointer->public.on = FALSE;
-        RemoveNotifyFd(darwinEventReadFD);
+        RemoveNotifyFd(xqEventReadFD);
         return Success;
     }
     return Success;
@@ -457,25 +457,25 @@ DarwinTabletProc(DeviceIntPtr pPointer, int what)
 }
 
 /*
- * DarwinKeybdProc
+ * xqKeybdProc
  *  Callback from X
  */
 static int
-DarwinKeybdProc(DeviceIntPtr pDev, int onoff)
+xqKeybdProc(DeviceIntPtr pDev, int onoff)
 {
     switch (onoff) {
     case DEVICE_INIT:
-        DarwinKeyboardInit(pDev);
+        xqKeyboardInit(pDev);
         break;
 
     case DEVICE_ON:
         pDev->public.on = TRUE;
-        SetNotifyFd(darwinEventReadFD, DarwinInputHandlerNotify, X_NOTIFY_READ, NULL);
+        SetNotifyFd(xqEventReadFD, xqInputHandlerNotify, X_NOTIFY_READ, NULL);
         break;
 
     case DEVICE_OFF:
         pDev->public.on = FALSE;
-        RemoveNotifyFd(darwinEventReadFD);
+        RemoveNotifyFd(xqEventReadFD);
         break;
 
     case DEVICE_CLOSE:
@@ -494,11 +494,11 @@ DarwinKeybdProc(DeviceIntPtr pDev, int onoff)
  */
 
 /*
- * DarwinParseModifierList
+ * xqParseModifierList
  *  Parse a list of modifier names and return a corresponding modifier mask
  */
 int
-DarwinParseModifierList(const char *constmodifiers, int separatelr)
+xqParseModifierList(const char *constmodifiers, int separatelr)
 {
     int result = 0;
 
@@ -510,7 +510,7 @@ DarwinParseModifierList(const char *constmodifiers, int separatelr)
 
         while (p) {
             modifier = strsep(&p, " ,+&|/"); // allow lots of separators
-            nxkey = DarwinModifierStringToNXMask(modifier, separatelr);
+            nxkey = xqModifierStringToNXMask(modifier, separatelr);
             if (nxkey)
                 result |= nxkey;
             else
@@ -545,8 +545,8 @@ InitInput(int argc, char **argv)
     XkbSetRulesDflts(&rmlvo);
 
     if (Success != AllocDevicePair(serverClient, "xquartz virtual",
-                                    &darwinPointer, &darwinKeyboard,
-                                    DarwinMouseProc, DarwinKeybdProc, FALSE))
+                                    &xqPointer, &xqKeyboard,
+                                    xqMouseProc, xqKeybdProc, FALSE))
         FatalError("Failed to allocate xquartz virtual device pair\n");
 
     /* here's the snippet from the current gdk sources:
@@ -563,22 +563,22 @@ InitInput(int argc, char **argv)
        gdkdev->info.source = GDK_SOURCE_PEN;
      */
 
-    darwinTabletStylus = AddInputDevice(serverClient, DarwinTabletProc, TRUE);
-    if (!darwinTabletStylus)
+    xqTabletStylus = AddInputDevice(serverClient, xqTabletProc, TRUE);
+    if (!xqTabletStylus)
         FatalError("Failed to add tablet stylus input device\n");
-    darwinTabletStylus->name = strdup("pen");
+    xqTabletStylus->name = strdup("pen");
 
-    darwinTabletCursor = AddInputDevice(serverClient, DarwinTabletProc, TRUE);
-    if (!darwinTabletCursor)
+    xqTabletCursor = AddInputDevice(serverClient, xqTabletProc, TRUE);
+    if (!xqTabletCursor)
         FatalError("Failed to add tablet cursor input device\n");
-    darwinTabletCursor->name = strdup("cursor");
+    xqTabletCursor->name = strdup("cursor");
 
-    darwinTabletEraser = AddInputDevice(serverClient, DarwinTabletProc, TRUE);
-    if (!darwinTabletEraser)
+    xqTabletEraser = AddInputDevice(serverClient, xqTabletProc, TRUE);
+    if (!xqTabletEraser)
         FatalError("Failed to add tablet eraser input device\n");
-    darwinTabletEraser->name = strdup("eraser");
+    xqTabletEraser->name = strdup("eraser");
 
-    DarwinEQInit();
+    xqEQInit();
 
     xqInitInput(argc, argv);
 }
@@ -586,11 +586,11 @@ InitInput(int argc, char **argv)
 void
 CloseInput(void)
 {
-    DarwinEQFini();
+    xqEQFini();
 }
 
 /*
- * DarwinAdjustScreenOrigins
+ * xqAdjustScreenOrigins
  *  Shift all screens so the X11 (0, 0) coordinate is at the top
  *  left of the global screen coordinates.
  *
@@ -604,7 +604,7 @@ CloseInput(void)
  *  easier target to hit.
  */
 void
-DarwinAdjustScreenOrigins(ScreenInfo *pScreenInfo)
+xqAdjustScreenOrigins(ScreenInfo *pScreenInfo)
 {
     int i, left, top;
 
@@ -621,20 +621,20 @@ DarwinAdjustScreenOrigins(ScreenInfo *pScreenInfo)
         }
     }
 
-    darwinMainScreenX = left;
-    darwinMainScreenY = top;
+    xqMainScreenX = left;
+    xqMainScreenY = top;
 
     XQ_DEBUG_LOG("top = %d, left=%d\n", top, left);
 
     /* Shift all screens so that there is a screen whose top left
      * is at X11 (0,0) and at global screen coordinate
-     * (darwinMainScreenX, darwinMainScreenY).
+     * (xqMainScreenX, xqMainScreenY).
      */
 
-    if (darwinMainScreenX != 0 || darwinMainScreenY != 0) {
+    if (xqMainScreenX != 0 || xqMainScreenY != 0) {
         for (i = 0; i < pScreenInfo->numScreens; i++) {
-            pScreenInfo->screens[i]->x -= darwinMainScreenX;
-            pScreenInfo->screens[i]->y -= darwinMainScreenY;
+            pScreenInfo->screens[i]->x -= xqMainScreenX;
+            pScreenInfo->screens[i]->y -= xqMainScreenY;
             XQ_DEBUG_LOG("Screen %d placed at X11 coordinate (%d,%d).\n",
                          i, pScreenInfo->screens[i]->x,
                          pScreenInfo->screens[i]->y);
@@ -651,7 +651,7 @@ DarwinAdjustScreenOrigins(ScreenInfo *pScreenInfo)
  *
  *  xqInitOutput() discovers the number of potentially useful screens
  *  and caches routes to them internally.
- *  Inside DarwinScreenInit, xqAddScreen() initializes each screen with
+ *  Inside xqScreenInit, xqAddScreen() initializes each screen with
  *  the ScreenPtr structure.
  *  After other screen setup has been done, xqSetupScreen() finalizes
  *  screen setup.
@@ -675,13 +675,13 @@ InitOutput(ScreenInfo *pScreenInfo, int argc, char **argv)
     xqInitOutput(argc, argv);
 
     // Add screens
-    for (i = 0; i < darwinScreensFound; i++) {
-        AddScreen(DarwinScreenInit, argc, argv);
+    for (i = 0; i < xqScreensFound; i++) {
+        AddScreen(xqScreenInit, argc, argv);
     }
 
     xorgGlxCreateVendor();
 
-    DarwinAdjustScreenOrigins(pScreenInfo);
+    xqAdjustScreenOrigins(pScreenInfo);
 }
 
 /*
@@ -719,7 +719,7 @@ OsVendorInit(void)
         LogInit(lf, ".old");
         free(lf);
 
-        DarwinPrintBanner();
+        xqPrintBanner();
     }
 }
 
@@ -748,13 +748,13 @@ ddxProcessArgument(int argc, char *argv[], int i)
     }
 
     if (!strcmp(argv[i], "-fakebuttons")) {
-        darwinFakeButtons = TRUE;
+        xqFakeButtons = TRUE;
         ErrorF("Faking a three button mouse\n");
         return 1;
     }
 
     if (!strcmp(argv[i], "-nofakebuttons")) {
-        darwinFakeButtons = FALSE;
+        xqFakeButtons = FALSE;
         ErrorF("Not faking a three button mouse\n");
         return 1;
     }
@@ -764,11 +764,11 @@ ddxProcessArgument(int argc, char *argv[], int i)
             FatalError("-fakemouse2 must be followed by a modifier list\n");
         }
         if (!strcasecmp(argv[i + 1], "none") || !strcmp(argv[i + 1], ""))
-            darwinFakeMouse2Mask = 0;
+            xqFakeMouse2Mask = 0;
         else
-            darwinFakeMouse2Mask = DarwinParseModifierList(argv[i + 1], 1);
+            xqFakeMouse2Mask = xqParseModifierList(argv[i + 1], 1);
         ErrorF("Modifier mask to fake mouse button 2 = 0x%x\n",
-               darwinFakeMouse2Mask);
+               xqFakeMouse2Mask);
         return 2;
     }
 
@@ -777,21 +777,21 @@ ddxProcessArgument(int argc, char *argv[], int i)
             FatalError("-fakemouse3 must be followed by a modifier list\n");
         }
         if (!strcasecmp(argv[i + 1], "none") || !strcmp(argv[i + 1], ""))
-            darwinFakeMouse3Mask = 0;
+            xqFakeMouse3Mask = 0;
         else
-            darwinFakeMouse3Mask = DarwinParseModifierList(argv[i + 1], 1);
+            xqFakeMouse3Mask = xqParseModifierList(argv[i + 1], 1);
         ErrorF("Modifier mask to fake mouse button 3 = 0x%x\n",
-               darwinFakeMouse3Mask);
+               xqFakeMouse3Mask);
         return 2;
     }
 
     if (!strcmp(argv[i], "+synckeymap")) {
-        darwinSyncKeymap = TRUE;
+        xqSyncKeymap = TRUE;
         return 1;
     }
 
     if (!strcmp(argv[i], "-synckeymap")) {
-        darwinSyncKeymap = FALSE;
+        xqSyncKeymap = FALSE;
         return 1;
     }
 
@@ -799,19 +799,19 @@ ddxProcessArgument(int argc, char *argv[], int i)
         if (i == argc - 1) {
             FatalError("-depth must be followed by a number\n");
         }
-        darwinDesiredDepth = atoi(argv[i + 1]);
-        if (darwinDesiredDepth != -1 &&
-            darwinDesiredDepth != 8 &&
-            darwinDesiredDepth != 24) {
+        xqDesiredDepth = atoi(argv[i + 1]);
+        if (xqDesiredDepth != -1 &&
+            xqDesiredDepth != 8 &&
+            xqDesiredDepth != 24) {
             FatalError("Unsupported pixel depth. Use 8 or 24 bits\n");
         }
 
-        ErrorF("Attempting to use pixel depth of %i\n", darwinDesiredDepth);
+        ErrorF("Attempting to use pixel depth of %i\n", xqDesiredDepth);
         return 2;
     }
 
     if (!strcmp(argv[i], "-showconfig") || !strcmp(argv[i], "-version")) {
-        DarwinPrintBanner();
+        xqPrintBanner();
         exit(0);
     }
 
@@ -877,23 +877,23 @@ void objc_autoreleasePoolPop(void * _Nonnull context);
 #define XP_NO_DEFERRED_UPDATES 8
 
 static void
-eventHandler(unsigned int type, const void *arg, unsigned int arg_size, void *data);
+xqXpluginEventHandler(unsigned int type, const void *arg, unsigned int arg_size, void *data);
 
 DevPrivateKeyRec xqRandRScreenKeyRec;
-int aquaMenuBarHeight = 0;
+int xqMenuBarHeight = 0;
 
 /* These are initialized by X11Application with default values set in NSUserDefaults+XQuartzDefaults */
-Bool XQuartzFullscreenDisableHotkeys;
-Bool XQuartzOptionSendsAlt;
-Bool XQuartzEnableKeyEquivalents;
-Bool XQuartzFullscreenMenu;
-Bool XQuartzRootlessDefault;
+Bool xqFullscreenDisableHotkeys;
+Bool xqOptionSendsAlt;
+Bool xqEnableKeyEquivalents;
+Bool xqFullscreenMenu;
+Bool xqRootlessDefault;
 
-Bool XQuartzFullscreenVisible = FALSE;
-Bool XQuartzIsRootless = TRUE;
-Bool XQuartzServerVisible = FALSE;
+Bool xqFullscreenVisible = FALSE;
+Bool xqIsRootless = TRUE;
+Bool xqServerVisible = FALSE;
 
-int32_t XQuartzShieldingWindowLevel = 0;
+int32_t xqShieldingWindowLevel = 0;
 
 /*
    ===========================================================================
@@ -978,10 +978,10 @@ xqInitOutput(int argc,
        itself knows about all of the screens. */
 
     if (noPseudoramiXExtension) {
-        darwinScreensFound = displayCount;
+        xqScreensFound = displayCount;
     } else {
         PseudoramiXExtensionInit();
-        darwinScreensFound = 1;
+        xqScreensFound = 1;
     }
 
     if (xp_init(XP_BACKGROUND_EVENTS | XP_NO_DEFERRED_UPDATES) != Success)
@@ -995,13 +995,13 @@ xqInitOutput(int argc,
 #endif
                      | XP_EVENT_SURFACE_CHANGED
                      | XP_EVENT_SURFACE_DESTROYED,
-                     eventHandler, NULL);
+                     xqXpluginEventHandler, NULL);
 
     AppleDRIExtensionInit();
     AppleWMExtensionInit();
 
-    XQuartzIsRootless = XQuartzRootlessDefault;
-    if (!XQuartzIsRootless)
+    xqIsRootless = xqRootlessDefault;
+    if (!xqIsRootless)
         xqHideAllWindows();
 
     xqAccessibilityInit();
@@ -1017,14 +1017,14 @@ xqInitInput(int argc,
 {
     int i;
 
-    X11ApplicationSetCanQuit(0);
-    X11ApplicationServerReady();
+    xqAppSetCanQuit(0);
+    xqAppServerReady();
     // Do final display initialization before handling events
-    xqGlobalOffsetX = darwinMainScreenX;
-    xqGlobalOffsetY = darwinMainScreenY;
+    xqGlobalOffsetX = xqMainScreenX;
+    xqGlobalOffsetY = xqMainScreenY;
 
     for (i = 0; i < screenInfo.numScreens; i++)
-        AppleWMSetScreenOrigin(screenInfo.screens[i]->root);
+        xqAppleWMSetScreenOrigin(screenInfo.screens[i]->root);
 }
 
 void
@@ -1060,17 +1060,17 @@ xqUpdateScreens(void)
     pScreen->width = width;
     pScreen->height = height;
 
-    DarwinAdjustScreenOrigins(&screenInfo);
+    xqAdjustScreenOrigins(&screenInfo);
 
-    /* DarwinAdjustScreenOrigins or UpdateScreen may change pScreen->x/y,
+    /* xqAdjustScreenOrigins or UpdateScreen may change pScreen->x/y,
      * so use it rather than x/y
      */
-    sx = pScreen->x + darwinMainScreenX;
-    sy = pScreen->y + darwinMainScreenY;
+    sx = pScreen->x + xqMainScreenX;
+    sy = pScreen->y + xqMainScreenY;
 
     /* Adjust the root window. */
     pRoot = pScreen->root;
-    AppleWMSetScreenOrigin(pRoot);
+    xqAppleWMSetScreenOrigin(pRoot);
     pScreen->ResizeWindow(pRoot, x - sx, y - sy, width, height, NULL);
 
     /* <rdar://problem/7770779> pointer events are clipped to old display region after display reconfiguration
@@ -1086,7 +1086,7 @@ xqUpdateScreens(void)
 
     XQ_DEBUG_LOG(
         "Root Window: %dx%d @ (%d, %d) darwinMainScreen (%d, %d) xy (%d, %d) dixScreenOrigins (%d, %d)\n",
-        width, height, x - sx, y - sy, darwinMainScreenX, darwinMainScreenY,
+        width, height, x - sx, y - sy, xqMainScreenX, xqMainScreenY,
         x, y,
         pScreen->x, pScreen->y);
 
@@ -1103,12 +1103,12 @@ xqUpdateScreens(void)
     DeliverEvents(pRoot, &e, 1, NullWindow);
 
     // The window server origin and the screen pixmap change with the screen configuration.
-    xqGlobalOffsetX = darwinMainScreenX;
-    xqGlobalOffsetY = darwinMainScreenY;
+    xqGlobalOffsetX = xqMainScreenX;
+    xqGlobalOffsetY = xqMainScreenY;
 
-    AppleWMSetScreenOrigin(pRoot);
+    xqAppleWMSetScreenOrigin(pRoot);
 
-    xqMoveWindows(pScreen);
+    xqMoveAllWindows(pScreen);
     xqUpdateScreenPixmap(pScreen);
 
     /* PaintWindow needs to be called after xqUpdateScreenPixmap */
@@ -1170,30 +1170,30 @@ xqShowFullscreen(int state)
 
     XQ_DEBUG_LOG("xqShowFullscreen: state=%d\n", state);
 
-    if (XQuartzIsRootless) {
+    if (xqIsRootless) {
         ErrorF("xqShowFullscreen called while in rootless mode.\n");
         return;
     }
 
     xqScreenSaver(!state);
 
-    if (XQuartzFullscreenVisible == state)
+    if (xqFullscreenVisible == state)
         return;
 
-    XQuartzFullscreenVisible = state;
+    xqFullscreenVisible = state;
 
     xp_disable_update();
 
-    if (!XQuartzFullscreenVisible)
+    if (!xqFullscreenVisible)
         xqHideAllWindows();
 
-    xqUpdateRooted(XQuartzFullscreenVisible);
+    xqUpdateRooted(xqFullscreenVisible);
 
-    if (XQuartzFullscreenVisible) {
+    if (xqFullscreenVisible) {
         xqShowAllWindows();
         for (i = 0; i < screenInfo.numScreens; i++) {
             ScreenPtr pScreen = screenInfo.screens[i];
-            xqRepositionWindows(pScreen);
+            xqRepositionAllWindows(pScreen);
             // JH: I don't think this is necessary, but keeping it here as a reminder
             //xqUpdateScreenPixmap(pScreen);
         }
@@ -1202,12 +1202,12 @@ xqShowFullscreen(int state)
     /* Somehow the menubar manages to interfere with our event stream
      * in fullscreen mode, even though it's not visible.
      */
-    X11ApplicationShowHideMenubar(!XQuartzFullscreenVisible);
+    xqAppShowHideMenubar(!xqFullscreenVisible);
 
     xp_reenable_update();
 
-    if (XQuartzFullscreenDisableHotkeys)
-        xp_disable_hot_keys(XQuartzFullscreenVisible);
+    if (xqFullscreenDisableHotkeys)
+        xp_disable_hot_keys(xqFullscreenVisible);
 }
 
 void
@@ -1215,27 +1215,27 @@ xqSetRootless(Bool state)
 {
     XQ_DEBUG_LOG("xqSetRootless state=%d\n", state);
 
-    if (XQuartzIsRootless == state)
+    if (xqIsRootless == state)
         return;
 
     if (state)
         xqShowFullscreen(FALSE);
 
-    XQuartzIsRootless = state;
+    xqIsRootless = state;
 
     xp_disable_update();
 
     /* When in rootless, the menubar is not part of the screen, so we need to update our screens on toggle */
     xqUpdateScreens();
 
-    if (XQuartzIsRootless) {
+    if (xqIsRootless) {
         xqShowAllWindows();
     }
     else {
         xqHideAllWindows();
     }
 
-    X11ApplicationShowHideMenubar(TRUE);
+    xqAppShowHideMenubar(TRUE);
 
     xp_reenable_update();
 
@@ -1252,17 +1252,17 @@ xqShow(void)
 {
     int i;
 
-    if (XQuartzServerVisible)
+    if (xqServerVisible)
         return;
 
-    XQuartzServerVisible = TRUE;
+    xqServerVisible = TRUE;
     for (i = 0; i < screenInfo.numScreens; i++) {
         if (screenInfo.screens[i]) {
             xqResumeXCursor(screenInfo.screens[i]);
         }
     }
 
-    if (!XQuartzIsRootless)
+    if (!xqIsRootless)
         xqShowFullscreen(TRUE);
 }
 
@@ -1276,7 +1276,7 @@ xqHide(void)
 {
     int i;
 
-    if (XQuartzServerVisible) {
+    if (xqServerVisible) {
         for (i = 0; i < screenInfo.numScreens; i++) {
             if (screenInfo.screens[i]) {
                 xqSuspendXCursor(screenInfo.screens[i]);
@@ -1284,9 +1284,9 @@ xqHide(void)
         }
     }
 
-    if (!XQuartzIsRootless)
+    if (!xqIsRootless)
         xqShowFullscreen(FALSE);
-    XQuartzServerVisible = FALSE;
+    xqServerVisible = FALSE;
 }
 
 /*
@@ -1298,7 +1298,7 @@ xqSetRootClip(int mode)
 {
     int i;
 
-    if (!XQuartzServerVisible)
+    if (!xqServerVisible)
         return;
 
     for (i = 0; i < screenInfo.numScreens; i++) {
@@ -1355,18 +1355,18 @@ DDXRingBell(int volume,              // volume is % of max
 }
 
 /*
- * eventHandler
+ * xqXpluginEventHandler
  *  Callback handler for Xplugin events.
  */
 static void
-eventHandler(unsigned int type, const void *arg,
-             unsigned int arg_size, void *data)
+xqXpluginEventHandler(unsigned int type, const void *arg,
+                      unsigned int arg_size, void *data)
 {
 
     switch (type) {
     case XP_EVENT_DISPLAY_CHANGED:
         XQ_DEBUG_LOG("XP_EVENT_DISPLAY_CHANGED\n");
-        DarwinSendDDXEvent(XQEventDisplayChanged, 0);
+        xqSendDDXEvent(XQEventDisplayChanged, 0);
         break;
 
     case XP_EVENT_WINDOW_STATE_CHANGED:
@@ -1376,8 +1376,8 @@ eventHandler(unsigned int type, const void *arg,
             XQ_DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: id=%d, state=%d\n",
                          ws_arg->id,
                          ws_arg->state);
-            DarwinSendDDXEvent(XQEventWindowState, 2,
-                               ws_arg->id, ws_arg->state);
+            xqSendDDXEvent(XQEventWindowState, 2,
+                           ws_arg->id, ws_arg->state);
         }
         else {
             XQ_DEBUG_LOG("XP_EVENT_WINDOW_STATE_CHANGED: ignored\n");
@@ -1388,7 +1388,7 @@ eventHandler(unsigned int type, const void *arg,
         XQ_DEBUG_LOG("XP_EVENT_WINDOW_MOVED\n");
         if (arg_size == sizeof(xp_window_id)) {
             xp_window_id id = *(xp_window_id *)arg;
-            DarwinSendDDXEvent(XQEventWindowMoved, 1, id);
+            xqSendDDXEvent(XQEventWindowMoved, 1, id);
         }
         break;
 
@@ -1405,7 +1405,7 @@ eventHandler(unsigned int type, const void *arg,
             else
                 kind = AppleDRISurfaceNotifyChanged;
 
-            DRISurfaceNotify(*(xp_surface_id *)arg, kind);
+            xqDRISurfaceNotify(*(xp_surface_id *)arg, kind);
         }
         break;
 
@@ -1414,13 +1414,13 @@ eventHandler(unsigned int type, const void *arg,
         XQ_DEBUG_LOG("XP_EVENT_SPACE_CHANGED\n");
         if (arg_size == sizeof(uint32_t)) {
             uint32_t space_id = *(uint32_t *)arg;
-            DarwinSendDDXEvent(XQEventSpaceChanged, 1, space_id);
+            xqSendDDXEvent(XQEventSpaceChanged, 1, space_id);
         }
         break;
 
 #endif
     default:
-        ErrorF("Unknown XP_EVENT type (%d) in eventHandler\n", type);
+        ErrorF("Unknown XP_EVENT type (%d) in xqXpluginEventHandler\n", type);
     }
 }
 
@@ -1469,10 +1469,10 @@ displayScreenBounds(CGDirectDisplayID id)
     /* Remove menubar to help standard X11 window managers.
      * On Mavericks and later, the menu bar is on all displays when spans-displays is false or unset.
      */
-    if (XQuartzIsRootless &&
+    if (xqIsRootless &&
         (spacePerDisplay || (frame.origin.x == 0 && frame.origin.y == 0))) {
-        frame.origin.y += aquaMenuBarHeight;
-        frame.size.height -= aquaMenuBarHeight;
+        frame.origin.y += xqMenuBarHeight;
+        frame.size.height -= xqMenuBarHeight;
     }
 
     XQ_DEBUG_LOG("    %dx%d @ (%d,%d).\n",
@@ -1565,7 +1565,7 @@ Bool
 xqAddScreen(int index, ScreenPtr pScreen)
 {
     XQFramebufferPtr dfb = XQ_FRAMEBUFFER_PRIV(pScreen);
-    int depth = darwinDesiredDepth;
+    int depth = xqDesiredDepth;
 
     // The clang static analyzer thinks we leak displayInfo here
 #ifndef __clang_analyzer__
@@ -1620,8 +1620,8 @@ have_depth:
     default:
         if (depth != 24)
             ErrorF(
-                "Unsupported color depth requested.  Defaulting to 24bit. (depth=%d darwinDesiredDepth=%d)\n",
-                depth, darwinDesiredDepth);
+                "Unsupported color depth requested.  Defaulting to 24bit. (depth=%d xqDesiredDepth=%d)\n",
+                depth, xqDesiredDepth);
         dfb->visuals = TrueColorMask;     //LARGE_VISUALS;
         dfb->preferredCVC = TrueColor;
         dfb->depth = 24;
@@ -1660,7 +1660,7 @@ have_depth:
     dfb->pitch = 0;
     dfb->framebuffer = NULL;
 
-    DRIScreenInit(pScreen);
+    xqDRIScreenInit(pScreen);
 
     return TRUE;
 }
@@ -1685,7 +1685,7 @@ xqSetupScreen(int index, ScreenPtr pScreen)
     if (!xqFrameInit(pScreen))
         return FALSE;
 
-    if (!DRIFinishScreenInit(pScreen))
+    if (!xqDRIFinishScreenInit(pScreen))
         return FALSE;
 
     // setup cursor support

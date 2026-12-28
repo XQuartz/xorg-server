@@ -47,8 +47,8 @@ typedef void (*ClipNotifyPtr)(WindowPtr, int, int);
 
 /*
  * These functions can be wrapped by the DRI.  Each of these have
- * generic default funcs (initialized in DRICreateInfoRec) and can be
- * overridden by the driver in its [driver]DRIScreenInit function.
+ * generic default funcs (initialized in xqDRICreateInfoRec) and can be
+ * overridden by the driver in its [driver]xqDRIScreenInit function.
  */
 typedef struct {
     CopyWindowProcPtr CopyWindow;
@@ -61,69 +61,69 @@ typedef struct {
 } XQDRISurfaceNotifyArg;
 
 extern Bool
-DRIScreenInit(ScreenPtr pScreen);
+xqDRIScreenInit(ScreenPtr pScreen);
 
 extern Bool
-DRIFinishScreenInit(ScreenPtr pScreen);
+xqDRIFinishScreenInit(ScreenPtr pScreen);
 
 extern void
-DRICloseScreen(ScreenPtr pScreen);
+xqDRICloseScreen(ScreenPtr pScreen);
 
 extern Bool
-DRIExtensionInit(void);
+xqDRIExtensionInit(void);
 
 extern void
-DRIReset(void);
+xqDRIReset(void);
 
 extern Bool
-DRIQueryDirectRenderingCapable(ScreenPtr pScreen, Bool *isCapable);
+xqDRIQueryDirectRenderingCapable(ScreenPtr pScreen, Bool *isCapable);
 
 extern Bool
-DRIAuthConnection(ScreenPtr pScreen, unsigned int magic);
+xqDRIAuthConnection(ScreenPtr pScreen, unsigned int magic);
 
-extern Bool DRICreateSurface(ScreenPtr pScreen,
-                             Drawable id,
-                             DrawablePtr pDrawable,
-                             xp_client_id client_id,
-                             xp_surface_id * surface_id,
-                             unsigned int key[2],
-                             void (*notify)(void *arg, void *data),
-                             void *notify_data);
-
-extern Bool
-DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
-                  void (*notify)(void *arg,
-                                 void *data), void *notify_data);
+extern Bool xqDRICreateSurface(ScreenPtr pScreen,
+                               Drawable id,
+                               DrawablePtr pDrawable,
+                               xp_client_id client_id,
+                               xp_surface_id * surface_id,
+                               unsigned int key[2],
+                               void (*notify)(void *arg, void *data),
+                               void *notify_data);
 
 extern Bool
-DRIDrawablePrivDelete(void *pResource, XID id);
+xqDRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
+                    void (*notify)(void *arg,
+                                   void *data), void *notify_data);
+
+extern Bool
+xqDRIDrawablePrivDelete(void *pResource, XID id);
 
 extern XQDRIWrappedFuncsRec *
-DRIGetWrappedFuncs(ScreenPtr pScreen);
+xqDRIGetWrappedFuncs(ScreenPtr pScreen);
 
 extern void
-DRICopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc);
+xqDRICopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc);
 
 extern void
-DRIClipNotify(WindowPtr pWin, int dx, int dy);
+xqDRIClipNotify(WindowPtr pWin, int dx, int dy);
 
 extern void
-DRISurfaceNotify(xp_surface_id id, int kind);
+xqDRISurfaceNotify(xp_surface_id id, int kind);
 
 extern void
-DRIQueryVersion(int *majorVersion, int *minorVersion, int *patchVersion);
+xqDRIQueryVersion(int *majorVersion, int *minorVersion, int *patchVersion);
 
 extern Bool
-DRICreatePixmap(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
-                char *path,
-                size_t pathmax);
+xqDRICreatePixmap(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
+                  char *path,
+                  size_t pathmax);
 
 extern Bool
-DRIGetPixmapData(DrawablePtr pDrawable, int *width, int *height, int *pitch,
-                 int *bpp,
-                 void **ptr);
+xqDRIGetPixmapData(DrawablePtr pDrawable, int *width, int *height, int *pitch,
+                   int *bpp,
+                   void **ptr);
 
 extern void
-DRIDestroyPixmap(DrawablePtr pDrawable);
+xqDRIDestroyPixmap(DrawablePtr pDrawable);
 
 #endif

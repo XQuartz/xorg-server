@@ -77,28 +77,28 @@ static GCOps driGCOps;
 }
 
 static XQDRIGCRec *
-DRIGetGCPriv(GCPtr pGC)
+xqDRIGetGCPriv(GCPtr pGC)
 {
     return dixLookupPrivate(&pGC->devPrivates, driGCKey);
 }
 
 static void
-DRIUnwrapGC(GCPtr pGC)
+xqDRIUnwrapGC(GCPtr pGC)
 {
-    XQDRIGCRec *pGCPriv = DRIGetGCPriv(pGC);
+    XQDRIGCRec *pGCPriv = xqDRIGetGCPriv(pGC);
 
     pGC->ops = pGCPriv->originalOps;
 }
 
 static void
-DRIWrapGC(GCPtr pGC)
+xqDRIWrapGC(GCPtr pGC)
 {
     pGC->ops = &driGCOps;
 }
 
 static void
-DRISurfaceSetDrawable(DrawablePtr pDraw,
-                      XQDRISavedDrawableState *saved)
+xqDRISurfaceSetDrawable(DrawablePtr pDraw,
+                        XQDRISavedDrawableState *saved)
 {
     saved->didSave = FALSE;
 
@@ -106,8 +106,8 @@ DRISurfaceSetDrawable(DrawablePtr pDraw,
         int pitch, width, height, bpp;
         void *buffer;
 
-        if (DRIGetPixmapData(pDraw, &width, &height, &pitch, &bpp,
-                             &buffer)) {
+        if (xqDRIGetPixmapData(pDraw, &width, &height, &pitch, &bpp,
+                               &buffer)) {
             PixmapPtr pPix = (PixmapPtr)pDraw;
 
             saved->devKind = pPix->devKind;
@@ -121,8 +121,8 @@ DRISurfaceSetDrawable(DrawablePtr pDraw,
 }
 
 static void
-DRISurfaceRestoreDrawable(DrawablePtr pDraw,
-                          XQDRISavedDrawableState *saved)
+xqDRISurfaceRestoreDrawable(DrawablePtr pDraw,
+                            XQDRISavedDrawableState *saved)
 {
     PixmapPtr pPix = (PixmapPtr)pDraw;
 
@@ -134,396 +134,396 @@ DRISurfaceRestoreDrawable(DrawablePtr pDraw,
 }
 
 static void
-DRIFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
-             DDXPointPtr pptInit, int *pwidthInit,
-             int sorted)
+xqDRIFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
+               DDXPointPtr pptInit, int *pwidthInit,
+               int sorted)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->FillSpans(dst, pGC, nInit, pptInit, pwidthInit, sorted);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRISetSpans(DrawablePtr dst, GCPtr pGC, char *pSrc,
-            DDXPointPtr pptInit, int *pwidthInit,
-            int nspans, int sorted)
+xqDRISetSpans(DrawablePtr dst, GCPtr pGC, char *pSrc,
+              DDXPointPtr pptInit, int *pwidthInit,
+              int nspans, int sorted)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->SetSpans(dst, pGC, pSrc, pptInit, pwidthInit, nspans, sorted);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRIPutImage(DrawablePtr dst, GCPtr pGC,
-            int depth, int x, int y, int w, int h,
-            int leftPad, int format, char *pBits)
+xqDRIPutImage(DrawablePtr dst, GCPtr pGC,
+              int depth, int x, int y, int w, int h,
+              int leftPad, int format, char *pBits)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->PutImage(dst, pGC, depth, x, y, w, h, leftPad, format, pBits);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static RegionPtr
-DRICopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
-            int srcx, int srcy, int w, int h,
-            int dstx, int dsty)
+xqDRICopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
+              int srcx, int srcy, int w, int h,
+              int dstx, int dsty)
 {
     RegionPtr pReg;
     XQDRISavedDrawableState pSrcSaved, dstSaved;
 
-    DRISurfaceSetDrawable(pSrc, &pSrcSaved);
-    DRISurfaceSetDrawable(dst, &dstSaved);
+    xqDRISurfaceSetDrawable(pSrc, &pSrcSaved);
+    xqDRISurfaceSetDrawable(dst, &dstSaved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pReg = pGC->ops->CopyArea(pSrc, dst, pGC, srcx, srcy, w, h, dstx, dsty);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(pSrc, &pSrcSaved);
-    DRISurfaceRestoreDrawable(dst, &dstSaved);
+    xqDRISurfaceRestoreDrawable(pSrc, &pSrcSaved);
+    xqDRISurfaceRestoreDrawable(dst, &dstSaved);
 
     return pReg;
 }
 
 static RegionPtr
-DRICopyPlane(DrawablePtr pSrc, DrawablePtr dst,
-             GCPtr pGC, int srcx, int srcy,
-             int w, int h, int dstx, int dsty,
-             unsigned long plane)
+xqDRICopyPlane(DrawablePtr pSrc, DrawablePtr dst,
+               GCPtr pGC, int srcx, int srcy,
+               int w, int h, int dstx, int dsty,
+               unsigned long plane)
 {
     RegionPtr pReg;
     XQDRISavedDrawableState pSrcSaved, dstSaved;
 
-    DRISurfaceSetDrawable(pSrc, &pSrcSaved);
-    DRISurfaceSetDrawable(dst, &dstSaved);
+    xqDRISurfaceSetDrawable(pSrc, &pSrcSaved);
+    xqDRISurfaceSetDrawable(dst, &dstSaved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pReg = pGC->ops->CopyPlane(pSrc, dst, pGC, srcx, srcy, w, h, dstx, dsty,
                                plane);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(pSrc, &pSrcSaved);
-    DRISurfaceRestoreDrawable(dst, &dstSaved);
+    xqDRISurfaceRestoreDrawable(pSrc, &pSrcSaved);
+    xqDRISurfaceRestoreDrawable(dst, &dstSaved);
 
     return pReg;
 }
 
 static void
-DRIPolyPoint(DrawablePtr dst, GCPtr pGC,
-             int mode, int npt, DDXPointPtr pptInit)
+xqDRIPolyPoint(DrawablePtr dst, GCPtr pGC,
+               int mode, int npt, DDXPointPtr pptInit)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->PolyPoint(dst, pGC, mode, npt, pptInit);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRIPolylines(DrawablePtr dst, GCPtr pGC,
-             int mode, int npt, DDXPointPtr pptInit)
+xqDRIPolylines(DrawablePtr dst, GCPtr pGC,
+               int mode, int npt, DDXPointPtr pptInit)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->Polylines(dst, pGC, mode, npt, pptInit);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRIPolySegment(DrawablePtr dst, GCPtr pGC,
-               int nseg, xSegment *pSeg)
+xqDRIPolySegment(DrawablePtr dst, GCPtr pGC,
+                 int nseg, xSegment *pSeg)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->PolySegment(dst, pGC, nseg, pSeg);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRIPolyRectangle(DrawablePtr dst, GCPtr pGC,
-                 int nRects, xRectangle *pRects)
+xqDRIPolyRectangle(DrawablePtr dst, GCPtr pGC,
+                   int nRects, xRectangle *pRects)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->PolyRectangle(dst, pGC, nRects, pRects);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 static void
-DRIPolyArc(DrawablePtr dst, GCPtr pGC, int narcs, xArc *parcs)
+xqDRIPolyArc(DrawablePtr dst, GCPtr pGC, int narcs, xArc *parcs)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->PolyArc(dst, pGC, narcs, parcs);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRIFillPolygon(DrawablePtr dst, GCPtr pGC,
-               int shape, int mode, int count,
-               DDXPointPtr pptInit)
+xqDRIFillPolygon(DrawablePtr dst, GCPtr pGC,
+                 int shape, int mode, int count,
+                 DDXPointPtr pptInit)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->FillPolygon(dst, pGC, shape, mode, count, pptInit);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRIPolyFillRect(DrawablePtr dst, GCPtr pGC,
-                int nRectsInit, xRectangle *pRectsInit)
+xqDRIPolyFillRect(DrawablePtr dst, GCPtr pGC,
+                  int nRectsInit, xRectangle *pRectsInit)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->PolyFillRect(dst, pGC, nRectsInit, pRectsInit);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRIPolyFillArc(DrawablePtr dst, GCPtr pGC,
-               int narcsInit, xArc *parcsInit)
+xqDRIPolyFillArc(DrawablePtr dst, GCPtr pGC,
+                 int narcsInit, xArc *parcsInit)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->PolyFillArc(dst, pGC, narcsInit, parcsInit);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static int
-DRIPolyText8(DrawablePtr dst, GCPtr pGC,
-             int x, int y, int count, char *chars)
+xqDRIPolyText8(DrawablePtr dst, GCPtr pGC,
+               int x, int y, int count, char *chars)
 {
     int ret;
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     ret = pGC->ops->PolyText8(dst, pGC, x, y, count, chars);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 
     return ret;
 }
 
 static int
-DRIPolyText16(DrawablePtr dst, GCPtr pGC,
-              int x, int y, int count, unsigned short *chars)
+xqDRIPolyText16(DrawablePtr dst, GCPtr pGC,
+                int x, int y, int count, unsigned short *chars)
 {
     int ret;
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     ret = pGC->ops->PolyText16(dst, pGC, x, y, count, chars);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 
     return ret;
 }
 
 static void
-DRIImageText8(DrawablePtr dst, GCPtr pGC,
-              int x, int y, int count, char *chars)
+xqDRIImageText8(DrawablePtr dst, GCPtr pGC,
+                int x, int y, int count, char *chars)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->ImageText8(dst, pGC, x, y, count, chars);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRIImageText16(DrawablePtr dst, GCPtr pGC,
-               int x, int y, int count, unsigned short *chars)
+xqDRIImageText16(DrawablePtr dst, GCPtr pGC,
+                 int x, int y, int count, unsigned short *chars)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->ImageText16(dst, pGC, x, y, count, chars);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRIImageGlyphBlt(DrawablePtr dst, GCPtr pGC,
-                 int x, int y, unsigned int nglyphInit,
-                 CharInfoPtr *ppciInit, void *unused)
+xqDRIImageGlyphBlt(DrawablePtr dst, GCPtr pGC,
+                   int x, int y, unsigned int nglyphInit,
+                   CharInfoPtr *ppciInit, void *unused)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->ImageGlyphBlt(dst, pGC, x, y, nglyphInit, ppciInit, unused);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRIPolyGlyphBlt(DrawablePtr dst, GCPtr pGC,
-                int x, int y, unsigned int nglyph,
-                CharInfoPtr *ppci, void *pglyphBase)
+xqDRIPolyGlyphBlt(DrawablePtr dst, GCPtr pGC,
+                  int x, int y, unsigned int nglyph,
+                  CharInfoPtr *ppci, void *pglyphBase)
 {
     XQDRISavedDrawableState saved;
 
-    DRISurfaceSetDrawable(dst, &saved);
+    xqDRISurfaceSetDrawable(dst, &saved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->PolyGlyphBlt(dst, pGC, x, y, nglyph, ppci, pglyphBase);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(dst, &saved);
+    xqDRISurfaceRestoreDrawable(dst, &saved);
 }
 
 static void
-DRIPushPixels(GCPtr pGC, PixmapPtr pBitMap, DrawablePtr dst,
-              int dx, int dy, int xOrg, int yOrg)
+xqDRIPushPixels(GCPtr pGC, PixmapPtr pBitMap, DrawablePtr dst,
+                int dx, int dy, int xOrg, int yOrg)
 {
     XQDRISavedDrawableState bitMapSaved, dstSaved;
 
-    DRISurfaceSetDrawable(&pBitMap->drawable, &bitMapSaved);
-    DRISurfaceSetDrawable(dst, &dstSaved);
+    xqDRISurfaceSetDrawable(&pBitMap->drawable, &bitMapSaved);
+    xqDRISurfaceSetDrawable(dst, &dstSaved);
 
-    DRIUnwrapGC(pGC);
+    xqDRIUnwrapGC(pGC);
 
     pGC->ops->PushPixels(pGC, pBitMap, dst, dx, dy, xOrg, yOrg);
 
-    DRIWrapGC(pGC);
+    xqDRIWrapGC(pGC);
 
-    DRISurfaceRestoreDrawable(&pBitMap->drawable, &bitMapSaved);
-    DRISurfaceRestoreDrawable(dst, &dstSaved);
+    xqDRISurfaceRestoreDrawable(&pBitMap->drawable, &bitMapSaved);
+    xqDRISurfaceRestoreDrawable(dst, &dstSaved);
 }
 
 static GCOps driGCOps = {
-    DRIFillSpans,
-    DRISetSpans,
-    DRIPutImage,
-    DRICopyArea,
-    DRICopyPlane,
-    DRIPolyPoint,
-    DRIPolylines,
-    DRIPolySegment,
-    DRIPolyRectangle,
-    DRIPolyArc,
-    DRIFillPolygon,
-    DRIPolyFillRect,
-    DRIPolyFillArc,
-    DRIPolyText8,
-    DRIPolyText16,
-    DRIImageText8,
-    DRIImageText16,
-    DRIImageGlyphBlt,
-    DRIPolyGlyphBlt,
-    DRIPushPixels
+    xqDRIFillSpans,
+    xqDRISetSpans,
+    xqDRIPutImage,
+    xqDRICopyArea,
+    xqDRICopyPlane,
+    xqDRIPolyPoint,
+    xqDRIPolylines,
+    xqDRIPolySegment,
+    xqDRIPolyRectangle,
+    xqDRIPolyArc,
+    xqDRIFillPolygon,
+    xqDRIPolyFillRect,
+    xqDRIPolyFillArc,
+    xqDRIPolyText8,
+    xqDRIPolyText16,
+    xqDRIImageText8,
+    xqDRIImageText16,
+    xqDRIImageGlyphBlt,
+    xqDRIPolyGlyphBlt,
+    xqDRIPushPixels
 };
 
 static Bool
-DRICreateGC(GCPtr pGC)
+xqDRICreateGC(GCPtr pGC)
 {
     ScreenPtr pScreen = pGC->pScreen;
     XQDRIWrapScreenRec *pScreenPriv;
@@ -532,7 +532,7 @@ DRICreateGC(GCPtr pGC)
 
     pScreenPriv = dixLookupPrivate(&pScreen->devPrivates, driWrapScreenKey);
 
-    pGCPriv = DRIGetGCPriv(pGC);
+    pGCPriv = xqDRIGetGCPriv(pGC);
 
     unwrap(pScreenPriv, pScreen, CreateGC);
     ret = pScreen->CreateGC(pGC);
@@ -542,14 +542,14 @@ DRICreateGC(GCPtr pGC)
         pGC->ops = &driGCOps;
     }
 
-    wrap(pScreenPriv, pScreen, CreateGC, DRICreateGC);
+    wrap(pScreenPriv, pScreen, CreateGC, xqDRICreateGC);
 
     return ret;
 }
 
 /* Return false if an error occurred. */
 Bool
-DRIWrapInit(ScreenPtr pScreen)
+xqDRIWrapInit(ScreenPtr pScreen)
 {
     XQDRIWrapScreenRec *pScreenPriv;
 
@@ -563,7 +563,7 @@ DRIWrapInit(ScreenPtr pScreen)
     pScreenPriv = dixGetPrivateAddr(&pScreen->devPrivates,
                                     &driWrapScreenKeyRec);
     pScreenPriv->CreateGC = pScreen->CreateGC;
-    pScreen->CreateGC = DRICreateGC;
+    pScreen->CreateGC = xqDRICreateGC;
 
     return TRUE;
 }

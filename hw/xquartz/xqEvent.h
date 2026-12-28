@@ -33,6 +33,6 @@
 #include "inputstr.h"
 
 Bool
-xqEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
+xqDDXEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
 
 #endif

@@ -46,58 +46,58 @@
 
 // From darwin.c
 void
-DarwinPrintBanner(void);
+xqPrintBanner(void);
 int
-DarwinParseModifierList(const char *constmodifiers, int separatelr);
+xqParseModifierList(const char *constmodifiers, int separatelr);
 void
-DarwinAdjustScreenOrigins(ScreenInfo *pScreenInfo);
+xqAdjustScreenOrigins(ScreenInfo *pScreenInfo);
 
 #define XQ_FRAMEBUFFER_PRIV(pScreen) ((XQFramebufferPtr) \
                                       dixLookupPrivate(&pScreen->devPrivates, \
-                                                       darwinScreenKey))
+                                                       xqFramebufferKey))
 
 /*
  * Global variables from darwin.c
  */
-extern DevPrivateKeyRec darwinScreenKeyRec;
-#define darwinScreenKey (&darwinScreenKeyRec)
-extern int darwinScreensFound;
-extern io_connect_t darwinParamConnect;
-extern int darwinEventReadFD;
-extern int darwinEventWriteFD;
-extern DeviceIntPtr darwinPointer;
-extern DeviceIntPtr darwinTabletCursor;
-extern DeviceIntPtr darwinTabletStylus;
-extern DeviceIntPtr darwinTabletEraser;
-extern DeviceIntPtr darwinKeyboard;
+extern DevPrivateKeyRec xqFramebufferKeyRec;
+#define xqFramebufferKey (&xqFramebufferKeyRec)
+extern int xqScreensFound;
+extern io_connect_t xqParamConnect;
+extern int xqEventReadFD;
+extern int xqEventWriteFD;
+extern DeviceIntPtr xqPointer;
+extern DeviceIntPtr xqTabletCursor;
+extern DeviceIntPtr xqTabletStylus;
+extern DeviceIntPtr xqTabletEraser;
+extern DeviceIntPtr xqKeyboard;
 
 // User preferences
-extern int darwinFakeButtons;
-extern int darwinFakeMouse2Mask;
-extern int darwinFakeMouse3Mask;
-extern unsigned int darwinAppKitModMask;
-extern unsigned int windowItemModMask;
-extern int darwinSyncKeymap;
-extern int darwinDesiredDepth;
+extern int xqFakeButtons;
+extern int xqFakeMouse2Mask;
+extern int xqFakeMouse3Mask;
+extern unsigned int xqAppKitModMask;
+extern unsigned int xqWindowItemModMask;
+extern int xqSyncKeymap;
+extern int xqDesiredDepth;
 
 // location of X11's (0,0) point in global screen coordinates
-extern int darwinMainScreenX;
-extern int darwinMainScreenY;
+extern int xqMainScreenX;
+extern int xqMainScreenY;
 
 // bundle-main.c
 extern char *bundle_id_prefix;
 
 _X_ATTRIBUTE_PRINTF(6, 7)
 extern void
-xq_asl_log(int level, const char *subsystem, const char *file,
-           const char *function, int line, const char *fmt,
-           ...);
+xqASLLog(int level, const char *subsystem, const char *file,
+         const char *function, int line, const char *fmt,
+         ...);
 
-#define XQ_ASL_LOG(level, subsystem, msg, args ...) xq_asl_log(level, subsystem, \
-                                                               __FILE__, \
-                                                               __FUNCTION__, \
-                                                               __LINE__, msg, \
-                                                               ## args)
+#define XQ_ASL_LOG(level, subsystem, msg, args ...) xqASLLog(level, subsystem, \
+                                                             __FILE__, \
+                                                             __FUNCTION__, \
+                                                             __LINE__, msg, \
+                                                             ## args)
 #define XQ_DEBUG_LOG(msg, args ...)                 XQ_ASL_LOG(ASL_LEVEL_DEBUG, \
                                                                "XQuartz", msg, \
                                                                ## args)
@@ -127,21 +127,21 @@ xqResumeXCursor(ScreenPtr pScreen);
 void
 AppleDRIExtensionInit(void);
 
-extern Bool XQuartzFullscreenVisible; /* Are the windows visible (predicated on !rootless) */
-extern Bool XQuartzServerVisible;     /* Is the server visible ... TODO: Refactor to "active" */
-extern Bool XQuartzEnableKeyEquivalents;
-extern Bool XQuartzRootlessDefault;  /* Is our default mode rootless? */
-extern Bool XQuartzIsRootless;       /* Is our current mode rootless (or FS)? */
-extern Bool XQuartzFullscreenMenu;   /* Show the menu bar (autohide) while in FS */
-extern Bool XQuartzFullscreenDisableHotkeys;
-extern Bool XQuartzOptionSendsAlt;   /* Alt or Mode_switch? */
+extern Bool xqFullscreenVisible; /* Are the windows visible (predicated on !rootless) */
+extern Bool xqServerVisible;     /* Is the server visible ... TODO: Refactor to "active" */
+extern Bool xqEnableKeyEquivalents;
+extern Bool xqRootlessDefault;  /* Is our default mode rootless? */
+extern Bool xqIsRootless;       /* Is our current mode rootless (or FS)? */
+extern Bool xqFullscreenMenu;   /* Show the menu bar (autohide) while in FS */
+extern Bool xqFullscreenDisableHotkeys;
+extern Bool xqOptionSendsAlt;   /* Alt or Mode_switch? */
 
-extern int32_t XQuartzShieldingWindowLevel; /* CGShieldingWindowLevel() or 0 */
+extern int32_t xqShieldingWindowLevel; /* CGShieldingWindowLevel() or 0 */
 
 // Other shared data
 extern DevPrivateKeyRec xqRandRScreenKeyRec;
 #define xqRandRScreenKey (&xqRandRScreenKeyRec)
-extern int aquaMenuBarHeight;
+extern int xqMenuBarHeight;
 
 Bool
 xqAddScreen(int index, ScreenPtr pScreen);
@@ -171,6 +171,6 @@ void
 xqShowFullscreen(Bool state);
 
 int
-server_main(int argc, char **argv, char **envp);
+xqServerMain(int argc, char **argv, char **envp);
 
 #endif  /* _DARWIN_H */

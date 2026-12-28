@@ -63,9 +63,9 @@
 
 /* From darwinEvents.c ... but don't want to pull in all the server cruft */
 void
-DarwinListenOnOpenFD(int fd);
+xqListenOnOpenFD(int fd);
 
-extern aslclient aslc;
+extern aslclient xqASLClient;
 
 /* Ditto, from os/log.c */
 extern void
@@ -106,7 +106,7 @@ static char *server_bootstrap_name = NULL;
 
 /* This is in xqStartup.c */
 int
-server_main(int argc, char **argv, char **envp);
+xqServerMain(int argc, char **argv, char **envp);
 
 static int
 execute(const char *command);
@@ -257,9 +257,9 @@ socket_handoff(socket_handoff_t *handoff_data)
     free(handoff_data);
 
     ErrorF(
-        "X11.app Handing off fd to server thread via DarwinListenOnOpenFD(%d)\n",
+        "X11.app Handing off fd to server thread via xqListenOnOpenFD(%d)\n",
         launchd_fd);
-    DarwinListenOnOpenFD(launchd_fd);
+    xqListenOnOpenFD(launchd_fd);
 
 }
 
@@ -400,7 +400,7 @@ do_start_x11_server(mach_port_t port, string_array_t argv,
     }
     _envp[envpCnt] = NULL;
 
-    if (server_main(argvCnt, _argv, _envp) == 0)
+    if (xqServerMain(argvCnt, _argv, _envp) == 0)
         return KERN_SUCCESS;
     else
         return KERN_FAILURE;
@@ -520,14 +520,14 @@ setup_console_redirect(const char *bundle_id)
     if (strcmp(asl_facility + strlen(asl_facility) - 4, ".X11") == 0)
         asl_facility[strlen(asl_facility) - 4] = '\0';
 
-    assert(aslc = asl_open(asl_sender, asl_facility, ASL_OPT_NO_DELAY));
+    assert(xqASLClient = asl_open(asl_sender, asl_facility, ASL_OPT_NO_DELAY));
     free(asl_sender);
     free(asl_facility);
 
-    asl_set_filter(aslc, ASL_FILTER_MASK_UPTO(ASL_LEVEL_WARNING));
+    asl_set_filter(xqASLClient, ASL_FILTER_MASK_UPTO(ASL_LEVEL_WARNING));
 
-    asl_log_descriptor(aslc, NULL, ASL_LEVEL_INFO, STDOUT_FILENO, ASL_LOG_DESCRIPTOR_WRITE);
-    asl_log_descriptor(aslc, NULL, ASL_LEVEL_NOTICE, STDERR_FILENO, ASL_LOG_DESCRIPTOR_WRITE);
+    asl_log_descriptor(xqASLClient, NULL, ASL_LEVEL_INFO, STDOUT_FILENO, ASL_LOG_DESCRIPTOR_WRITE);
+    asl_log_descriptor(xqASLClient, NULL, ASL_LEVEL_NOTICE, STDERR_FILENO, ASL_LOG_DESCRIPTOR_WRITE);
 }
 
 static void

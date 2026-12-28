@@ -48,7 +48,7 @@
 #define APPLE_DRI_PATCH_VERSION 0
 
 typedef struct _AppleDRIQueryVersion {
-    CARD8 reqType;               /* always DRIReqCode */
+    CARD8 reqType;               /* always xqDRIReqCode */
     CARD8 driReqType;            /* always X_DRIQueryVersion */
     CARD16 length;
 } xAppleDRIQueryVersionReq;
@@ -70,7 +70,7 @@ typedef struct {
 #define sz_xAppleDRIQueryVersionReply 32
 
 typedef struct _AppleDRIQueryDirectRenderingCapable {
-    CARD8 reqType;               /* always DRIReqCode */
+    CARD8 reqType;               /* always xqDRIReqCode */
     CARD8 driReqType;            /* X_DRIQueryDirectRenderingCapable */
     CARD16 length;
     CARD32 screen;
@@ -95,7 +95,7 @@ typedef struct {
 #define sz_xAppleDRIQueryDirectRenderingCapableReply 32
 
 typedef struct _AppleDRIAuthConnection {
-    CARD8 reqType;               /* always DRIReqCode */
+    CARD8 reqType;               /* always xqDRIReqCode */
     CARD8 driReqType;            /* always X_DRICloseConnection */
     CARD16 length;
     CARD32 screen;
@@ -118,7 +118,7 @@ typedef struct {
 #define zx_xAppleDRIAuthConnectionReply 32
 
 typedef struct _AppleDRICreateSurface {
-    CARD8 reqType;               /* always DRIReqCode */
+    CARD8 reqType;               /* always xqDRIReqCode */
     CARD8 driReqType;            /* always X_DRICreateSurface */
     CARD16 length;
     CARD32 screen;
@@ -142,7 +142,7 @@ typedef struct {
 #define sz_xAppleDRICreateSurfaceReply 32
 
 typedef struct _AppleDRIDestroySurface {
-    CARD8 reqType;               /* always DRIReqCode */
+    CARD8 reqType;               /* always xqDRIReqCode */
     CARD8 driReqType;            /* always X_DRIDestroySurface */
     CARD16 length;
     CARD32 screen;

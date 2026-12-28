@@ -36,10 +36,10 @@
  * overlong forms, surrogates and values above U+10FFFF.
  */
 size_t
-UTF8SequenceLength(const unsigned char *s, size_t len);
+xqUTF8SequenceLength(const unsigned char *s, size_t len);
 
 /* Returns TRUE if all len bytes at s are valid UTF-8. */
 Bool
-UTF8IsValid(const unsigned char *s, size_t len);
+xqUTF8IsValid(const unsigned char *s, size_t len);
 
 #endif /* UTF8_SUPPORT_H */

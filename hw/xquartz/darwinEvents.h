@@ -32,27 +32,27 @@
 #define XQ_VALUATOR_LIMIT (1 << 16)
 
 Bool
-DarwinEQInit(void);
+xqEQInit(void);
 void
-DarwinEQFini(void);
+xqEQFini(void);
 void
-DarwinInputReleaseButtonsAndKeys(DeviceIntPtr pDev);
+xqInputReleaseButtonsAndKeys(DeviceIntPtr pDev);
 void
-DarwinSendTabletEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
-                       double pointer_x, double pointer_y, double pressure,
-                       double tilt_x, double tilt_y);
+xqSendTabletEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
+                   double pointer_x, double pointer_y, double pressure,
+                   double tilt_x, double tilt_y);
 void
-DarwinSendPointerEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
-                        double pointer_x, double pointer_y,
-                        double pointer_dx, double pointer_dy);
+xqSendPointerEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
+                    double pointer_x, double pointer_y,
+                    double pointer_dx, double pointer_dy);
 void
-DarwinSendKeyboardEvents(int ev_type, int keycode);
+xqSendKeyboardEvents(int ev_type, int keycode);
 void
-DarwinSendScrollEvents(double scroll_x, double scroll_y);
+xqSendScrollEvents(double scroll_x, double scroll_y);
 void
-DarwinUpdateModKeys(int flags);
+xqUpdateModKeys(int flags);
 void
-DarwinListenOnOpenFD(int fd);
+xqListenOnOpenFD(int fd);
 
 /*
  * Subtypes for the ET_XQuartz event type
@@ -86,17 +86,17 @@ enum {
 
 /* Send one of the above events to the server thread. */
 void
-DarwinSendDDXEvent(int type, int argc, ...);
+xqSendDDXEvent(int type, int argc, ...);
 
 /* A mask of the modifiers that are in our X11 keyboard layout:
  * (Fn for example is just useful for 3button mouse emulation) */
-extern int darwin_all_modifier_mask;
+extern int xqAllModifierMask;
 
 /* A mask of the modifiers that are in our X11 keyboard layout:
  * (Fn for example is just useful for 3button mouse emulation) */
-extern int darwin_x11_modifier_mask;
+extern int xqX11ModifierMask;
 
 /* The current state of the above listed modifiers */
-extern int darwin_all_modifier_flags;
+extern int xqAllModifierFlags;
 
 #endif  /* _DARWIN_EVENTS_H */

@@ -63,10 +63,10 @@ xpbproxy_run(void);
 
 #include <dispatch/dispatch.h>
 
-static dispatch_queue_t eventTranslationQueue;
+static dispatch_queue_t xqEventTranslationQueue;
 
 /*
- * Set aquaMenuBarHeight to the height of the menu bar on the primary screen.  The height is 0 when the menu bar
+ * Set xqMenuBarHeight to the height of the menu bar on the primary screen.  The height is 0 when the menu bar
  * auto-hides.  NSMenu.menuBarHeight reports the height of a visible bar even when the bar is hidden, so measure the
  * top inset of the visibleFrame instead.  The measurement is valid only while we do not hide the bar ourselves.
  * Call this on the main thread.  If notify is true and the height changed, tell the server thread.
@@ -82,12 +82,12 @@ RefreshMenuBarHeight(BOOL notify)
         return;
 
     const int height = MAX(0, lround(NSHeight(primaryScreen.frame) - NSMaxY(primaryScreen.visibleFrame)));
-    if (height == aquaMenuBarHeight)
+    if (height == xqMenuBarHeight)
         return;
 
-    aquaMenuBarHeight = height;
+    xqMenuBarHeight = height;
     if (notify)
-        DarwinSendDDXEvent(XQEventDisplayChanged, 0);
+        xqSendDDXEvent(XQEventDisplayChanged, 0);
 }
 
 #ifndef __has_feature
@@ -114,9 +114,9 @@ static TISInputSourceRef last_key_layout;
 /* This preference is only tested on Lion or later as it's not relevant to
  * earlier OS versions.
  */
-Bool XQuartzScrollInDeviceDirection = FALSE;
+Bool xqScrollInDeviceDirection = FALSE;
 
-extern int darwinFakeButtons;
+extern int xqFakeButtons;
 
 /* Store the mouse location while in the background, and update X11's pointer
  * location when we become the foreground application
@@ -124,7 +124,7 @@ extern int darwinFakeButtons;
 static NSPoint bgMouseLocation;
 static BOOL bgMouseLocationUpdated = FALSE;
 
-X11Application *X11App;
+X11Application *xqApp;
 
 #define ALL_KEY_MASKS (NSShiftKeyMask | NSControlKeyMask | \
                        NSAlternateKeyMask | NSCommandKeyMask)
@@ -266,30 +266,30 @@ struct message_struct {
     XQ_DEBUG_LOG("state=%d, x_active=%d, \n", state, x_active);
     if (state) {
         if (bgMouseLocationUpdated) {
-            DarwinSendPointerEvents(darwinPointer, MotionNotify, 0,
-                                    bgMouseLocation.x, bgMouseLocation.y,
-                                    0.0, 0.0);
+            xqSendPointerEvents(xqPointer, MotionNotify, 0,
+                                bgMouseLocation.x, bgMouseLocation.y,
+                                0.0, 0.0);
             bgMouseLocationUpdated = FALSE;
         }
-        DarwinSendDDXEvent(XQEventActivate, 0);
+        xqSendDDXEvent(XQEventActivate, 0);
 
         /* Clicking an X11 window activates X11 without posting
          * NSApplicationDidBecomeActiveNotification.
          */
-        DarwinSendDDXEvent(XQEventReloadKeyRepeat, 0);
+        xqSendDDXEvent(XQEventReloadKeyRepeat, 0);
     }
     else {
 
-        if (darwin_all_modifier_flags)
-            DarwinUpdateModKeys(0);
+        if (xqAllModifierFlags)
+            xqUpdateModKeys(0);
 
-        DarwinInputReleaseButtonsAndKeys(darwinKeyboard);
-        DarwinInputReleaseButtonsAndKeys(darwinPointer);
-        DarwinInputReleaseButtonsAndKeys(darwinTabletCursor);
-        DarwinInputReleaseButtonsAndKeys(darwinTabletStylus);
-        DarwinInputReleaseButtonsAndKeys(darwinTabletEraser);
+        xqInputReleaseButtonsAndKeys(xqKeyboard);
+        xqInputReleaseButtonsAndKeys(xqPointer);
+        xqInputReleaseButtonsAndKeys(xqTabletCursor);
+        xqInputReleaseButtonsAndKeys(xqTabletStylus);
+        xqInputReleaseButtonsAndKeys(xqTabletEraser);
 
-        DarwinSendDDXEvent(XQEventDeactivate, 0);
+        xqSendDDXEvent(XQEventDeactivate, 0);
     }
 
     self.x_active = state;
@@ -315,7 +315,7 @@ struct message_struct {
      * leaves that process with no screen parameter notifications at all and
      * a permanently stale [NSScreen visibleFrame].
      */
-    DarwinSendDDXEvent(XQEventDisplayChanged, 0);
+    xqSendDDXEvent(XQEventDisplayChanged, 0);
 }
 
 /* macOS posts no notification when key repeat settings change. Switching to
@@ -323,7 +323,7 @@ struct message_struct {
  */
 - (void) reload_key_repeat:(NSNotification *)notification
 {
-    DarwinSendDDXEvent(XQEventReloadKeyRepeat, 0);
+    xqSendDDXEvent(XQEventReloadKeyRepeat, 0);
 }
 
 - (void) sendEvent:(NSEvent *)e
@@ -331,7 +331,7 @@ struct message_struct {
     /* Don't try sending to X if we haven't initialized.  This can happen if AppKit takes over
      * (eg: uncaught exception) early in launch.
      */
-    if (!eventTranslationQueue) {
+    if (!xqEventTranslationQueue) {
         [super sendEvent:e];
         return;
     }
@@ -435,36 +435,36 @@ struct message_struct {
                 /* Before that though, see if there are any global
                  * shortcuts bound to it. */
 
-                if (darwinAppKitModMask &[e modifierFlags]) {
+                if (xqAppKitModMask &[e modifierFlags]) {
                     /* Override to force sending to Appkit */
                     swallow_keycode = [e keyCode];
                     do_swallow = YES;
                     for_x = NO;
-                } else if (XQuartzEnableKeyEquivalents &&
-                         xp_is_symbolic_hotkey_event([e eventRef])) {
+                } else if (xqEnableKeyEquivalents &&
+                           xp_is_symbolic_hotkey_event([e eventRef])) {
                     swallow_keycode = [e keyCode];
                     do_swallow = YES;
                     for_x = NO;
                 }
-                else if (XQuartzEnableKeyEquivalents &&
+                else if (xqEnableKeyEquivalents &&
                          [[self mainMenu] performKeyEquivalent:e]) {
                     swallow_keycode = [e keyCode];
                     do_swallow = YES;
                     for_appkit = NO;
                     for_x = NO;
                 }
-                else if (!XQuartzIsRootless
+                else if (!xqIsRootless
                          && ([e modifierFlags] & ALL_KEY_MASKS) ==
                          (NSCommandKeyMask | NSAlternateKeyMask)
                          && ([e keyCode] == 0 /*a*/ || [e keyCode] ==
                              53 /*Esc*/)) {
                     /* We have this here to force processing fullscreen
-                     * toggle even if XQuartzEnableKeyEquivalents is disabled */
+                     * toggle even if xqEnableKeyEquivalents is disabled */
                     swallow_keycode = [e keyCode];
                     do_swallow = YES;
                     for_x = NO;
                     for_appkit = NO;
-                    DarwinSendDDXEvent(XQEventToggleFullscreen, 0);
+                    xqSendDDXEvent(XQEventToggleFullscreen, 0);
                 }
                 else {
                     /* No kit window is focused, so send it to X. */
@@ -533,13 +533,13 @@ struct message_struct {
                  *       none active.
                  */
                 if ([e data2] & 0x10) {         // 0x10 (bfCPSOrderAllWindowsForward) is set when we use cmd-tab or the dock icon
-                    DarwinSendDDXEvent(XQEventBringAllToFront, 1, order_all_windows);
+                    xqSendDDXEvent(XQEventBringAllToFront, 1, order_all_windows);
                 }
             }
             break;
 
         case 18:         /* ApplicationDidReactivate */
-            if (XQuartzFullscreenVisible) for_appkit = NO;
+            if (xqFullscreenVisible) for_appkit = NO;
             break;
 
         case NSApplicationDeactivatedEventType:
@@ -561,7 +561,7 @@ struct message_struct {
     }
 
     if (for_x) {
-        dispatch_async(eventTranslationQueue, ^{
+        dispatch_async(xqEventTranslationQueue, ^{
             [self sendX11NSEvent:e];
         });
     }
@@ -642,7 +642,7 @@ x11_front_window_id(void)
         SetSystemUIMode(kUIModeNormal, 0);
     else
         SetSystemUIMode(kUIModeAllHidden,
-                        XQuartzFullscreenMenu ? kUIOptionAutoShowMenuBar : 0);                   // kUIModeAllSuppressed or kUIOptionAutoShowMenuBar can be used to allow "mouse-activation"
+                        xqFullscreenMenu ? kUIOptionAutoShowMenuBar : 0);                   // kUIModeAllSuppressed or kUIOptionAutoShowMenuBar can be used to allow "mouse-activation"
 
     RefreshMenuBarHeight(YES);
 }
@@ -657,38 +657,38 @@ x11_front_window_id(void)
 {
     NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
 
-    XQuartzRootlessDefault = [defaults boolForKey:XQPrefKeyRootless];
-    XQuartzFullscreenMenu = [defaults boolForKey:XQPrefKeyFullscreenMenu];
-    XQuartzFullscreenDisableHotkeys = ![defaults boolForKey:XQPrefKeyFullscreenHotkeys];
+    xqRootlessDefault = [defaults boolForKey:XQPrefKeyRootless];
+    xqFullscreenMenu = [defaults boolForKey:XQPrefKeyFullscreenMenu];
+    xqFullscreenDisableHotkeys = ![defaults boolForKey:XQPrefKeyFullscreenHotkeys];
 
-    darwinFakeButtons = [defaults boolForKey:XQPrefKeyFakeButtons];
-    XQuartzOptionSendsAlt = [defaults boolForKey:XQPrefKeyOptionSendsAlt];
+    xqFakeButtons = [defaults boolForKey:XQPrefKeyFakeButtons];
+    xqOptionSendsAlt = [defaults boolForKey:XQPrefKeyOptionSendsAlt];
 
-    if (darwinFakeButtons) {
+    if (xqFakeButtons) {
         NSString * const fake2 = [defaults stringForKey:XQPrefKeyFakeButton2];
         if (fake2) {
-            darwinFakeMouse2Mask = DarwinParseModifierList(fake2.UTF8String, TRUE);
+            xqFakeMouse2Mask = xqParseModifierList(fake2.UTF8String, TRUE);
         }
 
         NSString * const fake3 = [defaults stringForKey:XQPrefKeyFakeButton3];
         if (fake3) {
-            darwinFakeMouse3Mask = DarwinParseModifierList(fake3.UTF8String, TRUE);
+            xqFakeMouse3Mask = xqParseModifierList(fake3.UTF8String, TRUE);
         }
     }
 
     NSString * const appKitModifiers = [defaults stringForKey:XQPrefKeyAppKitModifiers];
     if (appKitModifiers) {
-        darwinAppKitModMask = DarwinParseModifierList(appKitModifiers.UTF8String, TRUE);
+        xqAppKitModMask = xqParseModifierList(appKitModifiers.UTF8String, TRUE);
     }
 
     NSString * const windowItemModifiers = [defaults stringForKey:XQPrefKeyWindowItemModifiers];
     if (windowItemModifiers) {
-        windowItemModMask = DarwinParseModifierList(windowItemModifiers.UTF8String, FALSE);
+        xqWindowItemModMask = xqParseModifierList(windowItemModifiers.UTF8String, FALSE);
     }
 
-    XQuartzEnableKeyEquivalents = [defaults boolForKey:XQPrefKeyKeyEquivs];
+    xqEnableKeyEquivalents = [defaults boolForKey:XQPrefKeyKeyEquivs];
 
-    darwinSyncKeymap = [defaults boolForKey:XQPrefKeySyncKeymap];
+    xqSyncKeymap = [defaults boolForKey:XQPrefKeySyncKeymap];
 
     /* OS X 10.8 removed 15-bit backing stores, so depth 15 cannot work.
      * Use the registered default (From Display).
@@ -697,12 +697,12 @@ x11_front_window_id(void)
         [defaults removeObjectForKey:XQPrefKeyDepth];
     }
 
-    darwinDesiredDepth = [defaults integerForKey:XQPrefKeyDepth];
+    xqDesiredDepth = [defaults integerForKey:XQPrefKeyDepth];
 
     noTestExtensions = ![defaults boolForKey:XQPrefKeyTESTExtension];
     noRenderExtension = ![defaults boolForKey:XQPrefKeyRENDERExtension];
 
-    XQuartzScrollInDeviceDirection = [defaults boolForKey:XQPrefKeyScrollInDeviceDirection];
+    xqScrollInDeviceDirection = [defaults boolForKey:XQPrefKeyScrollInDeviceDirection];
 }
 
 #pragma mark User attention
@@ -822,7 +822,7 @@ force_quit_title(NSString *title)
         [self activateX:YES];
 
     if (kind >= 0)
-        DarwinSendDDXEvent(XQEventControllerNotify, 2, kind, (uint32_t)xid);
+        xqSendDDXEvent(XQEventControllerNotify, 2, kind, (uint32_t)xid);
 }
 
 - (void) force_quit_button:(NSButton *)sender
@@ -845,7 +845,7 @@ force_quit_title(NSString *title)
 
     /* The window manager has no alert to wait for, so it learns at once that this offer ends. */
     if (self.force_quit_alert != nil) {
-        DarwinSendDDXEvent(XQEventControllerNotify, 2, AppleWMForceQuitDeclined, (uint32_t)xid);
+        xqSendDDXEvent(XQEventControllerNotify, 2, AppleWMForceQuitDeclined, (uint32_t)xid);
         return;
     }
 
@@ -897,8 +897,8 @@ force_quit_title(NSString *title)
      * user types in. Rooted X11 windows sit at levels up to 23 unless RandR captures the display.
      */
     [alert layout];
-    alert.window.level = XQuartzIsRootless ? NSModalPanelWindowLevel
-                                           : MAX(NSMainMenuWindowLevel + 1, XQuartzShieldingWindowLevel + 2);
+    alert.window.level = xqIsRootless ? NSModalPanelWindowLevel
+                                           : MAX(NSMainMenuWindowLevel + 1, xqShieldingWindowLevel + 2);
     alert.window.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace |
                                       NSWindowCollectionBehaviorFullScreenAuxiliary;
     if ([alert.window isKindOfClass:[NSPanel class]]) {
@@ -1061,15 +1061,15 @@ force_quit_title(NSString *title)
 /* This will end up at the end of the responder chain. */
 - (void) copy:sender
 {
-    DarwinSendDDXEvent(XQEventPasteboardNotify, 1,
-                       AppleWMCopyToPasteboard);
+    xqSendDDXEvent(XQEventPasteboardNotify, 1,
+                   AppleWMCopyToPasteboard);
 }
 
 @end
 
 void
-X11ApplicationSetWindowMenu(int nitems, const char **items,
-                            const char *shortcuts)
+xqAppSetWindowMenu(int nitems, const char **items,
+                   const char *shortcuts)
 {
     @autoreleasepool {
         NSMutableArray <NSArray <NSString *> *> * const allMenuItems = [NSMutableArray array];
@@ -1088,86 +1088,86 @@ X11ApplicationSetWindowMenu(int nitems, const char **items,
         }
 
         dispatch_async(dispatch_get_main_queue(), ^{
-            [X11App.controller set_window_menu:allMenuItems];
+            [xqApp.controller set_window_menu:allMenuItems];
         });
     }
 }
 
 void
-X11ApplicationSetWindowMenuCheck(int idx)
+xqAppSetWindowMenuCheck(int idx)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
-        [X11App.controller set_window_menu_check:@(idx)];
+        [xqApp.controller set_window_menu_check:@(idx)];
     });
 }
 
 void
-X11ApplicationSetFrontProcess(void)
+xqAppSetFrontProcess(void)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
-        [X11App set_front_process:nil];
+        [xqApp set_front_process:nil];
     });
 }
 
 void
-X11ApplicationSetCanQuit(int state)
+xqAppSetCanQuit(int state)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
-        X11App.controller.can_quit = !!state;
+        xqApp.controller.can_quit = !!state;
     });
 }
 
 void
-X11ApplicationSetUserAttention(int level)
+xqAppSetUserAttention(int level)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
-        [X11App set_user_attention:level];
+        [xqApp set_user_attention:level];
     });
 }
 
 void
-X11ApplicationOfferForceQuit(unsigned long xid, unsigned int flags, const char *title, unsigned int title_length,
-                             int owner)
+xqAppOfferForceQuit(unsigned long xid, unsigned int flags, const char *title, unsigned int title_length,
+                    int owner)
 {
     NSString *string = [[NSString alloc] initWithBytes:title length:title_length encoding:NSUTF8StringEncoding];
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        [X11App offer_force_quit:xid flags:flags title:string owner:owner];
+        [xqApp offer_force_quit:xid flags:flags title:string owner:owner];
         [string release];
     });
 }
 
 void
-X11ApplicationCancelForceQuit(unsigned long xid, int owner)
+xqAppCancelForceQuit(unsigned long xid, int owner)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
-        [X11App cancel_force_quit:xid owner:owner];
+        [xqApp cancel_force_quit:xid owner:owner];
     });
 }
 
 void
-X11ApplicationServerReady(void)
+xqAppServerReady(void)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
-        [X11App.controller server_ready];
+        [xqApp.controller server_ready];
     });
 }
 
 void
-X11ApplicationShowHideMenubar(int state)
+xqAppShowHideMenubar(int state)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
-        [X11App show_hide_menubar:@(state)];
+        [xqApp show_hide_menubar:@(state)];
     });
 }
 
 void
-X11ApplicationLaunchClient(const char *cmd)
+xqAppLaunchClient(const char *cmd)
 {
     @autoreleasepool {
         NSString *string = @(cmd);
         dispatch_async(dispatch_get_main_queue(), ^{
-            [X11App launch_client:string];
+            [xqApp launch_client:string];
         });
     }
 }
@@ -1175,14 +1175,14 @@ X11ApplicationLaunchClient(const char *cmd)
 static _Atomic unsigned accessibility_snapshot_serial;
 
 void
-X11ApplicationSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *states)
+xqAppSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *states)
 {
     /* Each snapshot is complete, so the main thread takes only the newest one that is queued. */
     unsigned const serial = atomic_fetch_add(&accessibility_snapshot_serial, 1) + 1;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (serial != atomic_load(&accessibility_snapshot_serial))
             return;
-        [X11App update_accessibility_windows:states];
+        [xqApp update_accessibility_windows:states];
     });
 }
 
@@ -1191,13 +1191,13 @@ X11ApplicationSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *st
  * mode until we notify the user about how to get out if the X11 client crashes.
  */
 Bool
-X11ApplicationCanEnterRandR(void)
+xqAppCanEnterRandR(void)
 {
     NSString *title, *msg;
     NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
 
     if ([defaults boolForKey:XQPrefKeyNoRANDRAlert] ||
-        XQuartzShieldingWindowLevel != 0)
+        xqShieldingWindowLevel != 0)
         return TRUE;
 
     title = NSLocalizedString(@"Enter RandR mode?",
@@ -1206,7 +1206,7 @@ X11ApplicationCanEnterRandR(void)
         @"An application has requested X11 to change the resolution of your display.  X11 will restore the display to its previous state when the requesting application requests to return to the previous state.  Alternatively, you can use the ⌥⌘A key sequence to force X11 to return to the previous state.",
         @"Dialog when switching to RandR");
 
-    if (!XQuartzIsRootless)
+    if (!xqIsRootless)
         xqShowFullscreen(FALSE);
 
     NSInteger __block alert_result;
@@ -1301,15 +1301,15 @@ xpbproxy_x_thread(void *args)
 }
 
 void
-X11ApplicationMain(int argc, char **argv, char **envp)
+xqAppMain(int argc, char **argv, char **envp)
 {
 #ifdef DEBUG
     while (access("/tmp/x11-block", F_OK) == 0) sleep(1);
 #endif
 
     @autoreleasepool {
-        X11App = (X11Application *)[X11Application sharedApplication];
-        [X11App read_defaults];
+        xqApp = (X11Application *)[X11Application sharedApplication];
+        [xqApp read_defaults];
 
         [NSBundle loadNibNamed:@"main" owner:NSApp];
         [NSNotificationCenter.defaultCenter addObserver:NSApp
@@ -1352,18 +1352,18 @@ X11ApplicationMain(int argc, char **argv, char **envp)
             RefreshMenuBarHeight(YES);
         }];
 
-        eventTranslationQueue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.NSEventsToX11EventsQueue", NULL);
-        assert(eventTranslationQueue != NULL);
+        xqEventTranslationQueue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.NSEventsToX11EventsQueue", NULL);
+        assert(xqEventTranslationQueue != NULL);
 
         /* Set the key layout seed before we start the server */
         last_key_layout = TISCopyCurrentKeyboardLayoutInputSource();
 
         if (!last_key_layout) {
-            ErrorF("X11ApplicationMain: Unable to determine TISCopyCurrentKeyboardLayoutInputSource() at startup.\n");
+            ErrorF("xqAppMain: Unable to determine TISCopyCurrentKeyboardLayoutInputSource() at startup.\n");
         }
 
-        if (!QuartsResyncKeymap(FALSE)) {
-            ErrorF("X11ApplicationMain: Could not build a valid keymap.\n");
+        if (!xqResyncKeymap(FALSE)) {
+            ErrorF("xqAppMain: Could not build a valid keymap.\n");
         }
 
         /* Tell the server thread that it can proceed */
@@ -1377,9 +1377,9 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         create_thread(xpbproxy_x_thread, NULL);
 
 #if XQUARTZ_SPARKLE
-        [[X11App controller] setup_sparkle];
+        [[xqApp controller] setup_sparkle];
         [[SUUpdater sharedUpdater] resetUpdateCycle];
-        //    [[SUUpdater sharedUpdater] checkForUpdates:X11App];
+        //    [[SUUpdater sharedUpdater] checkForUpdates:xqApp];
 #endif
     }
 
@@ -1451,19 +1451,19 @@ wait_for_mieq_init(void);
     int ev_button, ev_type;
     static float pressure = 0.0;       // static so ProximityOut will have the value from the previous tablet event
     static NSPoint tilt;               // static so ProximityOut will have the value from the previous tablet event
-    static DeviceIntPtr darwinTabletCurrent = NULL;
+    static DeviceIntPtr xqTabletCurrent = NULL;
     static BOOL needsProximityIn = NO; // Do we do need to handle a pending ProximityIn once we have pressure/tilt?
     DeviceIntPtr pDev;
     int modifierFlags;
     BOOL isMouseOrTabletEvent, isTabletEvent;
 
-    if (!darwinTabletCurrent) {
+    if (!xqTabletCurrent) {
         /* Ensure that the event system is initialized */
         wait_for_mieq_init();
-        assert(darwinTabletStylus);
+        assert(xqTabletStylus);
 
         tilt = NSZeroPoint;
-        darwinTabletCurrent = darwinTabletStylus;
+        xqTabletCurrent = xqTabletStylus;
     }
 
     isMouseOrTabletEvent = [e type] == NSLeftMouseDown ||
@@ -1569,15 +1569,15 @@ wait_for_mieq_init(void);
                                 NX_DEVICELALTKEYMASK);
 #endif
 
-    modifierFlags &= darwin_all_modifier_mask;
+    modifierFlags &= xqAllModifierMask;
 
     /* We don't receive modifier key events while out of focus, and 3button
      * emulation mucks this up, so we need to check our modifier flag state
      * on every event... ugg
      */
 
-    if (darwin_all_modifier_flags != modifierFlags)
-        DarwinUpdateModKeys(modifierFlags);
+    if (xqAllModifierFlags != modifierFlags)
+        xqUpdateModKeys(modifierFlags);
 
     switch ([e type]) {
     case NSLeftMouseDown:
@@ -1649,33 +1649,33 @@ wait_for_mieq_init(void);
         goto handle_mouse;
 
 handle_mouse:
-        pDev = darwinPointer;
+        pDev = xqPointer;
 
         /* NSTabletPoint can have no subtype */
         if ([e type] != NSTabletPoint &&
             [e subtype] == NSTabletProximityEventSubtype) {
             switch ([e pointingDeviceType]) {
             case NSEraserPointingDevice:
-                darwinTabletCurrent = darwinTabletEraser;
+                xqTabletCurrent = xqTabletEraser;
                 break;
 
             case NSPenPointingDevice:
-                darwinTabletCurrent = darwinTabletStylus;
+                xqTabletCurrent = xqTabletStylus;
                 break;
 
             case NSCursorPointingDevice:
             case NSUnknownPointingDevice:
             default:
-                darwinTabletCurrent = darwinTabletCursor;
+                xqTabletCurrent = xqTabletCursor;
                 break;
             }
 
             if ([e isEnteringProximity])
                 needsProximityIn = YES;
             else
-                DarwinSendTabletEvents(darwinTabletCurrent, ProximityOut, 0,
-                                       location.x, location.y, pressure,
-                                       tilt.x, -tilt.y);
+                xqSendTabletEvents(xqTabletCurrent, ProximityOut, 0,
+                                   location.x, location.y, pressure,
+                                   tilt.x, -tilt.y);
             return;
         }
 
@@ -1684,18 +1684,18 @@ handle_mouse:
             pressure = [e pressure];
             tilt = [e tilt];
 
-            pDev = darwinTabletCurrent;
+            pDev = xqTabletCurrent;
 
             if (needsProximityIn) {
-                DarwinSendTabletEvents(darwinTabletCurrent, ProximityIn, 0,
-                                       location.x, location.y, pressure,
-                                       tilt.x, -tilt.y);
+                xqSendTabletEvents(xqTabletCurrent, ProximityIn, 0,
+                                   location.x, location.y, pressure,
+                                   tilt.x, -tilt.y);
 
                 needsProximityIn = NO;
             }
         }
 
-        if (!XQuartzServerVisible && noTestExtensions) {
+        if (!xqServerVisible && noTestExtensions) {
             xp_window_id wid = 0;
             xp_error err;
 
@@ -1717,21 +1717,21 @@ handle_mouse:
 
         if (bgMouseLocationUpdated) {
             if (!(ev_type == MotionNotify && ev_button == 0)) {
-                DarwinSendPointerEvents(darwinPointer, MotionNotify, 0,
-                                        location.x, location.y,
-                                        0.0, 0.0);
+                xqSendPointerEvents(xqPointer, MotionNotify, 0,
+                                    location.x, location.y,
+                                    0.0, 0.0);
             }
             bgMouseLocationUpdated = FALSE;
         }
 
-        if (pDev == darwinPointer) {
-            DarwinSendPointerEvents(pDev, ev_type, ev_button,
-                                    location.x, location.y,
-                                    [e deltaX], [e deltaY]);
+        if (pDev == xqPointer) {
+            xqSendPointerEvents(pDev, ev_type, ev_button,
+                                location.x, location.y,
+                                [e deltaX], [e deltaY]);
         } else {
-            DarwinSendTabletEvents(pDev, ev_type, ev_button,
-                                   location.x, location.y, pressure,
-                                   tilt.x, -tilt.y);
+            xqSendTabletEvents(pDev, ev_type, ev_button,
+                               location.x, location.y, pressure,
+                               tilt.x, -tilt.y);
         }
 
         break;
@@ -1739,26 +1739,26 @@ handle_mouse:
     case NSTabletProximity:
         switch ([e pointingDeviceType]) {
         case NSEraserPointingDevice:
-            darwinTabletCurrent = darwinTabletEraser;
+            xqTabletCurrent = xqTabletEraser;
             break;
 
         case NSPenPointingDevice:
-            darwinTabletCurrent = darwinTabletStylus;
+            xqTabletCurrent = xqTabletStylus;
             break;
 
         case NSCursorPointingDevice:
         case NSUnknownPointingDevice:
         default:
-            darwinTabletCurrent = darwinTabletCursor;
+            xqTabletCurrent = xqTabletCursor;
             break;
         }
 
         if ([e isEnteringProximity])
             needsProximityIn = YES;
         else
-            DarwinSendTabletEvents(darwinTabletCurrent, ProximityOut, 0,
-                                   location.x, location.y, pressure,
-                                   tilt.x, -tilt.y);
+            xqSendTabletEvents(xqTabletCurrent, ProximityOut, 0,
+                               location.x, location.y, pressure,
+                               tilt.x, -tilt.y);
         break;
 
     case NSScrollWheel:
@@ -1785,7 +1785,7 @@ handle_mouse:
         }
 #endif
 
-        if (XQuartzScrollInDeviceDirection &&
+        if (xqScrollInDeviceDirection &&
             [e isDirectionInvertedFromDevice]) {
             deltaX *= -1;
             deltaY *= -1;
@@ -1877,7 +1877,7 @@ handle_mouse:
             }
         }
 
-        DarwinSendScrollEvents(deltaX, deltaY);
+        xqSendScrollEvents(deltaX, deltaY);
         break;
     }
 
@@ -1889,12 +1889,12 @@ handle_mouse:
          */
         static int force_resync_keymap = YES;
         if (force_resync_keymap) {
-            DarwinSendDDXEvent(XQEventReloadKeymap, 0);
+            xqSendDDXEvent(XQEventReloadKeymap, 0);
             force_resync_keymap = NO;
         }
     }
 
-        if (darwinSyncKeymap) {
+        if (xqSyncKeymap) {
             __block TISInputSourceRef key_layout;
             dispatch_block_t copyCurrentKeyboardLayoutInputSource = ^{
                 key_layout = TISCopyCurrentKeyboardLayoutInputSource();
@@ -1916,8 +1916,8 @@ handle_mouse:
                 last_key_layout = key_layout;
                 CFRelease(clear);
 
-                /* Update keyInfo */
-                if (!QuartsResyncKeymap(TRUE)) {
+                /* Update xqKeyInfo */
+                if (!xqResyncKeymap(TRUE)) {
                     ErrorF(
                         "sendX11NSEvent: Could not build a valid keymap.\n");
                 }
@@ -1925,7 +1925,7 @@ handle_mouse:
         }
 
         ev_type = ([e type] == NSKeyDown) ? KeyPress : KeyRelease;
-        DarwinSendKeyboardEvents(ev_type, [e keyCode]);
+        xqSendKeyboardEvents(ev_type, [e keyCode]);
         break;
 
     default:

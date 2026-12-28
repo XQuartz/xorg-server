@@ -43,7 +43,7 @@
 #include "pixmapstr.h"
 #include "windowstr.h"
 //#include <X11/extensions/applewm.h>
-extern int darwinMainScreenX, darwinMainScreenY;
+extern int xqMainScreenX, xqMainScreenY;
 #endif
 #include "fb.h"
 
@@ -113,8 +113,8 @@ xqNativeWindowMoved(WindowPtr pWin)
     if (xp_get_window_bounds(winRec->wid, &bounds) != Success)
         return;
 
-    sx = pWin->drawable.pScreen->x + darwinMainScreenX;
-    sy = pWin->drawable.pScreen->y + darwinMainScreenY;
+    sx = pWin->drawable.pScreen->x + xqMainScreenX;
+    sy = pWin->drawable.pScreen->y + xqMainScreenY;
 
     /* Fake up a ConfigureWindow packet to resize the window to the current bounds. */
     vlist[0] = (INT16) bounds.x1 - sx;
@@ -134,9 +134,9 @@ xqNativeWindowMoved(WindowPtr pWin)
     /* Don't want to do anything to the physical window (avoids
        notification-response feedback loops) */
 
-    no_configure_window = TRUE;
+    xqNoConfigureWindow = TRUE;
     ConfigureWindow(pWin, mask, vlist, pClient);
-    no_configure_window = FALSE;
+    xqNoConfigureWindow = FALSE;
 }
 
 #endif                          /* __APPLE__ */
@@ -179,11 +179,11 @@ xqCreateWindow(WindowPtr pWin)
 }
 
 /*
- * xqDestroyFrame
+ * xqDestroyWindowFrame
  *  Destroy the physical window associated with the given window.
  */
 static void
-xqDestroyFrame(WindowPtr pWin, XQWindowPtr winRec)
+xqDestroyWindowFrame(WindowPtr pWin, XQWindowPtr winRec)
 {
     /* Xplugin cannot destroy a frame that is locked for drawing. The block handler releases the lock only
      * after damage arms a redisplay, and a frame locked after its window was unrealized (see xqSourceValidate())
@@ -207,7 +207,7 @@ xqDestroyWindow(WindowPtr pWin)
     Bool result;
 
     if (winRec != NULL) {
-        xqDestroyFrame(pWin, winRec);
+        xqDestroyWindowFrame(pWin, winRec);
     }
 
     XQ_SCREEN_UNWRAP(pWin->drawable.pScreen, DestroyWindow);
@@ -234,11 +234,11 @@ xqGetShape(WindowPtr pWin, RegionPtr pShape)
 }
 
 /*
- * xqReshapeFrame
+ * xqReshapeWindowFrame
  *  Set the frame shape.
  */
 static void
-xqReshapeFrame(WindowPtr pWin)
+xqReshapeWindowFrame(WindowPtr pWin)
 {
     XQWindowRec *winRec = XQ_WIN_REC(pWin);
     RegionRec newShape;
@@ -290,7 +290,7 @@ xqSetShape(WindowPtr pWin, int kind)
     pScreen->SetShape(pWin, kind);
     XQ_SCREEN_WRAP(pScreen, SetShape);
 
-    xqReshapeFrame(pWin);
+    xqReshapeWindowFrame(pWin);
 }
 
 /* Disallow ParentRelative background on top-level windows
@@ -356,13 +356,13 @@ xqPositionWindow(WindowPtr pWin, int x, int y)
 }
 
 /*
- * xqInitializeFrame
+ * xqInitWindowFrame
  *  Initialize some basic attributes of the frame. Note that winRec
  *  may already have valid data in it, so don't overwrite anything
  *  valuable.
  */
 static void
-xqInitializeFrame(WindowPtr pWin, XQWindowRec * winRec)
+xqInitWindowFrame(WindowPtr pWin, XQWindowRec * winRec)
 {
     DrawablePtr d = &pWin->drawable;
     int bw = wBorderWidth(pWin);
@@ -377,13 +377,13 @@ xqInitializeFrame(WindowPtr pWin, XQWindowRec * winRec)
 }
 
 /*
- * xqEnsureFrame
+ * xqEnsureWindowFrame
  *  Make sure the given window is framed. If the window doesn't have a
  *  physical window associated with it, attempt to create one. If that
  *  is unsuccessful, return NULL.
  */
 static XQWindowRec *
-xqEnsureFrame(WindowPtr pWin)
+xqEnsureWindowFrame(WindowPtr pWin)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
     XQWindowRec *winRec;
@@ -404,7 +404,7 @@ xqEnsureFrame(WindowPtr pWin)
     if (!winRec)
         return NULL;
 
-    xqInitializeFrame(pWin, winRec);
+    xqInitWindowFrame(pWin, winRec);
 
     winRec->is_drawing = FALSE;
     winRec->is_reorder_pending = FALSE;
@@ -459,7 +459,7 @@ xqRealizeWindow(WindowPtr pWin)
     if ((XQ_IS_TOP_LEVEL(pWin) && pWin->drawable.class == InputOutput)) {
         XQWindowRec *winRec;
 
-        winRec = xqEnsureFrame(pWin);
+        winRec = xqEnsureWindowFrame(pWin);
         if (winRec == NULL) {
             /*
              * RealizeTree marks the window viewable and ignores this return value. The window then draws into the
@@ -507,14 +507,14 @@ xqFrameForWindow(WindowPtr pWin, Bool create)
     WindowPtr pTopWin;
     XQWindowRec *winRec;
 
-    pTopWin = TopLevelParent(pWin);
+    pTopWin = xqTopLevelParent(pWin);
     if (pTopWin == NULL)
         return 0;
 
     winRec = XQ_WIN_REC(pTopWin);
 
     if (winRec == NULL && create && pWin->drawable.class == InputOutput) {
-        winRec = xqEnsureFrame(pTopWin);
+        winRec = xqEnsureWindowFrame(pTopWin);
     }
 
     if (winRec == NULL)
@@ -704,7 +704,7 @@ xqCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
         XQWindowRec *winRec;
         WindowPtr top;
 
-        top = TopLevelParent(pWin);
+        top = xqTopLevelParent(pWin);
         if (top == NULL) {
             XQ_DEBUG_MSG("no parent\n");
             goto out;
@@ -760,7 +760,7 @@ xqPaintWindow(WindowPtr pWin, RegionPtr prgn, int what)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
-    if (IsFramedWindow(pWin)) {
+    if (xqIsFramedWindow(pWin)) {
         xqStartDrawing(pWin);
         xqDamageRegion(pWin, prgn);
 
@@ -1065,7 +1065,7 @@ xqResizeWindow(WindowPtr pWin, int x, int y,
          * here.
          */
         if (winRec)
-            xqInitializeFrame(pWin, winRec);
+            xqInitWindowFrame(pWin, winRec);
 
         box.x1 = x;
         box.y1 = y;
@@ -1155,10 +1155,10 @@ xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
      * reaches it.
      */
     if (!XQ_IS_ROOT(pPriorParent)) {
-        WindowPtr pOldTop = TopLevelParent(pPriorParent);
+        WindowPtr pOldTop = xqTopLevelParent(pPriorParent);
         XQWindowRec *oldRec = pOldTop ? XQ_WIN_REC(pOldTop) : NULL;
 
-        if (oldRec != NULL && oldRec->is_drawing && TopLevelParent(pWin) != pOldTop)
+        if (oldRec != NULL && oldRec->is_drawing && xqTopLevelParent(pWin) != pOldTop)
             xqRestoreSubtreePixmaps(pWin, oldRec);
     }
 
@@ -1172,7 +1172,7 @@ xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
        frame to its new top-level parent. If we can't do that, we'll just
        have to jettison it... */
 
-    pTopWin = TopLevelParent(pWin);
+    pTopWin = xqTopLevelParent(pWin);
     assert(pTopWin != pWin);
 
     pWin->unhittable = FALSE;
@@ -1181,10 +1181,10 @@ xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
 
     if (XQ_WIN_REC(pTopWin) != NULL) {
         /* We're screwed. */
-        xqDestroyFrame(pWin, winRec);
+        xqDestroyWindowFrame(pWin, winRec);
     }
     else {
-        /* Flush while the damage still matches winRec's geometry, which xqInitializeFrame() changes below. The
+        /* Flush while the damage still matches winRec's geometry, which xqInitWindowFrame() changes below. The
          * Xplugin rejects a resize on a locked frame.
          */
         xqStopDrawingFrame(winRec, TRUE);
@@ -1193,16 +1193,16 @@ xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
             xqFrameUnmap(winRec->wid);
         }
 
-        /* Switch the frame record from one to the other. Code here must not resolve a frame through TopLevelParent():
-         * until xqInitializeFrame(), winRec->win still names pWin, so a lookup walks the wrong subtree.
+        /* Switch the frame record from one to the other. Code here must not resolve a frame through xqTopLevelParent():
+         * until xqInitWindowFrame(), winRec->win still names pWin, so a lookup walks the wrong subtree.
          */
 
         XQ_SET_WIN_REC(pWin, NULL);
         XQ_SET_WIN_REC(pTopWin, winRec);
 
-        xqInitializeFrame(pTopWin, winRec);
+        xqInitWindowFrame(pTopWin, winRec);
         winRec->is_resize_pending = FALSE;
-        xqReshapeFrame(pTopWin);
+        xqReshapeWindowFrame(pTopWin);
 
         xqFrameResize(winRec->wid, pScreen,
                       winRec->x + SCREEN_TO_GLOBAL_X,
@@ -1316,7 +1316,7 @@ xqOrderAllWindows(Bool include_unhitable)
         for (pWin = pWin->firstChild; pWin != NULL; pWin = pWin->nextSib) {
             if (!pWin->realized)
                 continue;
-            if (xqEnsureFrame(pWin) == NULL)
+            if (xqEnsureWindowFrame(pWin) == NULL)
                 continue;
             if (!include_unhitable && pWin->unhittable)
                 continue;
@@ -1333,7 +1333,7 @@ xqEnableRoot(ScreenPtr pScreen)
 
     pRoot = pScreen->root;
 
-    xqEnsureFrame(pRoot);
+    xqEnsureWindowFrame(pRoot);
     (*pScreen->ClearToBackground) (pRoot, 0, 0, 0, 0, TRUE);
     xqReorderWindow(pRoot);
 }
@@ -1350,7 +1350,7 @@ xqDisableRoot(ScreenPtr pScreen)
     if (NULL == winRec)
         return;
 
-    xqDestroyFrame(pRoot, winRec);
+    xqDestroyWindowFrame(pRoot, winRec);
     xqBoundRootClips(pScreen);
     DeleteProperty(serverClient, pRoot, xa_native_window_id());
 }
@@ -1415,7 +1415,7 @@ xqShowAllWindows(void)
             if (!pWin->realized)
                 continue;
 
-            winRec = xqEnsureFrame(pWin);
+            winRec = xqEnsureWindowFrame(pWin);
             if (winRec == NULL)
                 continue;
 
@@ -1434,7 +1434,7 @@ void
 xqSetPixmapOfAncestors(WindowPtr pWin)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    WindowPtr topWin = TopLevelParent(pWin);
+    WindowPtr topWin = xqTopLevelParent(pWin);
     XQWindowRec *topWinRec = XQ_WIN_REC(topWin);
 
     while (pWin->backgroundState == ParentRelative) {

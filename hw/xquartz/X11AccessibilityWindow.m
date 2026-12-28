@@ -223,7 +223,7 @@ flip_rect(CGRect r)
     if (!self.isAccessibilityEnabled)
         return NO;
     if ([_subrole isEqualToString:NSAccessibilityCloseButtonSubrole])
-        DarwinSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionClose, _native_id, 0, 0);
+        xqSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionClose, _native_id, 0, 0);
     else
         [_window requestMinimized:YES];
     return YES;
@@ -302,15 +302,15 @@ flip_rect(CGRect r)
     request = ++_minimized_requests;
     _has_pending_minimized = YES;
     _pending_minimized = minimized;
-    DarwinSendDDXEvent(XQEventAccessibilityAction, 4, minimized ? XQAXActionMinimize : XQAXActionRestore,
-                       native_id, 0, 0);
+    xqSendDDXEvent(XQEventAccessibilityAction, 4, minimized ? XQAXActionMinimize : XQAXActionRestore,
+                   native_id, 0, 0);
 
     /* A refused request changes nothing, so no snapshot ends the pending state. The block looks the element up
      * again, because the window can go away first.
      */
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PENDING_MINIMIZED_SECONDS * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        X11AccessibilityWindow * const window = [X11App accessibility_window_for_native_id:native_id];
+        X11AccessibilityWindow * const window = [xqApp accessibility_window_for_native_id:native_id];
         [window expireMinimizedRequest:request];
     });
 }
@@ -363,12 +363,12 @@ flip_rect(CGRect r)
 
     /* One message for both, so the window manager changes the frame once. */
     if (move && resize)
-        DarwinSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionMoveResize, native_id,
-                           xqAXPackPair(x, y), xqAXPackPair(width, height));
+        xqSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionMoveResize, native_id,
+                       xqAXPackPair(x, y), xqAXPackPair(width, height));
     else if (move)
-        DarwinSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionMove, native_id, x, y);
+        xqSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionMove, native_id, x, y);
     else if (resize)
-        DarwinSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionResize, native_id, width, height);
+        xqSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionResize, native_id, width, height);
     if (CGRectEqualToRect(frame, current))
         return;
 
@@ -382,7 +382,7 @@ flip_rect(CGRect r)
     /* A refused request changes nothing, so no snapshot ends the pending state. */
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PENDING_FRAME_SECONDS * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        X11AccessibilityWindow * const window = [X11App accessibility_window_for_native_id:native_id];
+        X11AccessibilityWindow * const window = [xqApp accessibility_window_for_native_id:native_id];
         [window expireFrameRequest:request];
     });
 }
@@ -497,12 +497,12 @@ flip_rect(CGRect r)
 
 - (OSX_BOOL) isAccessibilityMain
 {
-    return (_state.flags & XQAXWindowMain) && X11App.mainWindow == nil;
+    return (_state.flags & XQAXWindowMain) && xqApp.mainWindow == nil;
 }
 
 - (OSX_BOOL) isAccessibilityFocused
 {
-    return (_state.flags & XQAXWindowMain) && [X11App accessibility_x_focused];
+    return (_state.flags & XQAXWindowMain) && [xqApp accessibility_x_focused];
 }
 
 /* AppKit answers _AXUIElementGetWindow() from the first element up the parent chain that responds to this selector.
@@ -523,7 +523,7 @@ flip_rect(CGRect r)
 {
     if (!self.canRaise)
         return NO;
-    DarwinSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionRaise, _native_id, 0, 0);
+    xqSendDDXEvent(XQEventAccessibilityAction, 4, XQAXActionRaise, _native_id, 0, 0);
     return YES;
 }
 

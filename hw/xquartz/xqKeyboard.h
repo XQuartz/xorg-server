@@ -42,26 +42,26 @@
 
 /* These functions need to be implemented by Xquartz, XDarwin, etc. */
 Bool
-QuartsResyncKeymap(Bool sendDDXEvent);
+xqResyncKeymap(Bool sendDDXEvent);
 
 /* Provided for darwinEvents.c */
 void
-DarwinKeyboardReloadHandler(void);
+xqKeyboardReloadHandler(void);
 void
-DarwinKeyboardReloadRepeat(void);
+xqKeyboardReloadRepeat(void);
 int
-DarwinModifierNXKeycodeToNXKey(unsigned char keycode, int *outSide);
+xqModifierNXKeycodeToNXKey(unsigned char keycode, int *outSide);
 int
-DarwinModifierNXKeyToNXKeycode(int key, int side);
+xqModifierNXKeyToNXKeycode(int key, int side);
 int
-DarwinModifierNXKeyToNXMask(int key);
+xqModifierNXKeyToNXMask(int key);
 int
-DarwinModifierNXMaskToNXKey(int mask);
+xqModifierNXMaskToNXKey(int mask);
 int
-DarwinModifierStringToNXMask(const char *string, int separatelr);
+xqModifierStringToNXMask(const char *string, int separatelr);
 
 /* Provided for darwin.c */
 void
-DarwinKeyboardInit(DeviceIntPtr pDev);
+xqKeyboardInit(DeviceIntPtr pDev);
 
 #endif /* QUARTZ_KEYBOARD_H */

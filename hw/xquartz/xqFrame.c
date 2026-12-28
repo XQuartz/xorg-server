@@ -62,12 +62,12 @@
 DEFINE_ATOM_HELPER(xa_native_window_id, "_NATIVE_WINDOW_ID")
 
 /* Maps xp_window_id -> XQWindowRec */
-static x_hash_table * window_hash;
+static x_hash_table * xqWindowHash;
 
-/* Guards window_hash, because xqIsX11Window() runs on other threads. Only the server thread frees and changes frame
+/* Guards xqWindowHash, because xqIsX11Window() runs on other threads. Only the server thread frees and changes frame
  * records, so other threads must not dereference a record that they find in the hash.
  */
-static dispatch_queue_t window_hash_serial_q;
+static dispatch_queue_t xqWindowHashQueue;
 
 static inline void
 xqConfigureWindow(xp_window_id id, unsigned int mask,
@@ -122,8 +122,8 @@ xqDragGlobalToRoot(double globalX, double globalY, int *x, int *y)
     if (screenInfo.numScreens < 1 || !screenInfo.screens[0])
         return false;
 
-    *x = (int)globalX - darwinMainScreenX - screenInfo.screens[0]->x;
-    *y = (int)globalY - darwinMainScreenY - screenInfo.screens[0]->y;
+    *x = (int)globalX - xqMainScreenX - screenInfo.screens[0]->x;
+    *y = (int)globalY - xqMainScreenY - screenInfo.screens[0]->y;
     return true;
 }
 
@@ -178,12 +178,12 @@ xqFrameCreate(XQWindowPtr pFrame, ScreenPtr pScreen,
     pFrame->level =
         !XQ_IS_ROOT(pWin) ? AppleWMWindowLevelNormal : AppleWMNumWindowLevels;
 
-    if (XQuartzIsRootless)
-        wc.window_level = normal_window_levels[pFrame->level];
-    else if (XQuartzShieldingWindowLevel)
-        wc.window_level = XQuartzShieldingWindowLevel + 1;
+    if (xqIsRootless)
+        wc.window_level = xqNormalWindowLevels[pFrame->level];
+    else if (xqShieldingWindowLevel)
+        wc.window_level = xqShieldingWindowLevel + 1;
     else
-        wc.window_level = rooted_window_levels[pFrame->level];
+        wc.window_level = xqRootedWindowLevels[pFrame->level];
     mask |= XP_WINDOW_LEVEL;
 
     err = xp_create_window(mask, &wc, (xp_window_id *)&pFrame->wid);
@@ -192,8 +192,8 @@ xqFrameCreate(XQWindowPtr pFrame, ScreenPtr pScreen,
         return FALSE;
     }
 
-    dispatch_sync(window_hash_serial_q, ^ {
-                      x_hash_table_insert(window_hash, x_cvt_uint_to_vptr(pFrame->wid), pFrame);
+    dispatch_sync(xqWindowHashQueue, ^ {
+                      x_hash_table_insert(xqWindowHash, x_cvt_uint_to_vptr(pFrame->wid), pFrame);
                   });
 
     xqSetNativeProperty(pFrame);
@@ -211,8 +211,8 @@ xqFrameDestroy(xp_window_id wid)
 {
     xp_error err;
 
-    dispatch_sync(window_hash_serial_q, ^ {
-                      x_hash_table_remove(window_hash, x_cvt_uint_to_vptr(wid));
+    dispatch_sync(xqWindowHashQueue, ^ {
+                      x_hash_table_remove(xqWindowHash, x_cvt_uint_to_vptr(wid));
                   });
     xqDragUnregisterFrame(wid);
     xqAccessibilityWindowsChanged();
@@ -284,17 +284,17 @@ xqFrameRestack(xp_window_id wid, xp_window_id nextWid)
         wc.sibling = nextWid;
     }
 
-    dispatch_sync(window_hash_serial_q, ^ {
-                      winRec = x_hash_table_lookup(window_hash, x_cvt_uint_to_vptr(wid), NULL);
+    dispatch_sync(xqWindowHashQueue, ^ {
+                      winRec = x_hash_table_lookup(xqWindowHash, x_cvt_uint_to_vptr(wid), NULL);
                   });
 
     if (winRec) {
-        if (XQuartzIsRootless)
-            wc.window_level = normal_window_levels[winRec->level];
-        else if (XQuartzShieldingWindowLevel)
-            wc.window_level = XQuartzShieldingWindowLevel + 1;
+        if (xqIsRootless)
+            wc.window_level = xqNormalWindowLevels[winRec->level];
+        else if (xqShieldingWindowLevel)
+            wc.window_level = xqShieldingWindowLevel + 1;
         else
-            wc.window_level = rooted_window_levels[winRec->level];
+            wc.window_level = xqRootedWindowLevels[winRec->level];
         mask |= XP_WINDOW_LEVEL;
     }
 
@@ -433,7 +433,7 @@ xqFrameDoReorderWindow(XQWindowPtr pFrame)
 {
     WindowPtr pWin = pFrame->win;
 
-    return AppleWMDoReorderWindow(pWin);
+    return xqAppleWMDoReorderWindow(pWin);
 }
 
 /*
@@ -457,13 +457,13 @@ xqFrameInit(ScreenPtr pScreen)
     xqCopyWindowThreshold = xp_scroll_area_threshold;
 
     /* Create these once. This runs for each screen and each server generation, and other threads read them. */
-    if (window_hash == NULL) {
-        window_hash = x_hash_table_new(NULL, NULL, NULL, NULL);
-        if (window_hash == NULL)
+    if (xqWindowHash == NULL) {
+        xqWindowHash = x_hash_table_new(NULL, NULL, NULL, NULL);
+        if (xqWindowHash == NULL)
             FatalError("Could not allocate window hash.");
 
-        window_hash_serial_q = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.xq_window_hash", NULL);
-        if (window_hash_serial_q == NULL)
+        xqWindowHashQueue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.xq_window_hash", NULL);
+        if (xqWindowHashQueue == NULL)
             FatalError("Could not create window hash queue.");
     }
 
@@ -478,9 +478,9 @@ WindowPtr
 xqGetXWindow(xp_window_id wid)
 {
     XQWindowRec *winRec __block;
-    dispatch_sync(window_hash_serial_q, ^ {
+    dispatch_sync(xqWindowHashQueue, ^ {
                       winRec =
-                          x_hash_table_lookup(window_hash,
+                          x_hash_table_lookup(xqWindowHash,
                                               x_cvt_uint_to_vptr(wid), NULL);
                   });
 
@@ -500,30 +500,30 @@ xqIsX11Window(int windowNumber)
     if (!xp_lookup_native_window(windowNumber, &wid))
         return FALSE;
 
-    dispatch_sync(window_hash_serial_q, ^ {
-                      ret = x_hash_table_lookup(window_hash, x_cvt_uint_to_vptr(wid), NULL) != NULL;
+    dispatch_sync(xqWindowHashQueue, ^ {
+                      ret = x_hash_table_lookup(xqWindowHash, x_cvt_uint_to_vptr(wid), NULL) != NULL;
                   });
 
     return ret;
 }
 
-const int normal_window_levels[AppleWMNumWindowLevels + 1] = {
+const int xqNormalWindowLevels[AppleWMNumWindowLevels + 1] = {
     0, 3, 4, 5, INT_MIN + 30, INT_MIN + 29,
 };
-const int rooted_window_levels[AppleWMNumWindowLevels + 1] = {
+const int xqRootedWindowLevels[AppleWMNumWindowLevels + 1] = {
     20, 21, 22, 23, 19, 18,
 };
 
-Bool no_configure_window;
+Bool xqNoConfigureWindow;
 
-/* As xqConfigureWindow(), but honors no_configure_window, so that a response to a native window change does not echo
+/* As xqConfigureWindow(), but honors xqNoConfigureWindow, so that a response to a native window change does not echo
  * back to Xplugin.
  */
 static inline void
 configure_window(xp_window_id id, unsigned int mask,
                  const xp_window_changes *values)
 {
-    if (!no_configure_window)
+    if (!xqNoConfigureWindow)
         xqConfigureWindow(id, mask, values);
 }
 

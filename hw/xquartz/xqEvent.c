@@ -58,7 +58,7 @@
 #include "xqAccessibility.h"
 
 Bool
-xqEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
+xqDDXEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
 {
     switch (e->subtype) {
     case XQEventWindowState:

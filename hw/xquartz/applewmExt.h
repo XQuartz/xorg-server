@@ -39,17 +39,17 @@ void
 AppleWMExtensionInit(void);
 
 void
-AppleWMSetScreenOrigin(WindowPtr pWin);
+xqAppleWMSetScreenOrigin(WindowPtr pWin);
 
 Bool
-AppleWMDoReorderWindow(WindowPtr pWin);
+xqAppleWMDoReorderWindow(WindowPtr pWin);
 
 void
-AppleWMSendEvent(int /* type */, unsigned int /* mask */, int /* which */,
-                 int                  /* arg */
-                 );
+xqAppleWMSendEvent(int /* type */, unsigned int /* mask */, int /* which */,
+                   int                  /* arg */
+                   );
 
 unsigned int
-AppleWMSelectedEvents(void);
+xqAppleWMSelectedEvents(void);
 
 #endif /* _APPLEWMEXT_H_ */

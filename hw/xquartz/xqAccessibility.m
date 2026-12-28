@@ -124,7 +124,7 @@ copy_title(PropertyPtr pProp)
         /* The cut at MAX_TITLE_BYTES can split the last sequence, which is at most 4 bytes long. */
         size_t min_len = (len == MAX_TITLE_BYTES && pProp->size > MAX_TITLE_BYTES) ? len - 3 : len;
         for (size_t valid_len = len; valid_len >= min_len && valid_len > 0; valid_len--)
-            if (UTF8IsValid(data, valid_len))
+            if (xqUTF8IsValid(data, valid_len))
                 return [[[NSString alloc] initWithBytes:data length:valid_len encoding:NSUTF8StringEncoding]
                            autorelease];
     }
@@ -267,8 +267,8 @@ describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm
     return [[[X11AccessibilityWindowState alloc]
         initWithNativeID:native_id
                    title:title
-                   frame:CGRectMake(pTop->drawable.x - bw + pScreen->x + darwinMainScreenX,
-                                    pTop->drawable.y - bw + pScreen->y + darwinMainScreenY,
+                   frame:CGRectMake(pTop->drawable.x - bw + pScreen->x + xqMainScreenX,
+                                    pTop->drawable.y - bw + pScreen->y + xqMainScreenY,
                                     pTop->drawable.width + 2 * bw, pTop->drawable.height + 2 * bw)
                  subrole:subrole
                    flags:flags] autorelease];
@@ -281,7 +281,7 @@ build_snapshot(void)
     NSMutableArray<X11AccessibilityWindowState *> * const states = [NSMutableArray array];
     NSMutableIndexSet * const seen = [NSMutableIndexSet indexSet];
 
-    if (!XQuartzIsRootless)
+    if (!xqIsRootless)
         return states;
 
     for (int s = 0; s < screenInfo.numScreens; s++) {
@@ -368,7 +368,7 @@ xqAccessibilityInit(void)
     dirty = TRUE;
 
     /* The main thread drops the elements of the previous generation. */
-    X11ApplicationSetAccessibilityWindows(@[]);
+    xqAppSetAccessibilityWindows(@[]);
 }
 
 void
@@ -401,7 +401,7 @@ xqAccessibilityFlush(void *pTimeout)
         if ([states isEqualToArray:last_states])
             return;
 
-        X11ApplicationSetAccessibilityWindows(states);
+        xqAppSetAccessibilityWindows(states);
         [last_states release];
         last_states = [states retain];
     }
@@ -411,7 +411,7 @@ xqAccessibilityFlush(void *pTimeout)
 static Bool
 find_managed_window(uint32_t native_id, WindowPtr *pTopOut, WindowPtr *pClientOut, CARD32 *wm_state, uint32_t *flags)
 {
-    if (!XQuartzIsRootless)
+    if (!xqIsRootless)
         return FALSE;
 
     for (int s = 0; s < screenInfo.numScreens; s++) {
@@ -581,8 +581,8 @@ xqAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t 
         }
 
         if (move) {
-            x = clamp_int32(x, -MAX_FRAME_VALUE, MAX_FRAME_VALUE) - (pScreen->x + darwinMainScreenX);
-            y = clamp_int32(y, -MAX_FRAME_VALUE, MAX_FRAME_VALUE) - (pScreen->y + darwinMainScreenY);
+            x = clamp_int32(x, -MAX_FRAME_VALUE, MAX_FRAME_VALUE) - (pScreen->x + xqMainScreenX);
+            y = clamp_int32(y, -MAX_FRAME_VALUE, MAX_FRAME_VALUE) - (pScreen->y + xqMainScreenY);
             message_flags |= EWMH_MOVERESIZE_X | EWMH_MOVERESIZE_Y;
         }
         if (resize) {

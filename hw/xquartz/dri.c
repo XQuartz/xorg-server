@@ -69,21 +69,21 @@
 #include "x-hook.h"
 #include "driWrap.h"
 
-static DevPrivateKeyRec DRIScreenPrivKeyRec;
-#define DRIScreenPrivKey       (&DRIScreenPrivKeyRec)
-static DevPrivateKeyRec DRIWindowPrivKeyRec;
-#define DRIWindowPrivKey       (&DRIWindowPrivKeyRec)
-static DevPrivateKeyRec DRIPixmapPrivKeyRec;
-#define DRIPixmapPrivKey       (&DRIPixmapPrivKeyRec)
-static DevPrivateKeyRec DRIPixmapBufferPrivKeyRec;
-#define DRIPixmapBufferPrivKey (&DRIPixmapBufferPrivKeyRec)
+static DevPrivateKeyRec xqDRIScreenPrivKeyRec;
+#define xqDRIScreenPrivKey       (&xqDRIScreenPrivKeyRec)
+static DevPrivateKeyRec xqDRIWindowPrivKeyRec;
+#define xqDRIWindowPrivKey       (&xqDRIWindowPrivKeyRec)
+static DevPrivateKeyRec xqDRIPixmapPrivKeyRec;
+#define xqDRIPixmapPrivKey       (&xqDRIPixmapPrivKeyRec)
+static DevPrivateKeyRec xqDRIPixmapBufferPrivKeyRec;
+#define xqDRIPixmapBufferPrivKey (&xqDRIPixmapBufferPrivKeyRec)
 
-static RESTYPE DRIDrawablePrivResType;
+static RESTYPE xqDRIDrawablePrivResType;
 
 static x_hash_table *surface_hash;      /* maps surface ids -> drawablePrivs */
 
 static Bool
-DRIFreePixmapImp(DrawablePtr pDrawable);
+xqDRIFreePixmapImp(DrawablePtr pDrawable);
 
 typedef struct {
     DrawablePtr pDrawable;
@@ -98,81 +98,81 @@ typedef struct {
 } XQDRIPixmapBuffer, *XQDRIPixmapBufferPtr;
 
 Bool
-DRIScreenInit(ScreenPtr pScreen)
+xqDRIScreenInit(ScreenPtr pScreen)
 {
     XQDRIScreenPrivPtr pDRIPriv;
     int i;
 
-    if (!dixRegisterPrivateKey(&DRIScreenPrivKeyRec, PRIVATE_SCREEN, 0))
+    if (!dixRegisterPrivateKey(&xqDRIScreenPrivKeyRec, PRIVATE_SCREEN, 0))
         return FALSE;
-    if (!dixRegisterPrivateKey(&DRIWindowPrivKeyRec, PRIVATE_WINDOW, 0))
+    if (!dixRegisterPrivateKey(&xqDRIWindowPrivKeyRec, PRIVATE_WINDOW, 0))
         return FALSE;
-    if (!dixRegisterPrivateKey(&DRIPixmapPrivKeyRec, PRIVATE_PIXMAP, 0))
+    if (!dixRegisterPrivateKey(&xqDRIPixmapPrivKeyRec, PRIVATE_PIXMAP, 0))
         return FALSE;
-    if (!dixRegisterPrivateKey(&DRIPixmapBufferPrivKeyRec, PRIVATE_PIXMAP, 0))
+    if (!dixRegisterPrivateKey(&xqDRIPixmapBufferPrivKeyRec, PRIVATE_PIXMAP, 0))
         return FALSE;
 
     pDRIPriv = (XQDRIScreenPrivPtr)calloc(1, sizeof(XQDRIScreenPrivRec));
     if (!pDRIPriv) {
-        dixSetPrivate(&pScreen->devPrivates, DRIScreenPrivKey, NULL);
+        dixSetPrivate(&pScreen->devPrivates, xqDRIScreenPrivKey, NULL);
         return FALSE;
     }
 
-    dixSetPrivate(&pScreen->devPrivates, DRIScreenPrivKey, pDRIPriv);
+    dixSetPrivate(&pScreen->devPrivates, xqDRIScreenPrivKey, pDRIPriv);
     pDRIPriv->directRenderingSupport = TRUE;
     pDRIPriv->nrWindows = 0;
 
     /* Initialize drawable tables */
     for (i = 0; i < XQ_DRI_MAX_DRAWABLES; i++) {
-        pDRIPriv->DRIDrawables[i] = NULL;
+        pDRIPriv->xqDRIDrawables[i] = NULL;
     }
 
     return TRUE;
 }
 
 Bool
-DRIFinishScreenInit(ScreenPtr pScreen)
+xqDRIFinishScreenInit(ScreenPtr pScreen)
 {
     XQDRIScreenPrivPtr pDRIPriv = XQ_DRI_SCREEN_PRIV(pScreen);
 
     /* Wrap DRI support */
     pDRIPriv->wrap.CopyWindow = pScreen->CopyWindow;
-    pScreen->CopyWindow = DRICopyWindow;
+    pScreen->CopyWindow = xqDRICopyWindow;
 
     pDRIPriv->wrap.ClipNotify = pScreen->ClipNotify;
-    pScreen->ClipNotify = DRIClipNotify;
+    pScreen->ClipNotify = xqDRIClipNotify;
 
     //    ErrorF("[DRI] screen %d installation complete\n", pScreen->myNum);
 
-    return DRIWrapInit(pScreen);
+    return xqDRIWrapInit(pScreen);
 }
 
 void
-DRICloseScreen(ScreenPtr pScreen)
+xqDRICloseScreen(ScreenPtr pScreen)
 {
     XQDRIScreenPrivPtr pDRIPriv = XQ_DRI_SCREEN_PRIV(pScreen);
 
     if (pDRIPriv && pDRIPriv->directRenderingSupport) {
         free(pDRIPriv);
-        dixSetPrivate(&pScreen->devPrivates, DRIScreenPrivKey, NULL);
+        dixSetPrivate(&pScreen->devPrivates, xqDRIScreenPrivKey, NULL);
     }
 }
 
 Bool
-DRIExtensionInit(void)
+xqDRIExtensionInit(void)
 {
-    DRIDrawablePrivResType = CreateNewResourceType(DRIDrawablePrivDelete,
-                                                   "XQDRIDrawable");
+    xqDRIDrawablePrivResType = CreateNewResourceType(xqDRIDrawablePrivDelete,
+                                                     "XQDRIDrawable");
 
-    return DRIDrawablePrivResType != 0;
+    return xqDRIDrawablePrivResType != 0;
 }
 
 void
-DRIReset(void)
+xqDRIReset(void)
 {
     /*
      * This stub routine is called when the X Server recycles, resources
-     * allocated by DRIExtensionInit need to be managed here.
+     * allocated by xqDRIExtensionInit need to be managed here.
      *
      * Currently this routine is a stub because all the interesting resources
      * are managed via the screen init process.
@@ -180,7 +180,7 @@ DRIReset(void)
 }
 
 Bool
-DRIQueryDirectRenderingCapable(ScreenPtr pScreen, Bool* isCapable)
+xqDRIQueryDirectRenderingCapable(ScreenPtr pScreen, Bool* isCapable)
 {
     XQDRIScreenPrivPtr pDRIPriv = XQ_DRI_SCREEN_PRIV(pScreen);
 
@@ -193,7 +193,7 @@ DRIQueryDirectRenderingCapable(ScreenPtr pScreen, Bool* isCapable)
 }
 
 Bool
-DRIAuthConnection(ScreenPtr pScreen, unsigned int magic)
+xqDRIAuthConnection(ScreenPtr pScreen, unsigned int magic)
 {
 #if 0
     /* FIXME: something? */
@@ -206,7 +206,7 @@ DRIAuthConnection(ScreenPtr pScreen, unsigned int magic)
 }
 
 static void
-DRIUpdateSurface(XQDRIDrawablePrivPtr pDRIDrawablePriv, DrawablePtr pDraw)
+xqDRIUpdateSurface(XQDRIDrawablePrivPtr pDRIDrawablePriv, DrawablePtr pDraw)
 {
     xp_window_changes wc;
     unsigned int flags = 0;
@@ -221,7 +221,7 @@ DRIUpdateSurface(XQDRIDrawablePrivPtr pDRIDrawablePriv, DrawablePtr pDraw)
 
     if (pDraw->type == DRAWABLE_WINDOW) {
         WindowPtr pWin = (WindowPtr)pDraw;
-        WindowPtr pTopWin = TopLevelParent(pWin);
+        WindowPtr pTopWin = xqTopLevelParent(pWin);
 
         wc.x = pWin->drawable.x - (pTopWin->drawable.x - pTopWin->borderWidth);
         wc.y = pWin->drawable.y - (pTopWin->drawable.y - pTopWin->borderWidth);
@@ -318,7 +318,7 @@ CreateSurfaceForWindow(ScreenPtr pScreen, WindowPtr pWin,
         }
 
         /* save private off of preallocated index */
-        dixSetPrivate(&pWin->devPrivates, DRIWindowPrivKey,
+        dixSetPrivate(&pWin->devPrivates, xqDRIWindowPrivKey,
                       pDRIDrawablePriv);
     }
 
@@ -359,12 +359,12 @@ CreateSurfaceForPixmap(ScreenPtr pScreen, PixmapPtr pPix)
         }
 
         /*
-         * The DRIUpdateSurface will be called to resize the surface
+         * The xqDRIUpdateSurface will be called to resize the surface
          * after this function, if the export is successful.
          */
 
         /* save private off of preallocated index */
-        dixSetPrivate(&pPix->devPrivates, DRIPixmapPrivKey,
+        dixSetPrivate(&pPix->devPrivates, xqDRIPixmapPrivKey,
                       pDRIDrawablePriv);
     }
 
@@ -372,10 +372,10 @@ CreateSurfaceForPixmap(ScreenPtr pScreen, PixmapPtr pPix)
 }
 
 Bool
-DRICreateSurface(ScreenPtr pScreen, Drawable id,
-                 DrawablePtr pDrawable, xp_client_id client_id,
-                 xp_surface_id *surface_id, unsigned int ret_key[2],
-                 void (*notify)(void *arg, void *data), void *notify_data)
+xqDRICreateSurface(ScreenPtr pScreen, Drawable id,
+                   DrawablePtr pDrawable, xp_client_id client_id,
+                   xp_surface_id *surface_id, unsigned int ret_key[2],
+                   void (*notify)(void *arg, void *data), void *notify_data)
 {
     XQDRIScreenPrivPtr pDRIPriv = XQ_DRI_SCREEN_PRIV(pScreen);
     xp_window_id wid = 0;
@@ -427,12 +427,12 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
                 if (pDrawable->type == DRAWABLE_WINDOW) {
                     WindowPtr pWin = (WindowPtr)pDrawable;
 
-                    dixSetPrivate(&pWin->devPrivates, DRIWindowPrivKey, NULL);
+                    dixSetPrivate(&pWin->devPrivates, xqDRIWindowPrivKey, NULL);
                 }
                 else if (pDrawable->type == DRAWABLE_PIXMAP) {
                     PixmapPtr pPix = (PixmapPtr)pDrawable;
 
-                    dixSetPrivate(&pPix->devPrivates, DRIPixmapPrivKey, NULL);
+                    dixSetPrivate(&pPix->devPrivates, xqDRIPixmapPrivKey, NULL);
                 }
 
                 return FALSE;
@@ -452,10 +452,10 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
                                 pDRIDrawablePriv->sid), pDRIDrawablePriv);
 
         /* track this in case this window is destroyed */
-        AddResource(id, DRIDrawablePrivResType, (void *)pDrawable);
+        AddResource(id, xqDRIDrawablePrivResType, (void *)pDrawable);
 
         /* Initialize shape */
-        DRIUpdateSurface(pDRIDrawablePriv, pDrawable);
+        xqDRIUpdateSurface(pDRIDrawablePriv, pDrawable);
     }
 
     pDRIDrawablePriv->refCount++;
@@ -476,8 +476,8 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
 }
 
 Bool
-DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
-                  void (*notify)(void *, void *), void *notify_data)
+xqDRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
+                    void (*notify)(void *, void *), void *notify_data)
 {
     XQDRIDrawablePrivPtr pDRIDrawablePriv;
 
@@ -511,10 +511,10 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
 
         if (pDRIDrawablePriv->refCount <= 0) {
             /*
-             * This calls back to DRIDrawablePrivDelete which
+             * This calls back to xqDRIDrawablePrivDelete which
              * frees the private area and dispatches events, if needed.
              */
-            FreeResourceByType(id, DRIDrawablePrivResType, FALSE);
+            FreeResourceByType(id, xqDRIDrawablePrivResType, FALSE);
         }
     }
 
@@ -526,7 +526,7 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
  * drops to <= 0, or the window/pixmap is destroyed.
  */
 Bool
-DRIDrawablePrivDelete(void *pResource, XID id)
+xqDRIDrawablePrivDelete(void *pResource, XID id)
 {
     DrawablePtr pDrawable = (DrawablePtr)pResource;
     XQDRIScreenPrivPtr pDRIPriv = XQ_DRI_SCREEN_PRIV(pDrawable->pScreen);
@@ -549,17 +549,17 @@ DRIDrawablePrivDelete(void *pResource, XID id)
          * Attempt to free a pixmap buffer associated with the resource
          * if possible.
          */
-        return DRIFreePixmapImp(pDrawable);
+        return xqDRIFreePixmapImp(pDrawable);
     }
 
     if (pDRIDrawablePriv->drawableIndex != -1) {
         /* release drawable table entry */
-        pDRIPriv->DRIDrawables[pDRIDrawablePriv->drawableIndex] = NULL;
+        pDRIPriv->xqDRIDrawables[pDRIDrawablePriv->drawableIndex] = NULL;
     }
 
     if (pDRIDrawablePriv->sid != 0) {
-        DRISurfaceNotify(pDRIDrawablePriv->sid,
-                         AppleDRISurfaceNotifyDestroyed);
+        xqDRISurfaceNotify(pDRIDrawablePriv->sid,
+                           AppleDRISurfaceNotifyDestroyed);
     }
 
     if (pDRIDrawablePriv->notifiers != NULL)
@@ -568,10 +568,10 @@ DRIDrawablePrivDelete(void *pResource, XID id)
     free(pDRIDrawablePriv);
 
     if (pDrawable->type == DRAWABLE_WINDOW) {
-        dixSetPrivate(&pWin->devPrivates, DRIWindowPrivKey, NULL);
+        dixSetPrivate(&pWin->devPrivates, xqDRIWindowPrivKey, NULL);
     }
     else if (pDrawable->type == DRAWABLE_PIXMAP) {
-        dixSetPrivate(&pPix->devPrivates, DRIPixmapPrivKey, NULL);
+        dixSetPrivate(&pPix->devPrivates, xqDRIPixmapPrivKey, NULL);
     }
 
     --pDRIPriv->nrWindows;
@@ -580,7 +580,7 @@ DRIDrawablePrivDelete(void *pResource, XID id)
 }
 
 void
-DRICopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
+xqDRICopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
     XQDRIScreenPrivPtr pDRIPriv = XQ_DRI_SCREEN_PRIV(pScreen);
@@ -589,7 +589,7 @@ DRICopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
     if (pDRIPriv->nrWindows > 0) {
         pDRIDrawablePriv = XQ_DRI_DRAWABLE_PRIV_FROM_WINDOW(pWin);
         if (pDRIDrawablePriv != NULL) {
-            DRIUpdateSurface(pDRIDrawablePriv, &pWin->drawable);
+            xqDRIUpdateSurface(pDRIDrawablePriv, &pWin->drawable);
         }
     }
 
@@ -600,18 +600,18 @@ DRICopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
     (*pScreen->CopyWindow)(pWin, ptOldOrg, prgnSrc);
 
     /* rewrap */
-    pScreen->CopyWindow = DRICopyWindow;
+    pScreen->CopyWindow = xqDRICopyWindow;
 }
 
 void
-DRIClipNotify(WindowPtr pWin, int dx, int dy)
+xqDRIClipNotify(WindowPtr pWin, int dx, int dy)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
     XQDRIScreenPrivPtr pDRIPriv = XQ_DRI_SCREEN_PRIV(pScreen);
     XQDRIDrawablePrivPtr pDRIDrawablePriv;
 
     if ((pDRIDrawablePriv = XQ_DRI_DRAWABLE_PRIV_FROM_WINDOW(pWin))) {
-        DRIUpdateSurface(pDRIDrawablePriv, &pWin->drawable);
+        xqDRIUpdateSurface(pDRIDrawablePriv, &pWin->drawable);
     }
 
     if (pDRIPriv->wrap.ClipNotify) {
@@ -619,7 +619,7 @@ DRIClipNotify(WindowPtr pWin, int dx, int dy)
 
         (*pScreen->ClipNotify)(pWin, dx, dy);
 
-        pScreen->ClipNotify = DRIClipNotify;
+        pScreen->ClipNotify = xqDRIClipNotify;
     }
 }
 
@@ -628,15 +628,15 @@ DRIClipNotify(WindowPtr pWin, int dx, int dy)
  * called at every level of recursion (eg in validatetree).
  */
 XQDRIWrappedFuncsRec *
-DRIGetWrappedFuncs(ScreenPtr pScreen)
+xqDRIGetWrappedFuncs(ScreenPtr pScreen)
 {
     return &(XQ_DRI_SCREEN_PRIV(pScreen)->wrap);
 }
 
 void
-DRIQueryVersion(int *majorVersion,
-                int *minorVersion,
-                int *patchVersion)
+xqDRIQueryVersion(int *majorVersion,
+                  int *minorVersion,
+                  int *patchVersion)
 {
     *majorVersion = APPLE_DRI_MAJOR_VERSION;
     *minorVersion = APPLE_DRI_MINOR_VERSION;
@@ -649,7 +649,7 @@ DRIQueryVersion(int *majorVersion,
  * invalid.
  */
 void
-DRISurfaceNotify(xp_surface_id id, int kind)
+xqDRISurfaceNotify(xp_surface_id id, int kind)
 {
     XQDRIDrawablePrivPtr pDRIDrawablePriv = NULL;
     XQDRISurfaceNotifyArg arg;
@@ -683,7 +683,7 @@ DRISurfaceNotify(xp_surface_id id, int kind)
         pDRIDrawablePriv->sid = 0;
 
         FreeResourceByType(pDRIDrawablePriv->pDraw->id,
-                           DRIDrawablePrivResType, FALSE);
+                           xqDRIDrawablePrivResType, FALSE);
     }
 }
 
@@ -692,9 +692,9 @@ DRISurfaceNotify(xp_surface_id id, int kind)
  * and AppleSGLX.
  */
 Bool
-DRICreatePixmap(ScreenPtr pScreen, Drawable id,
-                DrawablePtr pDrawable, char *path,
-                size_t pathmax)
+xqDRICreatePixmap(ScreenPtr pScreen, Drawable id,
+                  DrawablePtr pDrawable, char *path,
+                  size_t pathmax)
 {
     XQDRIPixmapBufferPtr shared;
     PixmapPtr pPix;
@@ -761,16 +761,16 @@ DRICreatePixmap(ScreenPtr pScreen, Drawable id,
 
     strlcpy(path, shared->shmPath, pathmax);
 
-    dixSetPrivate(&pPix->devPrivates, DRIPixmapBufferPrivKey, shared);
+    dixSetPrivate(&pPix->devPrivates, xqDRIPixmapBufferPrivKey, shared);
 
-    AddResource(id, DRIDrawablePrivResType, (void *)pDrawable);
+    AddResource(id, xqDRIDrawablePrivResType, (void *)pDrawable);
 
     return TRUE;
 }
 
 Bool
-DRIGetPixmapData(DrawablePtr pDrawable, int *width, int *height,
-                 int *pitch, int *bpp, void **ptr)
+xqDRIGetPixmapData(DrawablePtr pDrawable, int *width, int *height,
+                   int *pitch, int *bpp, void **ptr)
 {
     PixmapPtr pPix;
     XQDRIPixmapBufferPtr shared;
@@ -780,7 +780,7 @@ DRIGetPixmapData(DrawablePtr pDrawable, int *width, int *height,
 
     pPix = (PixmapPtr)pDrawable;
 
-    shared = dixLookupPrivate(&pPix->devPrivates, DRIPixmapBufferPrivKey);
+    shared = dixLookupPrivate(&pPix->devPrivates, xqDRIPixmapBufferPrivKey);
 
     if (NULL == shared)
         return FALSE;
@@ -798,7 +798,7 @@ DRIGetPixmapData(DrawablePtr pDrawable, int *width, int *height,
 }
 
 static Bool
-DRIFreePixmapImp(DrawablePtr pDrawable)
+xqDRIFreePixmapImp(DrawablePtr pDrawable)
 {
     XQDRIPixmapBufferPtr shared;
     PixmapPtr pPix;
@@ -808,7 +808,7 @@ DRIFreePixmapImp(DrawablePtr pDrawable)
 
     pPix = (PixmapPtr)pDrawable;
 
-    shared = dixLookupPrivate(&pPix->devPrivates, DRIPixmapBufferPrivKey);
+    shared = dixLookupPrivate(&pPix->devPrivates, xqDRIPixmapBufferPrivKey);
 
     if (NULL == shared)
         return FALSE;
@@ -818,15 +818,15 @@ DRIFreePixmapImp(DrawablePtr pDrawable)
     shm_unlink(shared->shmPath);
     free(shared);
 
-    dixSetPrivate(&pPix->devPrivates, DRIPixmapBufferPrivKey, (void *)NULL);
+    dixSetPrivate(&pPix->devPrivates, xqDRIPixmapBufferPrivKey, (void *)NULL);
 
     return TRUE;
 }
 
 void
-DRIDestroyPixmap(DrawablePtr pDrawable)
+xqDRIDestroyPixmap(DrawablePtr pDrawable)
 {
-    if (DRIFreePixmapImp(pDrawable))
-        FreeResourceByType(pDrawable->id, DRIDrawablePrivResType, FALSE);
+    if (xqDRIFreePixmapImp(pDrawable))
+        FreeResourceByType(pDrawable->id, xqDRIDrawablePrivResType, FALSE);
 
 }

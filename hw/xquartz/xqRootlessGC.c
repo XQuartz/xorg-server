@@ -245,7 +245,7 @@ canAccelBlit(DrawablePtr pDraw, GCPtr pGC)
     if ((pGC->planemask & pm) != pm)
         return NULL;
 
-    pTop = TopLevelParent((WindowPtr) pDraw);
+    pTop = xqTopLevelParent((WindowPtr) pDraw);
     if (pTop == NULL)
         return NULL;
 
@@ -635,7 +635,7 @@ xqCopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
 
     XQ_DEBUG_MSG("copy area start (src %p, dst %p)", pSrc, dst);
 
-    if (pSrc->type == DRAWABLE_WINDOW && IsFramedWindow((WindowPtr) pSrc)) {
+    if (pSrc->type == DRAWABLE_WINDOW && xqIsFramedWindow((WindowPtr) pSrc)) {
         /* If both source and dest are windows, and we're doing
            a simple copy operation, we can remove the alpha-protecting
            planemask (since source has opaque alpha as well) */
@@ -677,7 +677,7 @@ xqCopyPlane(DrawablePtr pSrc, DrawablePtr dst,
 
     XQ_DEBUG_MSG("copy plane start ");
 
-    if (pSrc->type == DRAWABLE_WINDOW && IsFramedWindow((WindowPtr) pSrc)) {
+    if (pSrc->type == DRAWABLE_WINDOW && xqIsFramedWindow((WindowPtr) pSrc)) {
         xqStartDrawing((WindowPtr) pSrc);
     }
     xqStartDrawing((WindowPtr) dst);

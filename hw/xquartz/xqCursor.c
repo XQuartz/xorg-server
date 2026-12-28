@@ -55,12 +55,12 @@ typedef struct {
     miPointerSpriteFuncPtr spriteFuncs;
 } XQCursorScreenRec, *XQCursorScreenPtr;
 
-static DevPrivateKeyRec darwinCursorScreenKeyRec;
-#define darwinCursorScreenKey (&darwinCursorScreenKeyRec)
+static DevPrivateKeyRec xqCursorScreenKeyRec;
+#define xqCursorScreenKey (&xqCursorScreenKeyRec)
 
 #define CURSOR_PRIV(pScreen) ((XQCursorScreenPtr) \
                               dixLookupPrivate(&pScreen->devPrivates, \
-                                               darwinCursorScreenKey))
+                                               xqCursorScreenKey))
 
 static Bool
 load_cursor(CursorPtr src, int screen)
@@ -223,7 +223,7 @@ xqSetCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor,
 {
     XQCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
 
-    if (!XQuartzServerVisible)
+    if (!xqServerVisible)
         return;
 
     if (pCursor == NULL) {
@@ -285,11 +285,11 @@ xqCrossScreen(ScreenPtr pScreen, Bool entering)
 static void
 xqWarpCursor(DeviceIntPtr pDev, ScreenPtr pScreen, int x, int y)
 {
-    if (XQuartzServerVisible) {
+    if (xqServerVisible) {
         int sx, sy;
 
-        sx = pScreen->x + darwinMainScreenX;
-        sy = pScreen->y + darwinMainScreenY;
+        sx = pScreen->x + xqMainScreenX;
+        sy = pScreen->y + xqMainScreenY;
 
         CGWarpMouseCursorPosition(CGPointMake(sx + x, sy + y));
     }
@@ -346,7 +346,7 @@ xqInitCursor(ScreenPtr pScreen)
     if (!miDCInitialize(pScreen, &xqPointerScreenFuncs))
         return FALSE;
 
-    if (!dixRegisterPrivateKey(&darwinCursorScreenKeyRec, PRIVATE_SCREEN, 0))
+    if (!dixRegisterPrivateKey(&xqCursorScreenKeyRec, PRIVATE_SCREEN, 0))
         return FALSE;
 
     ScreenPriv = calloc(1, sizeof(XQCursorScreenRec));
@@ -354,7 +354,7 @@ xqInitCursor(ScreenPtr pScreen)
         return FALSE;
 
     /* CURSOR_PRIV(pScreen) = ScreenPriv; */
-    dixSetPrivate(&pScreen->devPrivates, darwinCursorScreenKey, ScreenPriv);
+    dixSetPrivate(&pScreen->devPrivates, xqCursorScreenKey, ScreenPriv);
 
     /* override some screen procedures */
     ScreenPriv->QueryBestSize = pScreen->QueryBestSize;
@@ -395,13 +395,13 @@ xqResumeXCursor(ScreenPtr pScreen)
 
     /* TODO: Tablet? */
 
-    pWin = GetSpriteWindow(darwinPointer);
+    pWin = GetSpriteWindow(xqPointer);
     if (pWin->drawable.pScreen != pScreen)
         return;
 
-    pCursor = GetSpriteCursor(darwinPointer);
+    pCursor = GetSpriteCursor(xqPointer);
     if (pCursor == NULL)
         return;
 
-    xqSetCursor(darwinPointer, pScreen, pCursor, /* x */ 0, /* y */ 0);
+    xqSetCursor(xqPointer, pScreen, pCursor, /* x */ 0, /* y */ 0);
 }

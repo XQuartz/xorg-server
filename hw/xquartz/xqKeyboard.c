@@ -194,11 +194,11 @@ typedef struct XQKeyboardInfoStruct {
     unsigned char modifierKeycodes[32][2];
 } XQKeyboardInfo;
 
-XQKeyboardInfo keyInfo;
-pthread_mutex_t keyInfo_mutex = PTHREAD_MUTEX_INITIALIZER;
+XQKeyboardInfo xqKeyInfo;
+pthread_mutex_t xqKeyInfoMutex = PTHREAD_MUTEX_INITIALIZER;
 
 static void
-DarwinChangeKeyboardControl(DeviceIntPtr device, KeybdCtrl *ctrl)
+xqChangeKeyboardControl(DeviceIntPtr device, KeybdCtrl *ctrl)
 {
     // FIXME: to be implemented
     // keyclick, bell volume / pitch, autorepead, LED's
@@ -209,12 +209,12 @@ DarwinChangeKeyboardControl(DeviceIntPtr device, KeybdCtrl *ctrl)
 //-----------------------------------------------------------------------------
 
 /*
- * DarwinBuildModifierMaps
+ * xqBuildModifierMaps
  *      Use the keyMap field of keyboard info structure to populate
  *      the modMap and modifierKeycodes fields.
  */
 static void
-DarwinBuildModifierMaps(XQKeyboardInfo *info)
+xqBuildModifierMaps(XQKeyboardInfo *info)
 {
     int i;
     KeySym *k;
@@ -262,7 +262,7 @@ DarwinBuildModifierMaps(XQKeyboardInfo *info)
         case XK_Alt_L:
             info->modifierKeycodes[NX_MODIFIERKEY_ALTERNATE][0] = i;
             info->modMap[MIN_KEYCODE + i] = Mod1Mask;
-            if (!XQuartzOptionSendsAlt)
+            if (!xqOptionSendsAlt)
                 *k = XK_Mode_switch;     // Yes, this is ugly.  This needs to be cleaned up when we integrate quartzKeyboard with this code and refactor.
             break;
 
@@ -272,14 +272,14 @@ DarwinBuildModifierMaps(XQKeyboardInfo *info)
 #else
             info->modifierKeycodes[NX_MODIFIERKEY_ALTERNATE][0] = i;
 #endif
-            if (!XQuartzOptionSendsAlt)
+            if (!xqOptionSendsAlt)
                 *k = XK_Mode_switch;     // Yes, this is ugly.  This needs to be cleaned up when we integrate quartzKeyboard with this code and refactor.
             info->modMap[MIN_KEYCODE + i] = Mod1Mask;
             break;
 
         case XK_Mode_switch:
             ErrorF(
-                "DarwinBuildModifierMaps: XK_Mode_switch encountered, unable to determine side.\n");
+                "xqBuildModifierMaps: XK_Mode_switch encountered, unable to determine side.\n");
             info->modifierKeycodes[NX_MODIFIERKEY_ALTERNATE][0] = i;
 #ifdef NX_MODIFIERKEY_RALTERNATE
             info->modifierKeycodes[NX_MODIFIERKEY_RALTERNATE][0] = i;
@@ -309,32 +309,32 @@ DarwinBuildModifierMaps(XQKeyboardInfo *info)
 }
 
 /*
- * DarwinKeyboardInit
+ * xqKeyboardInit
  *      Get the Darwin keyboard map and compute an equivalent
  *      X keyboard map and modifier map. Set the new keyboard
  *      device structure.
  */
 void
-DarwinKeyboardInit(DeviceIntPtr pDev)
+xqKeyboardInit(DeviceIntPtr pDev)
 {
     // Open a shared connection to the HID System.
     // Note that the Event Status Driver is really just a wrapper
     // for a kIOHIDParamConnectType connection.
-    assert(darwinParamConnect = NXOpenEventStatus());
+    assert(xqParamConnect = NXOpenEventStatus());
 
-    InitKeyboardDeviceStruct(pDev, NULL, NULL, DarwinChangeKeyboardControl);
+    InitKeyboardDeviceStruct(pDev, NULL, NULL, xqChangeKeyboardControl);
 
-    DarwinKeyboardReloadHandler();
+    xqKeyboardReloadHandler();
 
     CopyKeyClass(pDev, inputInfo.keyboard);
 }
 
 /* Set the repeat rates based on global preferences and keycodes for modifiers.
- * Precondition: Has the keyInfo_mutex lock.
+ * Precondition: Has the xqKeyInfoMutex lock.
  */
 static void
-DarwinKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
-                        int keyRepeatValue)
+xqKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
+                    int keyRepeatValue)
 {
     if (initialKeyRepeatValue == 300000 || keyRepeatValue == 300000) { // off
         /* Turn off repeats globally */
@@ -365,11 +365,11 @@ DarwinKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
         for (i = 0; i < 32; i++) {
             unsigned char keycode;
 
-            keycode = keyInfo.modifierKeycodes[i][0];
+            keycode = xqKeyInfo.modifierKeycodes[i][0];
             if (keycode)
                 ClearBit(ctrl->per_key_repeat, keycode + MIN_KEYCODE);
 
-            keycode = keyInfo.modifierKeycodes[i][1];
+            keycode = xqKeyInfo.modifierKeycodes[i][1];
             if (keycode)
                 ClearBit(ctrl->per_key_repeat, keycode + MIN_KEYCODE);
         }
@@ -397,7 +397,7 @@ DarwinKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
  * Fall back to defaultValue if the key is missing or outside [1, 1000000].
  */
 static CFIndex
-DarwinKeyboardReadRepeatValue(CFStringRef key, CFIndex defaultValue)
+xqKeyboardReadRepeatValue(CFStringRef key, CFIndex defaultValue)
 {
     CFPropertyListRef value = CFPreferencesCopyAppValue(key, CFSTR(".GlobalPreferences"));
     double ticks;
@@ -414,23 +414,23 @@ DarwinKeyboardReadRepeatValue(CFStringRef key, CFIndex defaultValue)
 }
 
 static void
-DarwinKeyboardReadRepeat(CFIndex *initialKeyRepeatValue, CFIndex *keyRepeatValue)
+xqKeyboardReadRepeat(CFIndex *initialKeyRepeatValue, CFIndex *keyRepeatValue)
 {
     (void)CFPreferencesAppSynchronize(CFSTR(".GlobalPreferences"));
 
-    *initialKeyRepeatValue = DarwinKeyboardReadRepeatValue(CFSTR("InitialKeyRepeat"), 35);
-    *keyRepeatValue = DarwinKeyboardReadRepeatValue(CFSTR("KeyRepeat"), 6);
+    *initialKeyRepeatValue = xqKeyboardReadRepeatValue(CFSTR("InitialKeyRepeat"), 35);
+    *keyRepeatValue = xqKeyboardReadRepeatValue(CFSTR("KeyRepeat"), 6);
 }
 
 /* Last applied system repeat values; accessed only on the server thread. */
 static Bool hasLastKeyRepeat = FALSE;
 static CFIndex lastInitialKeyRepeatValue, lastKeyRepeatValue;
 
-/* Apply the repeat values to darwinKeyboard and the core keyboards.
- * The caller must hold keyInfo_mutex.
+/* Apply the repeat values to xqKeyboard and the core keyboards.
+ * The caller must hold xqKeyInfoMutex.
  */
 static void
-DarwinKeyboardApplyRepeatLocked(CFIndex initialKeyRepeatValue, CFIndex keyRepeatValue)
+xqKeyboardApplyRepeatLocked(CFIndex initialKeyRepeatValue, CFIndex keyRepeatValue)
 {
     DeviceIntPtr pDev;
 
@@ -438,39 +438,39 @@ DarwinKeyboardApplyRepeatLocked(CFIndex initialKeyRepeatValue, CFIndex keyRepeat
     lastInitialKeyRepeatValue = initialKeyRepeatValue;
     lastKeyRepeatValue = keyRepeatValue;
 
-    DarwinKeyboardSetRepeat(darwinKeyboard, initialKeyRepeatValue, keyRepeatValue);
+    xqKeyboardSetRepeat(xqKeyboard, initialKeyRepeatValue, keyRepeatValue);
 
     for (pDev = inputInfo.devices; pDev; pDev = pDev->next) {
-        if (pDev != darwinKeyboard && (pDev->coreEvents || pDev == inputInfo.keyboard) && pDev->key)
-            DarwinKeyboardSetRepeat(pDev, initialKeyRepeatValue, keyRepeatValue);
+        if (pDev != xqKeyboard && (pDev->coreEvents || pDev == inputInfo.keyboard) && pDev->key)
+            xqKeyboardSetRepeat(pDev, initialKeyRepeatValue, keyRepeatValue);
     }
 }
 
 /* Reapply only when the system values differ from the last applied values,
  * preserving overrides set by clients (e.g. via xset). Called only on the
- * server thread, so reading the cached values does not require keyInfo_mutex.
+ * server thread, so reading the cached values does not require xqKeyInfoMutex.
  */
 void
-DarwinKeyboardReloadRepeat(void)
+xqKeyboardReloadRepeat(void)
 {
     CFIndex initialKeyRepeatValue, keyRepeatValue;
 
-    DarwinKeyboardReadRepeat(&initialKeyRepeatValue, &keyRepeatValue);
+    xqKeyboardReadRepeat(&initialKeyRepeatValue, &keyRepeatValue);
 
     if (hasLastKeyRepeat &&
         initialKeyRepeatValue == lastInitialKeyRepeatValue &&
         keyRepeatValue == lastKeyRepeatValue)
         return;
 
-    pthread_mutex_lock(&keyInfo_mutex);
+    pthread_mutex_lock(&xqKeyInfoMutex);
     {
-        if (darwinKeyboard && darwinKeyboard->key)
-            DarwinKeyboardApplyRepeatLocked(initialKeyRepeatValue, keyRepeatValue);
-    } pthread_mutex_unlock(&keyInfo_mutex);
+        if (xqKeyboard && xqKeyboard->key)
+            xqKeyboardApplyRepeatLocked(initialKeyRepeatValue, keyRepeatValue);
+    } pthread_mutex_unlock(&xqKeyInfoMutex);
 }
 
 void
-DarwinKeyboardReloadHandler(void)
+xqKeyboardReloadHandler(void)
 {
     KeySymsRec keySyms;
     CFIndex initialKeyRepeatValue, keyRepeatValue;
@@ -480,23 +480,23 @@ DarwinKeyboardReloadHandler(void)
     const char *homedir = getenv("HOME");
     char usermodmap[PATH_MAX], cmd[PATH_MAX];
 
-    XQ_DEBUG_LOG("DarwinKeyboardReloadHandler\n");
+    XQ_DEBUG_LOG("xqKeyboardReloadHandler\n");
 
-    DarwinKeyboardReadRepeat(&initialKeyRepeatValue, &keyRepeatValue);
+    xqKeyboardReadRepeat(&initialKeyRepeatValue, &keyRepeatValue);
 
-    pthread_mutex_lock(&keyInfo_mutex);
+    pthread_mutex_lock(&xqKeyInfoMutex);
     {
         /* Initialize our keySyms */
-        keySyms.map = keyInfo.keyMap;
+        keySyms.map = xqKeyInfo.keyMap;
         keySyms.mapWidth = GLYPHS_PER_KEY;
         keySyms.minKeyCode = MIN_KEYCODE;
         keySyms.maxKeyCode = MAX_KEYCODE;
 
         // TODO: We should build the entire XkbDescRec and use XkbCopyKeymap
-        /* Apply the mappings to darwinKeyboard */
-        XkbApplyMappingChange(darwinKeyboard, &keySyms, keySyms.minKeyCode,
+        /* Apply the mappings to xqKeyboard */
+        XkbApplyMappingChange(xqKeyboard, &keySyms, keySyms.minKeyCode,
                               keySyms.maxKeyCode - keySyms.minKeyCode + 1,
-                              keyInfo.modMap, serverClient);
+                              xqKeyInfo.modMap, serverClient);
 
         /* Apply the mappings to the core keyboard */
         for (pDev = inputInfo.devices; pDev; pDev = pDev->next) {
@@ -506,12 +506,12 @@ DarwinKeyboardReloadHandler(void)
                     pDev, &keySyms, keySyms.minKeyCode,
                     keySyms.maxKeyCode -
                     keySyms.minKeyCode + 1,
-                    keyInfo.modMap, serverClient);
+                    xqKeyInfo.modMap, serverClient);
             }
         }
 
-        DarwinKeyboardApplyRepeatLocked(initialKeyRepeatValue, keyRepeatValue);
-    } pthread_mutex_unlock(&keyInfo_mutex);
+        xqKeyboardApplyRepeatLocked(initialKeyRepeatValue, keyRepeatValue);
+    } pthread_mutex_unlock(&xqKeyInfoMutex);
 
     /* Modify with xmodmap */
     if (access(xmodmap, F_OK) == 0) {
@@ -519,7 +519,7 @@ DarwinKeyboardReloadHandler(void)
         if (access(sysmodmap, F_OK) == 0) {
             if (snprintf(cmd, sizeof(cmd), "%s %s", xmodmap,
                          sysmodmap) < sizeof(cmd)) {
-                X11ApplicationLaunchClient(cmd);
+                xqAppLaunchClient(cmd);
             }
             else {
                 ErrorF(
@@ -534,7 +534,7 @@ DarwinKeyboardReloadHandler(void)
             if (access(usermodmap, F_OK) == 0) {
                 if (snprintf(cmd, sizeof(cmd), "%s %s", xmodmap,
                              usermodmap) < sizeof(cmd)) {
-                    X11ApplicationLaunchClient(cmd);
+                    xqAppLaunchClient(cmd);
                 }
                 else {
                     ErrorF(
@@ -559,42 +559,42 @@ DarwinKeyboardReloadHandler(void)
 //-----------------------------------------------------------------------------
 
 /*
- * DarwinModifierNXKeyToNXKeycode
+ * xqModifierNXKeyToNXKeycode
  *      Return the keycode for an NX_MODIFIERKEY_* modifier.
  *      side = 0 for left or 1 for right.
  *      Returns 0 if key+side is not a known modifier.
  */
 int
-DarwinModifierNXKeyToNXKeycode(int key, int side)
+xqModifierNXKeyToNXKeycode(int key, int side)
 {
     int retval;
-    pthread_mutex_lock(&keyInfo_mutex);
-    retval = keyInfo.modifierKeycodes[key][side];
-    pthread_mutex_unlock(&keyInfo_mutex);
+    pthread_mutex_lock(&xqKeyInfoMutex);
+    retval = xqKeyInfo.modifierKeycodes[key][side];
+    pthread_mutex_unlock(&xqKeyInfoMutex);
 
     return retval;
 }
 
 /*
- * DarwinModifierNXKeycodeToNXKey
+ * xqModifierNXKeycodeToNXKey
  *      Returns -1 if keycode+side is not a modifier key
  *      outSide may be NULL, else it gets 0 for left and 1 for right.
  */
 int
-DarwinModifierNXKeycodeToNXKey(unsigned char keycode, int *outSide)
+xqModifierNXKeycodeToNXKey(unsigned char keycode, int *outSide)
 {
     int key, side;
 
     keycode += MIN_KEYCODE;
 
     // search modifierKeycodes for this keycode+side
-    pthread_mutex_lock(&keyInfo_mutex);
+    pthread_mutex_lock(&xqKeyInfoMutex);
     for (key = 0; key < NX_NUMMODIFIERS; key++) {
         for (side = 0; side <= 1; side++) {
-            if (keyInfo.modifierKeycodes[key][side] == keycode) break;
+            if (xqKeyInfo.modifierKeycodes[key][side] == keycode) break;
         }
     }
-    pthread_mutex_unlock(&keyInfo_mutex);
+    pthread_mutex_unlock(&xqKeyInfoMutex);
 
     if (key == NX_NUMMODIFIERS) {
         return -1;
@@ -605,11 +605,11 @@ DarwinModifierNXKeycodeToNXKey(unsigned char keycode, int *outSide)
 }
 
 /*
- * DarwinModifierNXMaskToNXKey
+ * xqModifierNXMaskToNXKey
  *      Returns -1 if mask is not a known modifier mask.
  */
 int
-DarwinModifierNXMaskToNXKey(int mask)
+xqModifierNXMaskToNXKey(int mask)
 {
     switch (mask) {
     case NX_ALPHASHIFTMASK:
@@ -672,11 +672,11 @@ DarwinModifierNXMaskToNXKey(int mask)
 }
 
 /*
- * DarwinModifierNXKeyToNXMask
+ * xqModifierNXKeyToNXMask
  *      Returns 0 if key is not a known modifier key.
  */
 int
-DarwinModifierNXKeyToNXMask(int key)
+xqModifierNXKeyToNXMask(int key)
 {
     switch (key) {
     case NX_MODIFIERKEY_ALPHALOCK:
@@ -734,11 +734,11 @@ DarwinModifierNXKeyToNXMask(int key)
 }
 
 /*
- * DarwinModifierStringToNXMask
+ * xqModifierStringToNXMask
  *      Returns 0 if string is not a known modifier.
  */
 int
-DarwinModifierStringToNXMask(const char *str, int separatelr)
+xqModifierStringToNXMask(const char *str, int separatelr)
 {
 #ifdef NX_DEVICELSHIFTKEYMASK
     if (separatelr) {
@@ -924,24 +924,24 @@ xqReadSystemKeymap(XQKeyboardInfo *info)
     }
 #endif
 
-    DarwinBuildModifierMaps(info);
+    xqBuildModifierMaps(info);
 
     return TRUE;
 }
 
 Bool
-QuartsResyncKeymap(Bool sendDDXEvent)
+xqResyncKeymap(Bool sendDDXEvent)
 {
     Bool retval;
-    /* Update keyInfo */
-    pthread_mutex_lock(&keyInfo_mutex);
-    memset(keyInfo.keyMap, 0, sizeof(keyInfo.keyMap));
-    retval = xqReadSystemKeymap(&keyInfo);
-    pthread_mutex_unlock(&keyInfo_mutex);
+    /* Update xqKeyInfo */
+    pthread_mutex_lock(&xqKeyInfoMutex);
+    memset(xqKeyInfo.keyMap, 0, sizeof(xqKeyInfo.keyMap));
+    retval = xqReadSystemKeymap(&xqKeyInfo);
+    pthread_mutex_unlock(&xqKeyInfoMutex);
 
-    /* Tell server thread to deal with new keyInfo */
+    /* Tell server thread to deal with new xqKeyInfo */
     if (sendDDXEvent)
-        DarwinSendDDXEvent(XQEventReloadKeymap, 0);
+        xqSendDDXEvent(XQEventReloadKeymap, 0);
 
     return retval;
 }

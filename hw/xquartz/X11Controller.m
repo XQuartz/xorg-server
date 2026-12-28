@@ -53,7 +53,7 @@
 #include <asl.h>
 #include <stdlib.h>
 
-extern aslclient aslc;
+extern aslclient xqASLClient;
 extern char *bundle_id_prefix;
 
 @interface X11Controller ()
@@ -118,8 +118,8 @@ extern char *bundle_id_prefix;
 {
     [NSApp activateIgnoringOtherApps:YES];
 
-    DarwinSendDDXEvent(XQEventControllerNotify, 2,
-                       AppleWMWindowMenuItem, [sender tag]);
+    xqSendDDXEvent(XQEventControllerNotify, 2,
+                   AppleWMWindowMenuItem, [sender tag]);
 }
 
 - (void) remove_apps_menu
@@ -207,7 +207,7 @@ extern char *bundle_id_prefix;
 
 - (void) set_window_menu:(NSArray <NSArray <NSString *> *> *)list
 {
-    NSMenu * const menu = X11App.windowsMenu;
+    NSMenu * const menu = xqApp.windowsMenu;
     NSMenu * const dock_menu = self.dock_menu;
 
     /* First, remove the existing items from the Window Menu */
@@ -239,13 +239,13 @@ extern char *bundle_id_prefix;
             name = list[i][0];
             shortcut = list[i][1];
 
-            if (windowItemModMask == 0 || windowItemModMask == -1)
+            if (xqWindowItemModMask == 0 || xqWindowItemModMask == -1)
                 shortcut = @"";
 
             item = (NSMenuItem *)[menu addItemWithTitle:name
                                                  action:@selector(item_selected:)
                                           keyEquivalent:shortcut];
-            [item setKeyEquivalentModifierMask:(NSUInteger)windowItemModMask];
+            [item setKeyEquivalentModifierMask:(NSUInteger)xqWindowItemModMask];
             [item setTarget:self];
             [item setTag:i];
             [item setEnabled:YES];
@@ -254,7 +254,7 @@ extern char *bundle_id_prefix;
                                                           action:@selector(item_selected:)
                                                    keyEquivalent:shortcut
                                                          atIndex:i];
-            [item setKeyEquivalentModifierMask:(NSUInteger)windowItemModMask];
+            [item setKeyEquivalentModifierMask:(NSUInteger)xqWindowItemModMask];
             [item setTarget:self];
             [item setTag:i];
             [item setEnabled:YES];
@@ -271,12 +271,12 @@ extern char *bundle_id_prefix;
         }
     }
 
-    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMWindowMenuNotify);
+    xqSendDDXEvent(XQEventControllerNotify, 1, AppleWMWindowMenuNotify);
 }
 
 - (void) set_window_menu_check:(NSNumber *)nn
 {
-    NSMenu * const menu = X11App.windowsMenu;
+    NSMenu * const menu = xqApp.windowsMenu;
     NSMenu * const dock_menu = self.dock_menu;
     NSMenuItem *item;
     int n = nn.intValue;
@@ -387,8 +387,8 @@ extern char *bundle_id_prefix;
         fcntl(stderr_pipe[0], F_SETFD, FD_CLOEXEC);
         fcntl(stderr_pipe[0], F_SETFL, O_NONBLOCK);
 
-        asl_log_descriptor(aslc, amsg, ASL_LEVEL_INFO, stdout_pipe[0], ASL_LOG_DESCRIPTOR_READ);
-        asl_log_descriptor(aslc, amsg, ASL_LEVEL_NOTICE, stderr_pipe[0], ASL_LOG_DESCRIPTOR_READ);
+        asl_log_descriptor(xqASLClient, amsg, ASL_LEVEL_INFO, stdout_pipe[0], ASL_LOG_DESCRIPTOR_READ);
+        asl_log_descriptor(xqASLClient, amsg, ASL_LEVEL_NOTICE, stderr_pipe[0], ASL_LOG_DESCRIPTOR_READ);
 
         asl_free(amsg);
     }
@@ -629,67 +629,67 @@ extern char *bundle_id_prefix;
 
 - (void) hide_window:sender
 {
-    if ([X11App x_active])
-        DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMHideWindow);
+    if ([xqApp x_active])
+        xqSendDDXEvent(XQEventControllerNotify, 1, AppleWMHideWindow);
     else
         NSBeep();                       /* FIXME: something here */
 }
 
 - (IBAction)bring_to_front:sender
 {
-    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMBringAllToFront);
+    xqSendDDXEvent(XQEventControllerNotify, 1, AppleWMBringAllToFront);
 }
 
 - (IBAction)close_window:sender
 {
-    if ([X11App x_active])
-        DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMCloseWindow);
+    if ([xqApp x_active])
+        xqSendDDXEvent(XQEventControllerNotify, 1, AppleWMCloseWindow);
     else
         [[NSApp keyWindow] performClose:sender];
 }
 
 - (IBAction)minimize_window:sender
 {
-    if ([X11App x_active])
-        DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMMinimizeWindow);
+    if ([xqApp x_active])
+        xqSendDDXEvent(XQEventControllerNotify, 1, AppleWMMinimizeWindow);
     else
         [[NSApp keyWindow] performMiniaturize:sender];
 }
 
 - (IBAction)zoom_window:sender
 {
-    if ([X11App x_active])
-        DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMZoomWindow);
+    if ([xqApp x_active])
+        xqSendDDXEvent(XQEventControllerNotify, 1, AppleWMZoomWindow);
     else
         [[NSApp keyWindow] performZoom:sender];
 }
 
 - (IBAction) next_window:sender
 {
-    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMNextWindow);
+    xqSendDDXEvent(XQEventControllerNotify, 1, AppleWMNextWindow);
 }
 
 - (IBAction) previous_window:sender
 {
-    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMPreviousWindow);
+    xqSendDDXEvent(XQEventControllerNotify, 1, AppleWMPreviousWindow);
 }
 
 - (IBAction) enable_fullscreen_changed:sender
 {
-    XQuartzRootlessDefault = !self.enable_fullscreen.state;
+    xqRootlessDefault = !self.enable_fullscreen.state;
 
-    [self.enable_fullscreen_menu setEnabled:!XQuartzRootlessDefault];
-    [self.enable_fullscreen_menu_text setTextColor:XQuartzRootlessDefault ? NSColor.disabledControlTextColor : NSColor.controlTextColor];
+    [self.enable_fullscreen_menu setEnabled:!xqRootlessDefault];
+    [self.enable_fullscreen_menu_text setTextColor:xqRootlessDefault ? NSColor.disabledControlTextColor : NSColor.controlTextColor];
 
-    DarwinSendDDXEvent(XQEventSetRootless, 1, XQuartzRootlessDefault);
+    xqSendDDXEvent(XQEventSetRootless, 1, xqRootlessDefault);
 
     NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
-    [defaults setBool:XQuartzRootlessDefault forKey:XQPrefKeyRootless];
+    [defaults setBool:xqRootlessDefault forKey:XQPrefKeyRootless];
 }
 
 - (IBAction) toggle_fullscreen:sender
 {
-    DarwinSendDDXEvent(XQEventToggleFullscreen, 0);
+    xqSendDDXEvent(XQEventToggleFullscreen, 0);
 }
 
 - (IBAction)prefs_changed:sender
@@ -700,25 +700,25 @@ extern char *bundle_id_prefix;
     NSUserDefaults * const defaults = NSUserDefaults.xqDefaults;
 
     if (sender == self.fake_buttons) {
-        darwinFakeButtons = !!self.fake_buttons.state;
-        [defaults setBool:darwinFakeButtons forKey:XQPrefKeyFakeButtons];
+        xqFakeButtons = !!self.fake_buttons.state;
+        [defaults setBool:xqFakeButtons forKey:XQPrefKeyFakeButtons];
     } else if (sender == self.enable_keyequivs) {
-        XQuartzEnableKeyEquivalents = !!self.enable_keyequivs.state;
-        [defaults setBool:XQuartzEnableKeyEquivalents forKey:XQPrefKeyKeyEquivs];
+        xqEnableKeyEquivalents = !!self.enable_keyequivs.state;
+        [defaults setBool:xqEnableKeyEquivalents forKey:XQPrefKeyKeyEquivs];
     } else if (sender == self.sync_keymap) {
-        darwinSyncKeymap = !!self.sync_keymap.state;
-        [defaults setBool:darwinSyncKeymap forKey:XQPrefKeySyncKeymap];
+        xqSyncKeymap = !!self.sync_keymap.state;
+        [defaults setBool:xqSyncKeymap forKey:XQPrefKeySyncKeymap];
     } else if (sender == self.enable_fullscreen_menu) {
-        XQuartzFullscreenMenu = !!self.enable_fullscreen_menu.state;
-        [defaults setBool:XQuartzFullscreenMenu forKey:XQPrefKeyFullscreenMenu];
+        xqFullscreenMenu = !!self.enable_fullscreen_menu.state;
+        [defaults setBool:xqFullscreenMenu forKey:XQPrefKeyFullscreenMenu];
     } else if (sender == self.option_sends_alt) {
-        BOOL prev_opt_sends_alt = XQuartzOptionSendsAlt;
+        BOOL prev_opt_sends_alt = xqOptionSendsAlt;
 
-        XQuartzOptionSendsAlt = !!self.option_sends_alt.state;
-        [defaults setBool:XQuartzOptionSendsAlt forKey:XQPrefKeyOptionSendsAlt];
+        xqOptionSendsAlt = !!self.option_sends_alt.state;
+        [defaults setBool:xqOptionSendsAlt forKey:XQPrefKeyOptionSendsAlt];
 
-        if (prev_opt_sends_alt != XQuartzOptionSendsAlt)
-            QuartsResyncKeymap(TRUE);
+        if (prev_opt_sends_alt != xqOptionSendsAlt)
+            xqResyncKeymap(TRUE);
     } else if (sender == self.click_through) {
         [defaults setBool:!!self.click_through.state forKey:XQPrefKeyClickThrough];
     } else if (sender == self.focus_follows_mouse) {
@@ -752,11 +752,11 @@ extern char *bundle_id_prefix;
     } else if (sender == self.sync_primary_immediately) {
         [defaults setBool:!!self.sync_primary_immediately.state forKey:XQPrefKeySyncPrimaryOnSelect];
     } else if (sender == self.scroll_in_device_direction) {
-        XQuartzScrollInDeviceDirection = !!self.scroll_in_device_direction.state;
-        [defaults setBool:XQuartzScrollInDeviceDirection forKey:XQPrefKeyScrollInDeviceDirection];
+        xqScrollInDeviceDirection = !!self.scroll_in_device_direction.state;
+        [defaults setBool:xqScrollInDeviceDirection forKey:XQPrefKeyScrollInDeviceDirection];
     }
 
-    DarwinSendDDXEvent(XQEventReloadPreferences, 0);
+    xqSendDDXEvent(XQEventReloadPreferences, 0);
 }
 
 - (IBAction) prefs_show:sender
@@ -765,12 +765,12 @@ extern char *bundle_id_prefix;
 
     BOOL pbproxy_active = [defaults boolForKey:XQPrefKeySyncPasteboard];
 
-    [self.scroll_in_device_direction setIntValue:XQuartzScrollInDeviceDirection];
+    [self.scroll_in_device_direction setIntValue:xqScrollInDeviceDirection];
 
-    [self.fake_buttons setIntValue:darwinFakeButtons];
-    [self.enable_keyequivs setIntValue:XQuartzEnableKeyEquivalents];
-    [self.sync_keymap setIntValue:darwinSyncKeymap];
-    [self.option_sends_alt setIntValue:XQuartzOptionSendsAlt];
+    [self.fake_buttons setIntValue:xqFakeButtons];
+    [self.enable_keyequivs setIntValue:xqEnableKeyEquivalents];
+    [self.sync_keymap setIntValue:xqSyncKeymap];
+    [self.option_sends_alt setIntValue:xqOptionSendsAlt];
     [self.click_through setIntValue:[defaults boolForKey:XQPrefKeyClickThrough]];
     [self.focus_follows_mouse setIntValue:[defaults boolForKey:XQPrefKeyFocusFollowsMouse]];
     [self.focus_on_new_window setIntValue:[defaults boolForKey:XQPrefKeyFocusOnNewWindow]];
@@ -800,17 +800,17 @@ extern char *bundle_id_prefix;
     [self.sync_text1 setTextColor:pbproxy_active ? NSColor.controlTextColor : NSColor.disabledControlTextColor];
     [self.sync_text2 setTextColor:pbproxy_active ? NSColor.controlTextColor : NSColor.disabledControlTextColor];
 
-    [self.enable_fullscreen setIntValue:!XQuartzRootlessDefault];
-    [self.enable_fullscreen_menu setIntValue:XQuartzFullscreenMenu];
-    [self.enable_fullscreen_menu setEnabled:!XQuartzRootlessDefault];
-    [self.enable_fullscreen_menu_text setTextColor:XQuartzRootlessDefault ? NSColor.disabledControlTextColor : NSColor.controlTextColor];
+    [self.enable_fullscreen setIntValue:!xqRootlessDefault];
+    [self.enable_fullscreen_menu setIntValue:xqFullscreenMenu];
+    [self.enable_fullscreen_menu setEnabled:!xqRootlessDefault];
+    [self.enable_fullscreen_menu_text setTextColor:xqRootlessDefault ? NSColor.disabledControlTextColor : NSColor.controlTextColor];
 
     [self.prefs_panel makeKeyAndOrderFront:sender];
 }
 
 - (IBAction) quit:sender
 {
-    DarwinSendDDXEvent(XQEventQuit, 0);
+    xqSendDDXEvent(XQEventQuit, 0);
 }
 
 - (IBAction) x11_help:sender
@@ -824,29 +824,29 @@ extern char *bundle_id_prefix;
     NSMenu * const dock_menu = self.dock_menu;
 
     if (item == self.toggle_fullscreen_item)
-        return !XQuartzIsRootless;
-    else if (menu == [X11App windowsMenu] || menu == dock_menu
+        return !xqIsRootless;
+    else if (menu == [xqApp windowsMenu] || menu == dock_menu
              || (menu == [self.x11_about_item menu] && [item tag] == 42))
-        return (AppleWMSelectedEvents() & AppleWMControllerNotifyMask) != 0;
+        return (xqAppleWMSelectedEvents() & AppleWMControllerNotifyMask) != 0;
     else
         return TRUE;
 }
 
 - (void) applicationDidHide:(NSNotification *)notify
 {
-    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMHideAll);
+    xqSendDDXEvent(XQEventControllerNotify, 1, AppleWMHideAll);
 
     /* Toggle off fullscreen mode to leave our non-default video
      * mode and hide our guard window.
      */
-    if (!XQuartzIsRootless && XQuartzFullscreenVisible) {
-        DarwinSendDDXEvent(XQEventToggleFullscreen, 0);
+    if (!xqIsRootless && xqFullscreenVisible) {
+        xqSendDDXEvent(XQEventToggleFullscreen, 0);
     }
 }
 
 - (void) applicationDidUnhide:(NSNotification *)notify
 {
-    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMShowAll);
+    xqSendDDXEvent(XQEventControllerNotify, 1, AppleWMShowAll);
 }
 
 /* AppKit restores a minimized window on reopen only for its own windows. quartz-wm manages the X11 windows, so
@@ -854,10 +854,10 @@ extern char *bundle_id_prefix;
  */
 - (OSX_BOOL) applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(OSX_BOOL)flag
 {
-    if ((AppleWMSelectedEvents() & AppleWMControllerNotifyMask) == 0)
+    if ((xqAppleWMSelectedEvents() & AppleWMControllerNotifyMask) == 0)
         return YES;
 
-    DarwinSendDDXEvent(XQEventControllerNotify, 1, AppleWMReopenApplication);
+    xqSendDDXEvent(XQEventControllerNotify, 1, AppleWMReopenApplication);
     return NO;
 }
 
@@ -893,7 +893,7 @@ extern char *bundle_id_prefix;
 - (void) applicationWillTerminate:(NSNotification *)aNotification _X_NORETURN
 {
     /* shutdown the X server, it will exit () for us. */
-    DarwinSendDDXEvent(XQEventQuit, 0);
+    xqSendDDXEvent(XQEventQuit, 0);
 
     /* In case it doesn't, exit anyway after 5s. */
     [NSThread sleepForTimeInterval:5.0];
@@ -933,7 +933,7 @@ extern char *bundle_id_prefix;
 @end
 
 void
-X11ControllerMain(int argc, char **argv, char **envp)
+xqControllerMain(int argc, char **argv, char **envp)
 {
-    X11ApplicationMain(argc, argv, envp);
+    xqAppMain(argc, argv, envp);
 }

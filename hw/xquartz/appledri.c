@@ -58,15 +58,15 @@
 #include "protocol-versions.h"
 #include "darwin.h"
 
-static int DRIErrorBase = 0;
+static int xqDRIErrorBase = 0;
 
 static void
 AppleDRIResetProc(ExtensionEntry* extEntry);
 static int
 ProcAppleDRICreatePixmap(ClientPtr client);
 
-static unsigned char DRIReqCode = 0;
-static int DRIEventBase = 0;
+static unsigned char xqDRIReqCode = 0;
+static int xqDRIEventBase = 0;
 
 static void
 SNotifyEvent(xAppleDRINotifyEvent *from, xAppleDRINotifyEvent *to);
@@ -83,7 +83,7 @@ typedef struct _DRIEvent {
 static void
 AppleDRIResetProc(ExtensionEntry* extEntry)
 {
-    DRIReset();
+    xqDRIReset();
 }
 
 static int
@@ -127,8 +127,8 @@ ProcAppleDRIQueryDirectRenderingCapable(register ClientPtr client)
         return BadValue;
     }
 
-    if (!DRIQueryDirectRenderingCapable(screenInfo.screens[stuff->screen],
-                                        &isCapable)) {
+    if (!xqDRIQueryDirectRenderingCapable(screenInfo.screens[stuff->screen],
+                                          &isCapable)) {
         return BadValue;
     }
     rep.isCapable = isCapable;
@@ -160,8 +160,8 @@ ProcAppleDRIAuthConnection(register ClientPtr client)
     rep.sequenceNumber = client->sequence;
     rep.authenticated = 1;
 
-    if (!DRIAuthConnection(screenInfo.screens[stuff->screen],
-                           stuff->magic)) {
+    if (!xqDRIAuthConnection(screenInfo.screens[stuff->screen],
+                             stuff->magic)) {
         ErrorF("Failed to authenticate %u\n", (unsigned int)stuff->magic);
         rep.authenticated = 0;
     }
@@ -187,7 +187,7 @@ surface_notify(void *_arg,
     if (client_index < 0 || client_index >= currentMaxClients)
         return;
 
-    se.type = DRIEventBase + AppleDRISurfaceNotify;
+    se.type = xqDRIEventBase + AppleDRISurfaceNotify;
     se.kind = arg->kind;
     se.arg = arg->id;
     se.time = currentTime.milliseconds;
@@ -216,11 +216,11 @@ ProcAppleDRICreateSurface(ClientPtr client)
 
     rep.key_0 = rep.key_1 = rep.uid = 0;
 
-    if (!DRICreateSurface(screenInfo.screens[stuff->screen],
-                          (Drawable)stuff->drawable, pDrawable,
-                          stuff->client_id, &sid, key,
-                          surface_notify,
-                          x_cvt_uint_to_vptr(client->index))) {
+    if (!xqDRICreateSurface(screenInfo.screens[stuff->screen],
+                            (Drawable)stuff->drawable, pDrawable,
+                            stuff->client_id, &sid, key,
+                            surface_notify,
+                            x_cvt_uint_to_vptr(client->index))) {
         return BadValue;
     }
 
@@ -253,9 +253,9 @@ ProcAppleDRIDestroySurface(register ClientPtr client)
     if (rc != Success)
         return rc;
 
-    if (!DRIDestroySurface(screenInfo.screens[stuff->screen],
-                           (Drawable)stuff->drawable,
-                           pDrawable, NULL, NULL)) {
+    if (!xqDRIDestroySurface(screenInfo.screens[stuff->screen],
+                             (Drawable)stuff->drawable,
+                             pDrawable, NULL, NULL)) {
         return BadValue;
     }
 
@@ -282,15 +282,15 @@ ProcAppleDRICreatePixmap(ClientPtr client)
     if (rc != Success)
         return rc;
 
-    if (!DRICreatePixmap(screenInfo.screens[stuff->screen],
-                         (Drawable)stuff->drawable,
-                         pDrawable,
-                         path, PATH_MAX)) {
+    if (!xqDRICreatePixmap(screenInfo.screens[stuff->screen],
+                           (Drawable)stuff->drawable,
+                           pDrawable,
+                           path, PATH_MAX)) {
         return BadValue;
     }
 
-    if (!DRIGetPixmapData(pDrawable, &width, &height,
-                          &pitch, &bpp, &ptr)) {
+    if (!xqDRIGetPixmapData(pDrawable, &width, &height,
+                            &pitch, &bpp, &ptr)) {
         return BadValue;
     }
 
@@ -340,7 +340,7 @@ ProcAppleDRIDestroyPixmap(ClientPtr client)
     if (rc != Success)
         return rc;
 
-    DRIDestroyPixmap(pDrawable);
+    xqDRIDestroyPixmap(pDrawable);
 
     return Success;
 }
@@ -361,7 +361,7 @@ ProcAppleDRIDispatch(register ClientPtr client)
     }
 
     if (!client->local)
-        return DRIErrorBase + AppleDRIClientNotLocal;
+        return xqDRIErrorBase + AppleDRIClientNotLocal;
 
     switch (stuff->data) {
     case X_AppleDRIAuthConnection:
@@ -475,7 +475,7 @@ SProcAppleDRIDispatch(register ClientPtr client)
     }
 
     if (!client->local)
-        return DRIErrorBase + AppleDRIClientNotLocal;
+        return xqDRIErrorBase + AppleDRIClientNotLocal;
 
     switch (stuff->data) {
     case X_AppleDRIAuthConnection:
@@ -503,7 +503,7 @@ AppleDRIExtensionInit(void)
 {
     ExtensionEntry* extEntry;
 
-    if (DRIExtensionInit() &&
+    if (xqDRIExtensionInit() &&
         (extEntry = AddExtension(APPLEDRINAME,
                                  AppleDRINumberEvents,
                                  AppleDRINumberErrors,
@@ -512,10 +512,10 @@ AppleDRIExtensionInit(void)
                                  AppleDRIResetProc,
                                  StandardMinorOpcode))) {
         size_t i;
-        DRIReqCode = (unsigned char)extEntry->base;
-        DRIErrorBase = extEntry->errorBase;
-        DRIEventBase = extEntry->eventBase;
+        xqDRIReqCode = (unsigned char)extEntry->base;
+        xqDRIErrorBase = extEntry->errorBase;
+        xqDRIEventBase = extEntry->eventBase;
         for (i = 0; i < AppleDRINumberEvents; i++)
-            EventSwapVector[DRIEventBase + i] = (EventSwapPtr)SNotifyEvent;
+            EventSwapVector[xqDRIEventBase + i] = (EventSwapPtr)SNotifyEvent;
     }
 }

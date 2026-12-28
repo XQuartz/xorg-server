@@ -298,10 +298,10 @@ attach(__GLXAquaContext *context, __GLXAquaDrawable *draw)
     }
 
     if (draw->sid == 0) {
-        if (!DRICreateSurface(pDraw->pScreen, pDraw->id, pDraw,
-                              0, &draw->sid, NULL,
-                              surface_notify, draw)) {
-            ErrorF("%s: DRICreateSurface failed for drawable 0x%x\n",
+        if (!xqDRICreateSurface(pDraw->pScreen, pDraw->id, pDraw,
+                                0, &draw->sid, NULL,
+                                surface_notify, draw)) {
+            ErrorF("%s: xqDRICreateSurface failed for drawable 0x%x\n",
                    __func__, (unsigned int)pDraw->id);
             return TRUE;
         }
@@ -315,8 +315,8 @@ attach(__GLXAquaContext *context, __GLXAquaDrawable *draw)
         if (xp_err != Success) {
             ErrorF("%s: xp_attach_gl_context(ctx %p, sid 0x%x) failed: %d\n",
                    __func__, context->ctx, (unsigned int)draw->sid, xp_err);
-            DRIDestroySurface(pDraw->pScreen, pDraw->id, pDraw,
-                              surface_notify, draw);
+            xqDRIDestroySurface(pDraw->pScreen, pDraw->id, pDraw,
+                                surface_notify, draw);
             if (surface_hash != NULL)
                 x_hash_table_remove(surface_hash,
                                     x_cvt_uint_to_vptr(draw->sid));
@@ -608,7 +608,7 @@ __glXAquaDrawableDestroy(__GLXdrawable *base)
 
     GLAQUA_DEBUG_MSG("XQ_TRACE");
 
-    /* It doesn't work to call DRIDestroySurface here, the drawable's
+    /* It doesn't work to call xqDRIDestroySurface here, the drawable's
        already gone.. But dri.c notices the window destruction and
        frees the surface itself. */
 

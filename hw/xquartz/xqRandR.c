@@ -259,13 +259,13 @@ xqRandRSetMode(ScreenPtr pScreen, XQModeInfoPtr pMode,
         return FALSE;
 
     screenId = pRandRScreen->displayIDs[0];
-    if (XQuartzShieldingWindowLevel == 0 && captureDisplay) {
-        if (!X11ApplicationCanEnterRandR())
+    if (xqShieldingWindowLevel == 0 && captureDisplay) {
+        if (!xqAppCanEnterRandR())
             return FALSE;
         CGCaptureAllDisplays();
-        XQuartzShieldingWindowLevel = CGShieldingWindowLevel(); // 2147483630
+        xqShieldingWindowLevel = CGShieldingWindowLevel(); // 2147483630
         XQ_DEBUG_LOG("Display captured.  ShieldWindowID: %u, Shield level: %d\n",
-                     CGShieldingWindowID(screenId), XQuartzShieldingWindowLevel);
+                     CGShieldingWindowID(screenId), xqShieldingWindowLevel);
     }
 
     if (pRandRScreen->currentMode.ref &&
@@ -294,9 +294,9 @@ xqRandRSetMode(ScreenPtr pScreen, XQModeInfoPtr pMode,
     if (pRandRScreen->currentMode.ref)
         CFRetain(pRandRScreen->currentMode.ref);
 
-    if (XQuartzShieldingWindowLevel != 0 && !captureDisplay) {
+    if (xqShieldingWindowLevel != 0 && !captureDisplay) {
         CGReleaseAllDisplays();
-        XQuartzShieldingWindowLevel = 0;
+        xqShieldingWindowLevel = 0;
     }
 
     return TRUE;
@@ -386,8 +386,8 @@ _xqRandRUpdateFakeModes(ScreenPtr pScreen)
     if (pRandRScreen->displayCount > 1) {
         activeMode.width = pScreen->width;
         activeMode.height = pScreen->height;
-        if (XQuartzIsRootless)
-            activeMode.height += aquaMenuBarHeight;
+        if (xqIsRootless)
+            activeMode.height += xqMenuBarHeight;
     }
 
     pRandRScreen->fullscreenMode = activeMode;
@@ -395,9 +395,9 @@ _xqRandRUpdateFakeModes(ScreenPtr pScreen)
 
     pRandRScreen->rootlessMode = activeMode;
     pRandRScreen->rootlessMode.refresh = FAKE_REFRESH_ROOTLESS;
-    pRandRScreen->rootlessMode.height -= aquaMenuBarHeight;
+    pRandRScreen->rootlessMode.height -= xqMenuBarHeight;
 
-    if (XQuartzIsRootless) {
+    if (xqIsRootless) {
         pRandRScreen->currentMode = pRandRScreen->rootlessMode;
     }
     else {
@@ -510,11 +510,11 @@ xqRandRToggleFullscreen(void)
     }
     else if (pRandRScreen->currentMode.refresh == FAKE_REFRESH_FULLSCREEN) {
         /* Legacy fullscreen mode.  Hide/Show */
-        xqShowFullscreen(!XQuartzFullscreenVisible);
+        xqShowFullscreen(!xqFullscreenVisible);
     }
     else {
         /* RandR fullscreen mode.  Return to default mode and hide if it is fullscreen. */
-        if (XQuartzRootlessDefault) {
+        if (xqRootlessDefault) {
             xqRandRSetFakeRootless();
         }
         else {

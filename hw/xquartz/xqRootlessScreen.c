@@ -298,7 +298,7 @@ xqGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
         xqStartDrawing((WindowPtr) pDrawable);
 
         /* Check that we have some place to read from. */
-        winRec = XQ_WIN_REC(TopLevelParent((WindowPtr) pDrawable));
+        winRec = XQ_WIN_REC(xqTopLevelParent((WindowPtr) pDrawable));
         if (winRec == NULL)
             goto out;
 
@@ -376,11 +376,11 @@ xqComposite(CARD8 op, PicturePtr pSrc, PicturePtr pMask, PicturePtr pDst,
     // XQ_SCREEN_UNWRAP(ps, Composite);
     ps->Composite = XQ_SCREEN_REC(pScreen)->Composite;
 
-    if (srcWin && IsFramedWindow(srcWin))
+    if (srcWin && xqIsFramedWindow(srcWin))
         xqStartDrawing(srcWin);
-    if (maskWin && IsFramedWindow(maskWin))
+    if (maskWin && xqIsFramedWindow(maskWin))
         xqStartDrawing(maskWin);
-    if (dstWin && IsFramedWindow(dstWin))
+    if (dstWin && xqIsFramedWindow(dstWin))
         xqStartDrawing(dstWin);
 
     XQ_RENDER_SAVE_FORMAT(pDst);
@@ -388,7 +388,7 @@ xqComposite(CARD8 op, PicturePtr pSrc, PicturePtr pMask, PicturePtr pDst,
                   xSrc, ySrc, xMask, yMask, xDst, yDst, width, height);
     XQ_RENDER_RESTORE_FORMAT(pDst);
 
-    if (dstWin && IsFramedWindow(dstWin)) {
+    if (dstWin && xqIsFramedWindow(dstWin)) {
         xqDamageRect(dstWin, xDst, yDst, width, height);
     }
 
@@ -413,9 +413,9 @@ xqGlyphs(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
     dstWin = (pDst->pDrawable->type == DRAWABLE_WINDOW) ?
         (WindowPtr) pDst->pDrawable : NULL;
 
-    if (srcWin && IsFramedWindow(srcWin))
+    if (srcWin && xqIsFramedWindow(srcWin))
         xqStartDrawing(srcWin);
-    if (dstWin && IsFramedWindow(dstWin))
+    if (dstWin && xqIsFramedWindow(dstWin))
         xqStartDrawing(dstWin);
 
     //XQ_SCREEN_UNWRAP(ps, Glyphs);
@@ -426,7 +426,7 @@ xqGlyphs(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
     ps->Glyphs = xqGlyphs;
     //XQ_SCREEN_WRAP(ps, Glyphs);
 
-    if (dstWin && IsFramedWindow(dstWin)) {
+    if (dstWin && xqIsFramedWindow(dstWin)) {
         x = 0;
         y = 0;
 
@@ -499,16 +499,16 @@ xqTrapezoids(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
 
     ps->Trapezoids = XQ_SCREEN_REC(pScreen)->Trapezoids;
 
-    if (srcWin && IsFramedWindow(srcWin))
+    if (srcWin && xqIsFramedWindow(srcWin))
         xqStartDrawing(srcWin);
-    if (dstWin && IsFramedWindow(dstWin))
+    if (dstWin && xqIsFramedWindow(dstWin))
         xqStartDrawing(dstWin);
 
     XQ_RENDER_SAVE_FORMAT(pDst);
     ps->Trapezoids(op, pSrc, pDst, maskFormat, xSrc, ySrc, ntrap, traps);
     XQ_RENDER_RESTORE_FORMAT(pDst);
 
-    if (dstWin && IsFramedWindow(dstWin) && ntrap > 0) {
+    if (dstWin && xqIsFramedWindow(dstWin) && ntrap > 0) {
         BoxRec box;
 
         miTrapezoidBounds(ntrap, traps, &box);
@@ -541,16 +541,16 @@ xqTriangles(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
 
     ps->Triangles = XQ_SCREEN_REC(pScreen)->Triangles;
 
-    if (srcWin && IsFramedWindow(srcWin))
+    if (srcWin && xqIsFramedWindow(srcWin))
         xqStartDrawing(srcWin);
-    if (dstWin && IsFramedWindow(dstWin))
+    if (dstWin && xqIsFramedWindow(dstWin))
         xqStartDrawing(dstWin);
 
     XQ_RENDER_SAVE_FORMAT(pDst);
     ps->Triangles(op, pSrc, pDst, maskFormat, xSrc, ySrc, ntri, tris);
     XQ_RENDER_RESTORE_FORMAT(pDst);
 
-    if (dstWin && IsFramedWindow(dstWin) && ntri > 0) {
+    if (dstWin && xqIsFramedWindow(dstWin) && ntri > 0) {
         BoxRec box;
 
         miTriangleBounds(ntri, tris, &box);
@@ -580,14 +580,14 @@ xqCompositeRects(CARD8 op, PicturePtr pDst, xRenderColor *color,
 
     ps->CompositeRects = XQ_SCREEN_REC(pScreen)->CompositeRects;
 
-    if (dstWin && IsFramedWindow(dstWin))
+    if (dstWin && xqIsFramedWindow(dstWin))
         xqStartDrawing(dstWin);
 
     XQ_RENDER_SAVE_FORMAT(pDst);
     ps->CompositeRects(op, pDst, color, nRect, rects);
     XQ_RENDER_RESTORE_FORMAT(pDst);
 
-    if (dstWin && IsFramedWindow(dstWin) && nRect > 0) {
+    if (dstWin && xqIsFramedWindow(dstWin) && nRect > 0) {
         int i;
         BoxRec box;
 

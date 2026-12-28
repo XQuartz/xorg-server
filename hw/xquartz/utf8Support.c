@@ -36,7 +36,7 @@
 #include "utf8Support.h"
 
 size_t
-UTF8SequenceLength(const unsigned char *s, size_t len)
+xqUTF8SequenceLength(const unsigned char *s, size_t len)
 {
     uint32_t c;
     size_t n;
@@ -64,12 +64,12 @@ UTF8SequenceLength(const unsigned char *s, size_t len)
 }
 
 Bool
-UTF8IsValid(const unsigned char *s, size_t len)
+xqUTF8IsValid(const unsigned char *s, size_t len)
 {
     size_t i = 0;
 
     while (i < len) {
-        size_t n = UTF8SequenceLength(s + i, len - i);
+        size_t n = xqUTF8SequenceLength(s + i, len - i);
         if (n == 0)
             return FALSE;
         i += n;

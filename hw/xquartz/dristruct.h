@@ -43,12 +43,12 @@
 #define XQ_DRI_DRAWABLE_PRIV_FROM_WINDOW(pWin) ((XQDRIDrawablePrivPtr) \
                                                 dixLookupPrivate(&(pWin)-> \
                                                                  devPrivates, \
-                                                                 DRIWindowPrivKey))
+                                                                 xqDRIWindowPrivKey))
 
 #define XQ_DRI_DRAWABLE_PRIV_FROM_PIXMAP(pPix) ((XQDRIDrawablePrivPtr) \
                                                 dixLookupPrivate(&(pPix)-> \
                                                                  devPrivates, \
-                                                                 DRIPixmapPrivKey))
+                                                                 xqDRIPixmapPrivKey))
 
 typedef struct _DRIDrawablePrivRec {
     xp_surface_id sid;
@@ -64,7 +64,7 @@ typedef struct _DRIDrawablePrivRec {
                                                     dixLookupPrivate(&(pScreen) \
                                                                      -> \
                                                                      devPrivates, \
-                                                                     DRIScreenPrivKey))
+                                                                     xqDRIScreenPrivKey))
 
 #define XQ_DRI_SCREEN_PRIV_FROM_INDEX(screenIndex) ((XQDRIScreenPrivPtr) \
                                                     dixLookupPrivate(&screenInfo \
@@ -72,13 +72,13 @@ typedef struct _DRIDrawablePrivRec {
                                                                       screenIndex \
                                                                   ]-> \
                                                                   devPrivates, \
-                                                                  DRIScreenPrivKey))
+                                                                  xqDRIScreenPrivKey))
 
 typedef struct _DRIScreenPrivRec {
     Bool directRenderingSupport;
     int nrWindows;
     XQDRIWrappedFuncsRec wrap;
-    DrawablePtr DRIDrawables[XQ_DRI_MAX_DRAWABLES];
+    DrawablePtr xqDRIDrawables[XQ_DRI_MAX_DRAWABLES];
 } XQDRIScreenPrivRec, *XQDRIScreenPrivPtr;
 
 #endif /* DRI_STRUCT_H */

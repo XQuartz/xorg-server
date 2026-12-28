@@ -125,7 +125,7 @@ xp_window_id xqFrameForWindow(WindowPtr pWin, Bool create);
  *  The root is the top-level parent of itself, even though the root is
  *  not otherwise considered to be a top-level window.
  */
-WindowPtr TopLevelParent(WindowPtr pWindow);
+WindowPtr xqTopLevelParent(WindowPtr pWindow);
 
 /*
  * Prepare a window for direct access to its backing buffer.
@@ -149,12 +149,12 @@ void xqUpdateScreenPixmap(ScreenPtr pScreen);
 /*
  * Reposition all windows on a screen to their correct positions.
  */
-void xqRepositionWindows(ScreenPtr pScreen);
+void xqRepositionAllWindows(ScreenPtr pScreen);
 
 /*
  * Move all windows on a screen to their correct positions, and keep their stacking order.
  */
-void xqMoveWindows(ScreenPtr pScreen);
+void xqMoveAllWindows(ScreenPtr pScreen);
 
 /*
  * Bring all windows to the front of the native stack
@@ -342,7 +342,7 @@ extern RegionRec xqHugeRoot;
 
 // Returns TRUE if this window is visible inside a frame
 // (e.g. it is visible and has a top-level or root parent)
-Bool IsFramedWindow(WindowPtr pWin);
+Bool xqIsFramedWindow(WindowPtr pWin);
 
 // TRUE if this window draws into the screen pixmap rather than into a frame.
 Bool xqWindowIsScreenBacked(WindowPtr pWin);

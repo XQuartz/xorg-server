@@ -77,9 +77,9 @@
 #include "applewmExt.h"
 #include "xqEvent.h"
 
-int darwin_all_modifier_flags = 0;  // last known modifier state
-int darwin_all_modifier_mask = 0;
-int darwin_x11_modifier_mask = 0;
+int xqAllModifierFlags = 0;  // last known modifier state
+int xqAllModifierMask = 0;
+int xqX11ModifierMask = 0;
 
 #define FD_ADD_MAX 128
 static int fd_add[FD_ADD_MAX];
@@ -135,28 +135,28 @@ create_thread(void *(*func)(void *), void *arg)
 }
 
 /*
- * DarwinPressModifierKey
+ * xqPressModifierKey
  * Press or release the given modifier key (one of NX_MODIFIERKEY_* constants)
  */
 static void
-DarwinPressModifierKey(int pressed, int key)
+xqPressModifierKey(int pressed, int key)
 {
-    int keycode = DarwinModifierNXKeyToNXKeycode(key, 0);
+    int keycode = xqModifierNXKeyToNXKeycode(key, 0);
 
     if (keycode == 0) {
-        ErrorF("DarwinPressModifierKey bad keycode: key=%d\n", key);
+        ErrorF("xqPressModifierKey bad keycode: key=%d\n", key);
         return;
     }
 
-    DarwinSendKeyboardEvents(pressed, keycode);
+    xqSendKeyboardEvents(pressed, keycode);
 }
 
 /*
- * DarwinUpdateModifiers
+ * xqUpdateModifiers
  *  Send events to update the modifier state.
  */
 
-static int darwin_x11_modifier_mask_list[] = {
+static int xqX11ModifierMaskList[] = {
 #ifdef NX_DEVICELCMDKEYMASK
     NX_DEVICELCTLKEYMASK,   NX_DEVICERCTLKEYMASK,
     NX_DEVICELSHIFTKEYMASK, NX_DEVICERSHIFTKEYMASK,
@@ -170,11 +170,11 @@ static int darwin_x11_modifier_mask_list[] = {
     0
 };
 
-static int darwin_all_modifier_mask_additions[] = { NX_SECONDARYFNMASK, 0 };
+static int xqAllModifierMaskAdditions[] = { NX_SECONDARYFNMASK, 0 };
 
 static void
-DarwinUpdateModifiers(int pressed,                    // KeyPress or KeyRelease
-                      int flags)                      // modifier flags that have changed
+xqUpdateModifiers(int pressed,                    // KeyPress or KeyRelease
+                  int flags)                      // modifier flags that have changed
 {
     int *f;
     int key;
@@ -183,18 +183,18 @@ DarwinUpdateModifiers(int pressed,                    // KeyPress or KeyRelease
      * not the state of the button.  Hopefully we can find a better solution.
      */
     if (NX_ALPHASHIFTMASK & flags) {
-        DarwinPressModifierKey(KeyPress, NX_MODIFIERKEY_ALPHALOCK);
-        DarwinPressModifierKey(KeyRelease, NX_MODIFIERKEY_ALPHALOCK);
+        xqPressModifierKey(KeyPress, NX_MODIFIERKEY_ALPHALOCK);
+        xqPressModifierKey(KeyRelease, NX_MODIFIERKEY_ALPHALOCK);
     }
 
-    for (f = darwin_x11_modifier_mask_list; *f; f++)
+    for (f = xqX11ModifierMaskList; *f; f++)
         if (*f & flags && *f != NX_ALPHASHIFTMASK) {
-            key = DarwinModifierNXMaskToNXKey(*f);
+            key = xqModifierNXMaskToNXKey(*f);
             if (key == -1)
-                ErrorF("DarwinUpdateModifiers: Unsupported NXMask: 0x%x\n",
+                ErrorF("xqUpdateModifiers: Unsupported NXMask: 0x%x\n",
                        *f);
             else
-                DarwinPressModifierKey(pressed, key);
+                xqPressModifierKey(pressed, key);
         }
 }
 
@@ -210,7 +210,7 @@ static CARD32 displayChangeFirst;
 static Bool displayChangePending;
 
 static CARD32
-DarwinDisplayChangeTimer(OsTimerPtr timer, CARD32 now, void *arg)
+xqDisplayChangeTimer(OsTimerPtr timer, CARD32 now, void *arg)
 {
     displayChangePending = FALSE;
 
@@ -223,7 +223,7 @@ DarwinDisplayChangeTimer(OsTimerPtr timer, CARD32 now, void *arg)
 }
 
 static void
-DarwinDisplayChanged(CARD32 now)
+xqDisplayChanged(CARD32 now)
 {
     CARD32 elapsed, delay = DISPLAY_CHANGE_QUIET_MS;
 
@@ -243,7 +243,7 @@ DarwinDisplayChanged(CARD32 now)
         delay = 1;
 
     /* Setting the timer again replaces the previous deadline. */
-    displayChangeTimer = TimerSet(displayChangeTimer, 0, delay, DarwinDisplayChangeTimer, NULL);
+    displayChangeTimer = TimerSet(displayChangeTimer, 0, delay, xqDisplayChangeTimer, NULL);
 }
 
 /* Generic handler for Xquartz-specific events.  When possible, these should
@@ -251,53 +251,53 @@ DarwinDisplayChanged(CARD32 now)
    mieqSetHandler. */
 
 static void
-DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
+xqMieqEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
 {
     XQuartzEvent *e = &(ie->xquartz_event);
 
     switch (e->subtype) {
     case XQEventControllerNotify:
         XQ_DEBUG_LOG("XQEventControllerNotify\n");
-        AppleWMSendEvent(AppleWMControllerNotify,
-                         AppleWMControllerNotifyMask,
-                         e->data[0],
-                         e->data[1]);
+        xqAppleWMSendEvent(AppleWMControllerNotify,
+                           AppleWMControllerNotifyMask,
+                           e->data[0],
+                           e->data[1]);
         break;
 
     case XQEventPasteboardNotify:
         XQ_DEBUG_LOG("XQEventPasteboardNotify\n");
-        AppleWMSendEvent(AppleWMPasteboardNotify,
-                         AppleWMPasteboardNotifyMask,
-                         e->data[0],
-                         e->data[1]);
+        xqAppleWMSendEvent(AppleWMPasteboardNotify,
+                           AppleWMPasteboardNotifyMask,
+                           e->data[0],
+                           e->data[1]);
         break;
 
     case XQEventActivate:
         XQ_DEBUG_LOG("XQEventActivate\n");
         xqShow();
-        AppleWMSendEvent(AppleWMActivationNotify,
-                         AppleWMActivationNotifyMask,
-                         AppleWMIsActive, 0);
+        xqAppleWMSendEvent(AppleWMActivationNotify,
+                           AppleWMActivationNotifyMask,
+                           AppleWMIsActive, 0);
         break;
 
     case XQEventDeactivate:
         XQ_DEBUG_LOG("XQEventDeactivate\n");
-        AppleWMSendEvent(AppleWMActivationNotify,
-                         AppleWMActivationNotifyMask,
-                         AppleWMIsInactive, 0);
+        xqAppleWMSendEvent(AppleWMActivationNotify,
+                           AppleWMActivationNotifyMask,
+                           AppleWMIsInactive, 0);
         xqHide();
         break;
 
     case XQEventReloadPreferences:
         XQ_DEBUG_LOG("XQEventReloadPreferences\n");
-        AppleWMSendEvent(AppleWMActivationNotify,
-                         AppleWMActivationNotifyMask,
-                         AppleWMReloadPreferences, 0);
+        xqAppleWMSendEvent(AppleWMActivationNotify,
+                           AppleWMActivationNotifyMask,
+                           AppleWMReloadPreferences, 0);
         break;
 
     case XQEventToggleFullscreen:
         XQ_DEBUG_LOG("XQEventToggleFullscreen\n");
-        if (XQuartzIsRootless)
+        if (xqIsRootless)
             ErrorF(
                 "Ignoring XQEventToggleFullscreen because of rootless mode.");
         else
@@ -333,29 +333,29 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         break;
 
     case XQEventReloadKeymap:
-        DarwinKeyboardReloadHandler();
+        xqKeyboardReloadHandler();
         break;
 
     case XQEventReloadKeyRepeat:
         XQ_DEBUG_LOG("XQEventReloadKeyRepeat\n");
-        DarwinKeyboardReloadRepeat();
+        xqKeyboardReloadRepeat();
         break;
 
     case XQEventDisplayChanged:
         XQ_DEBUG_LOG("XQEventDisplayChanged\n");
-        DarwinDisplayChanged(GetTimeInMillis());
+        xqDisplayChanged(GetTimeInMillis());
         break;
 
     default:
-        if (!xqEventHandler(screenNum, e, dev))
+        if (!xqDDXEventHandler(screenNum, e, dev))
             ErrorF("Unknown application defined event type %d.\n", e->subtype);
     }
 }
 
 void
-DarwinListenOnOpenFD(int fd)
+xqListenOnOpenFD(int fd)
 {
-    ErrorF("DarwinListenOnOpenFD: %d\n", fd);
+    ErrorF("xqListenOnOpenFD: %d\n", fd);
 
     pthread_mutex_lock(&fd_add_lock);
     if (fd_add_count < FD_ADD_MAX)
@@ -368,7 +368,7 @@ DarwinListenOnOpenFD(int fd)
 }
 
 static void *
-DarwinProcessFDAdditionQueue_thread(void *args)
+xqProcessFDAdditionQueue_thread(void *args)
 {
     /* TODO: Possibly adjust this to no longer be a race... maybe trigger this
      *       once a client connects and claims to be the WM.
@@ -387,7 +387,7 @@ DarwinProcessFDAdditionQueue_thread(void *args)
     sleep_for.tv_nsec = 0;
 
     ErrorF(
-        "X11.app: DarwinProcessFDAdditionQueue_thread: Sleeping to allow xinitrc to catchup.\n");
+        "X11.app: xqProcessFDAdditionQueue_thread: Sleeping to allow xinitrc to catchup.\n");
     while (nanosleep(&sleep_for, &sleep_remaining) != 0) {
         sleep_for = sleep_remaining;
     }
@@ -395,8 +395,8 @@ DarwinProcessFDAdditionQueue_thread(void *args)
     pthread_mutex_lock(&fd_add_lock);
     while (true) {
         while (fd_add_count) {
-            DarwinSendDDXEvent(XQEventListenOnOpenFD, 1,
-                               fd_add[--fd_add_count]);
+            xqSendDDXEvent(XQEventListenOnOpenFD, 1,
+                           fd_add[--fd_add_count]);
         }
         pthread_cond_wait(&fd_add_ready_cond, &fd_add_lock);
     }
@@ -405,17 +405,17 @@ DarwinProcessFDAdditionQueue_thread(void *args)
 }
 
 Bool
-DarwinEQInit(void)
+xqEQInit(void)
 {
     int *p;
 
-    for (p = darwin_x11_modifier_mask_list; *p; p++) {
-        darwin_x11_modifier_mask |= *p;
+    for (p = xqX11ModifierMaskList; *p; p++) {
+        xqX11ModifierMask |= *p;
     }
 
-    darwin_all_modifier_mask = darwin_x11_modifier_mask;
-    for (p = darwin_all_modifier_mask_additions; *p; p++) {
-        darwin_all_modifier_mask |= *p;
+    xqAllModifierMask = xqX11ModifierMask;
+    for (p = xqAllModifierMaskAdditions; *p; p++) {
+        xqAllModifierMask |= *p;
     }
 
     /* The server frees its timers at reset. */
@@ -423,10 +423,10 @@ DarwinEQInit(void)
     displayChangePending = FALSE;
 
     mieqInit();
-    mieqSetHandler(ET_XQuartz, DarwinEventHandler);
+    mieqSetHandler(ET_XQuartz, xqMieqEventHandler);
 
     if (!fd_add_tid)
-        fd_add_tid = create_thread(DarwinProcessFDAdditionQueue_thread, NULL);
+        fd_add_tid = create_thread(xqProcessFDAdditionQueue_thread, NULL);
 
     signal_mieq_init();
 
@@ -434,7 +434,7 @@ DarwinEQInit(void)
 }
 
 void
-DarwinEQFini(void)
+xqEQFini(void)
 {
     mieqFini();
 }
@@ -453,22 +453,22 @@ ProcessInputEvents(void)
 
     // Empty the signaling pipe
     while (x == sizeof(nullbyte)) {
-        x = read(darwinEventReadFD, &nullbyte, sizeof(nullbyte));
+        x = read(xqEventReadFD, &nullbyte, sizeof(nullbyte));
     }
 }
 
-/* Sends a null byte down darwinEventWriteFD, which will cause the
+/* Sends a null byte down xqEventWriteFD, which will cause the
    Dispatch() event loop to check out event queue */
 static void
-DarwinPokeEQ(void)
+xqPokeEQ(void)
 {
     char nullbyte = 0;
     //  <daniels> oh, i ... er ... christ.
-    write(darwinEventWriteFD, &nullbyte, sizeof(nullbyte));
+    write(xqEventWriteFD, &nullbyte, sizeof(nullbyte));
 }
 
 void
-DarwinInputReleaseButtonsAndKeys(DeviceIntPtr pDev)
+xqInputReleaseButtonsAndKeys(DeviceIntPtr pDev)
 {
     input_lock();
     {
@@ -490,15 +490,15 @@ DarwinInputReleaseButtonsAndKeys(DeviceIntPtr pDev)
                 }
             }
         }
-        DarwinPokeEQ();
+        xqPokeEQ();
     } input_unlock();
 }
 
 void
-DarwinSendTabletEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
-                       double pointer_x, double pointer_y,
-                       double pressure, double tilt_x,
-                       double tilt_y)
+xqSendTabletEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
+                   double pointer_x, double pointer_y,
+                   double pressure, double tilt_x,
+                   double tilt_y)
 {
     ScreenPtr screen;
     ValuatorMask valuators;
@@ -511,8 +511,8 @@ DarwinSendTabletEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
     }
 
     /* Fix offset between darwin and X screens */
-    pointer_x -= darwinMainScreenX + screen->x;
-    pointer_y -= darwinMainScreenY + screen->y;
+    pointer_x -= xqMainScreenX + screen->x;
+    pointer_y -= xqMainScreenY + screen->y;
 
     /* Adjust our pointer location to the [0,1] range */
     pointer_x = pointer_x / (double)screenInfo.width;
@@ -533,16 +533,16 @@ DarwinSendTabletEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
             QueuePointerEvents(pDev, ev_type, ev_button, POINTER_ABSOLUTE,
                                &valuators);
         }
-        DarwinPokeEQ();
+        xqPokeEQ();
     } input_unlock();
 }
 
 void
-DarwinSendPointerEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
-                        double pointer_x, double pointer_y,
-                        double pointer_dx, double pointer_dy)
+xqSendPointerEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
+                    double pointer_x, double pointer_y,
+                    double pointer_dx, double pointer_dy)
 {
-    static int darwinFakeMouseButtonDown = 0;
+    static int xqFakeMouseButtonDown = 0;
     ScreenPtr screen;
     ValuatorMask valuators;
 
@@ -554,48 +554,48 @@ DarwinSendPointerEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
     }
 
     /* Handle fake click */
-    if (ev_type == ButtonPress && darwinFakeButtons && ev_button == 1) {
-        if (darwinFakeMouseButtonDown != 0) {
+    if (ev_type == ButtonPress && xqFakeButtons && ev_button == 1) {
+        if (xqFakeMouseButtonDown != 0) {
             /* We're currently "down" with another button, so release it first */
-            DarwinSendPointerEvents(pDev, ButtonRelease,
-                                    darwinFakeMouseButtonDown,
-                                    pointer_x, pointer_y, 0.0, 0.0);
-            darwinFakeMouseButtonDown = 0;
+            xqSendPointerEvents(pDev, ButtonRelease,
+                                xqFakeMouseButtonDown,
+                                pointer_x, pointer_y, 0.0, 0.0);
+            xqFakeMouseButtonDown = 0;
         }
-        if (darwin_all_modifier_flags & darwinFakeMouse2Mask) {
+        if (xqAllModifierFlags & xqFakeMouse2Mask) {
             ev_button = 2;
-            darwinFakeMouseButtonDown = 2;
-            DarwinUpdateModKeys(
-                darwin_all_modifier_flags & ~darwinFakeMouse2Mask);
+            xqFakeMouseButtonDown = 2;
+            xqUpdateModKeys(
+                xqAllModifierFlags & ~xqFakeMouse2Mask);
         }
-        else if (darwin_all_modifier_flags & darwinFakeMouse3Mask) {
+        else if (xqAllModifierFlags & xqFakeMouse3Mask) {
             ev_button = 3;
-            darwinFakeMouseButtonDown = 3;
-            DarwinUpdateModKeys(
-                darwin_all_modifier_flags & ~darwinFakeMouse3Mask);
+            xqFakeMouseButtonDown = 3;
+            xqUpdateModKeys(
+                xqAllModifierFlags & ~xqFakeMouse3Mask);
         }
     }
 
     if (ev_type == ButtonRelease && ev_button == 1) {
-        if (darwinFakeMouseButtonDown) {
-            ev_button = darwinFakeMouseButtonDown;
+        if (xqFakeMouseButtonDown) {
+            ev_button = xqFakeMouseButtonDown;
         }
 
-        if (darwinFakeMouseButtonDown == 2) {
-            DarwinUpdateModKeys(
-                darwin_all_modifier_flags & ~darwinFakeMouse2Mask);
+        if (xqFakeMouseButtonDown == 2) {
+            xqUpdateModKeys(
+                xqAllModifierFlags & ~xqFakeMouse2Mask);
         }
-        else if (darwinFakeMouseButtonDown == 3) {
-            DarwinUpdateModKeys(
-                darwin_all_modifier_flags & ~darwinFakeMouse3Mask);
+        else if (xqFakeMouseButtonDown == 3) {
+            xqUpdateModKeys(
+                xqAllModifierFlags & ~xqFakeMouse3Mask);
         }
 
-        darwinFakeMouseButtonDown = 0;
+        xqFakeMouseButtonDown = 0;
     }
 
     /* Fix offset between darwin and X screens */
-    pointer_x -= darwinMainScreenX + screen->x;
-    pointer_y -= darwinMainScreenY + screen->y;
+    pointer_x -= xqMainScreenX + screen->x;
+    pointer_y -= xqMainScreenY + screen->y;
 
     valuator_mask_zero(&valuators);
     valuator_mask_set_double(&valuators, 0, pointer_x);
@@ -612,30 +612,30 @@ DarwinSendPointerEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
     {
         QueuePointerEvents(pDev, ev_type, ev_button, POINTER_ABSOLUTE,
                            &valuators);
-        DarwinPokeEQ();
+        xqPokeEQ();
     } input_unlock();
 }
 
 void
-DarwinSendKeyboardEvents(int ev_type, int keycode)
+xqSendKeyboardEvents(int ev_type, int keycode)
 {
     input_lock();
     {
-        QueueKeyboardEvents(darwinKeyboard, ev_type, keycode + MIN_KEYCODE);
-        DarwinPokeEQ();
+        QueueKeyboardEvents(xqKeyboard, ev_type, keycode + MIN_KEYCODE);
+        xqPokeEQ();
     } input_unlock();
 }
 
 /* Send the appropriate number of button clicks to emulate scroll wheel */
 void
-DarwinSendScrollEvents(double scroll_x, double scroll_y) {
+xqSendScrollEvents(double scroll_x, double scroll_y) {
     ScreenPtr screen;
     ValuatorMask valuators;
 
-    screen = miPointerGetScreen(darwinPointer);
+    screen = miPointerGetScreen(xqPointer);
     if (!screen) {
         XQ_DEBUG_LOG(
-            "DarwinSendScrollEvents called before screen was initialized\n");
+            "xqSendScrollEvents called before screen was initialized\n");
         return;
     }
 
@@ -645,32 +645,32 @@ DarwinSendScrollEvents(double scroll_x, double scroll_y) {
 
     input_lock();
     {
-        QueuePointerEvents(darwinPointer, MotionNotify, 0,
+        QueuePointerEvents(xqPointer, MotionNotify, 0,
                            POINTER_RELATIVE, &valuators);
-        DarwinPokeEQ();
+        xqPokeEQ();
     } input_unlock();
 }
 
 /* Send the appropriate KeyPress/KeyRelease events to GetKeyboardEvents to
    reflect changing modifier flags (alt, control, meta, etc) */
 void
-DarwinUpdateModKeys(int flags)
+xqUpdateModKeys(int flags)
 {
-    DarwinUpdateModifiers(
-        KeyRelease, darwin_all_modifier_flags & ~flags &
-        darwin_x11_modifier_mask);
-    DarwinUpdateModifiers(
-        KeyPress, ~darwin_all_modifier_flags & flags &
-        darwin_x11_modifier_mask);
-    darwin_all_modifier_flags = flags;
+    xqUpdateModifiers(
+        KeyRelease, xqAllModifierFlags & ~flags &
+        xqX11ModifierMask);
+    xqUpdateModifiers(
+        KeyPress, ~xqAllModifierFlags & flags &
+        xqX11ModifierMask);
+    xqAllModifierFlags = flags;
 }
 
 /*
- * DarwinSendDDXEvent
+ * xqSendDDXEvent
  *  Send the X server thread a message by placing it on the event queue.
  */
 void
-DarwinSendDDXEvent(int type, int argc, ...)
+xqSendDDXEvent(int type, int argc, ...)
 {
     XQuartzEvent e;
     int i;
@@ -695,6 +695,6 @@ DarwinSendDDXEvent(int type, int argc, ...)
     input_lock();
     {
         mieqEnqueue(NULL, (InternalEvent *)&e);
-        DarwinPokeEQ();
+        xqPokeEQ();
     } input_unlock();
 }

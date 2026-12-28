@@ -55,13 +55,13 @@ RegionRec xqHugeRoot = { {-32767, -32767, 32767, 32767}, NULL };
           ((r1)->y1 >= (r2)->y2) ) )
 
 /*
- * TopLevelParent
+ * xqTopLevelParent
  *  Returns the top-level parent of pWindow.
  *  The root is the top-level parent of itself, even though the root is
  *  not otherwise considered to be a top-level window.
  */
 WindowPtr
-TopLevelParent(WindowPtr pWindow)
+xqTopLevelParent(WindowPtr pWindow)
 {
     WindowPtr top;
 
@@ -76,12 +76,12 @@ TopLevelParent(WindowPtr pWindow)
 }
 
 /*
- * IsFramedWindow
+ * xqIsFramedWindow
  *  Returns TRUE if this window is visible inside a frame
  *  (e.g. it is visible and has a top-level or root parent)
  */
 Bool
-IsFramedWindow(WindowPtr pWin)
+xqIsFramedWindow(WindowPtr pWin)
 {
     WindowPtr top;
 
@@ -90,7 +90,7 @@ IsFramedWindow(WindowPtr pWin)
 
     if (!pWin->realized)
         return FALSE;
-    top = TopLevelParent(pWin);
+    top = xqTopLevelParent(pWin);
 
     return (top && XQ_WIN_REC(top));
 }
@@ -113,8 +113,8 @@ xqWindowIsScreenBacked(WindowPtr pWin)
     if (!dixPrivateKeyRegistered(&xqWindowPrivateKeyRec))
         return FALSE;
 
-    /* Not IsFramedWindow(): an unrealized window still has its frame. */
-    top = TopLevelParent(pWin);
+    /* Not xqIsFramedWindow(): an unrealized window still has its frame. */
+    top = xqTopLevelParent(pWin);
 
     return (top == NULL || XQ_WIN_REC(top) == NULL);
 }
@@ -224,7 +224,7 @@ xqResolveColormap(ScreenPtr pScreen, int first_color,
 }
 
 unsigned long xqWindowID(WindowPtr pWindow) {
-    WindowPtr top = TopLevelParent(pWindow);
+    WindowPtr top = xqTopLevelParent(pWindow);
     XQWindowRec *winRec;
 
     if (top == NULL) {
@@ -248,7 +248,7 @@ void
 xqStartDrawing(WindowPtr pWindow)
 {
     ScreenPtr pScreen = pWindow->drawable.pScreen;
-    WindowPtr top = TopLevelParent(pWindow);
+    WindowPtr top = xqTopLevelParent(pWindow);
     XQWindowRec *winRec;
     PixmapPtr curPixmap;
 
@@ -368,7 +368,7 @@ xqRestoreSubtreePixmaps(WindowPtr pWin, XQWindowPtr winRec)
 /*
  * xqStopDrawingFrame
  *  Stop drawing to the given frame's backing buffer. If flush is true, damaged regions are flushed to the screen.
- *  winRec must not be NULL. Unlike xqStopDrawing(), this does not find the frame through TopLevelParent(), and
+ *  winRec must not be NULL. Unlike xqStopDrawing(), this does not find the frame through xqTopLevelParent(), and
  *  it does not process is_reorder_pending.
  */
 void
@@ -398,7 +398,7 @@ xqStopDrawingFrame(XQWindowPtr winRec, Bool flush)
 void
 xqStopDrawing(WindowPtr pWindow, Bool flush)
 {
-    WindowPtr top = TopLevelParent(pWindow);
+    WindowPtr top = xqTopLevelParent(pWindow);
     XQWindowRec *winRec;
 
     if (top == NULL)
@@ -433,7 +433,7 @@ xqDamageRegion(WindowPtr pWindow, RegionPtr pRegion)
 
     XQ_DEBUG_MSG("Damaged win %p\n", pWindow);
 
-    pTop = TopLevelParent(pWindow);
+    pTop = xqTopLevelParent(pWindow);
     if (pTop == NULL)
         return;
 
@@ -573,11 +573,11 @@ xqRedisplay(WindowPtr pWindow)
 }
 
 /*
- * xqRepositionWindows
+ * xqRepositionAllWindows
  *  Reposition all windows on a screen to their correct positions.
  */
 void
-xqRepositionWindows(ScreenPtr pScreen)
+xqRepositionAllWindows(ScreenPtr pScreen)
 {
     WindowPtr root = pScreen->root;
     WindowPtr win;
@@ -593,11 +593,11 @@ xqRepositionWindows(ScreenPtr pScreen)
 }
 
 /*
- * xqMoveWindows
+ * xqMoveAllWindows
  *  Move all windows on a screen to their correct positions, and keep their stacking order.
  */
 void
-xqMoveWindows(ScreenPtr pScreen)
+xqMoveAllWindows(ScreenPtr pScreen)
 {
     WindowPtr root = pScreen->root;
     WindowPtr win;

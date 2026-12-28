@@ -42,8 +42,8 @@
  * Floating window level is 3.  The rest are filled in as appropriate.
  * See CGWindowLevel.h
  */
-extern const int normal_window_levels[];
-extern const int rooted_window_levels[];
+extern const int xqNormalWindowLevels[];
+extern const int xqRootedWindowLevels[];
 
 /*
  * Find the top-level (or root) X window that a physical window represents.
@@ -55,7 +55,7 @@ xqGetXWindow(xp_window_id wid);
 /*
  * Set while a native window change is applied, so that xqFrameConfigureUnlessNative does not echo it back.
  */
-extern Bool no_configure_window;
+extern Bool xqNoConfigureWindow;
 
 /*
  * Initialize the state that the frame functions share.

@@ -54,7 +54,7 @@
 
 @end
 
-extern X11Application * X11App;
+extern X11Application * xqApp;
 
 @class X11AccessibilityWindowState;
 
@@ -62,47 +62,47 @@ extern X11Application * X11App;
  * are.
  */
 void
-X11ApplicationSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *states);
+xqAppSetAccessibilityWindows(NSArray<X11AccessibilityWindowState *> *states);
 
 #endif /* __OBJC__ */
 
 void
-X11ApplicationSetWindowMenu(int nitems, const char **items,
-                            const char *shortcuts);
+xqAppSetWindowMenu(int nitems, const char **items,
+                   const char *shortcuts);
 void
-X11ApplicationSetWindowMenuCheck(int idx);
+xqAppSetWindowMenuCheck(int idx);
 void
-X11ApplicationSetFrontProcess(void);
+xqAppSetFrontProcess(void);
 void
-X11ApplicationSetCanQuit(int state);
+xqAppSetCanQuit(int state);
 /* Server thread. LEVEL is AppleWMAttentionNone, AppleWMAttentionInformational or AppleWMAttentionCritical. */
 void
-X11ApplicationSetUserAttention(int level);
+xqAppSetUserAttention(int level);
 /* Server thread. Shows an alert that offers to force the client of window XID to quit. TITLE holds TITLE_LENGTH
  * bytes of UTF-8. FLAGS has AppleWMForceQuit* bits. OWNER is the index of the client that sent the offer. The alert
  * ends with an AppleWMForceQuitAccepted or AppleWMForceQuitDeclined event, unless the cancel function closes it first.
  */
 void
-X11ApplicationOfferForceQuit(unsigned long xid, unsigned int flags, const char *title, unsigned int title_length,
-                             int owner);
+xqAppOfferForceQuit(unsigned long xid, unsigned int flags, const char *title, unsigned int title_length,
+                    int owner);
 /* Server thread. Closes the alert of client OWNER for window XID, or its alert for any window when XID is 0. Sends no
  * event.
  */
 void
-X11ApplicationCancelForceQuit(unsigned long xid, int owner);
+xqAppCancelForceQuit(unsigned long xid, int owner);
 void
-X11ApplicationServerReady(void);
+xqAppServerReady(void);
 void
-X11ApplicationShowHideMenubar(int state);
+xqAppShowHideMenubar(int state);
 void
-X11ApplicationLaunchClient(const char *cmd);
+xqAppLaunchClient(const char *cmd);
 
 Bool
-X11ApplicationCanEnterRandR(void);
+xqAppCanEnterRandR(void);
 
 void
-X11ApplicationMain(int argc, char **argv, char **envp);
+xqAppMain(int argc, char **argv, char **envp);
 
-extern Bool XQuartzScrollInDeviceDirection;
+extern Bool xqScrollInDeviceDirection;
 
 #endif /* X11APPLICATION_H */

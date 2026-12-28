@@ -115,12 +115,12 @@ make_box(int x, int y, int w, int h)
 
 /* Updates the _NATIVE_SCREEN_ORIGIN property on the given root window. */
 void
-AppleWMSetScreenOrigin(WindowPtr pWin)
+xqAppleWMSetScreenOrigin(WindowPtr pWin)
 {
     int32_t data[2];
 
-    data[0] = pWin->drawable.pScreen->x + darwinMainScreenX;
-    data[1] = pWin->drawable.pScreen->y + darwinMainScreenY;
+    data[0] = pWin->drawable.pScreen->x + xqMainScreenX;
+    data[1] = pWin->drawable.pScreen->y + xqMainScreenY;
 
     dixChangeWindowProperty(serverClient, pWin, xa_native_screen_origin(),
                             XA_INTEGER, 32, PropModeReplace, 2, data, TRUE);
@@ -131,7 +131,7 @@ AppleWMSetScreenOrigin(WindowPtr pWin)
    be mapped but remain ordered-out until the animation
    completes (when the Dock will order them in). */
 Bool
-AppleWMDoReorderWindow(WindowPtr pWin)
+xqAppleWMDoReorderWindow(WindowPtr pWin)
 {
     Atom atom = xa_apple_no_order_in();
 
@@ -307,7 +307,7 @@ ProcAppleWMSelectInput(register ClientPtr client)
  */
 
 void
-AppleWMSendEvent(int type, unsigned int mask, int which, int arg)
+xqAppleWMSendEvent(int type, unsigned int mask, int which, int arg)
 {
     WMEventPtr      *pHead, pEvent;
     xAppleWMNotifyEvent se;
@@ -332,13 +332,13 @@ AppleWMSendEvent(int type, unsigned int mask, int which, int arg)
 
 /* Safe to call from any thread. */
 unsigned int
-AppleWMSelectedEvents(void)
+xqAppleWMSelectedEvents(void)
 {
     return eventMask;
 }
 
 static int
-xqSetWindowLevel(WindowPtr pWin, int level)
+xqAppleWMSetWindowLevel(WindowPtr pWin, int level)
 {
     xp_window_id wid;
     xp_window_changes wc;
@@ -360,12 +360,12 @@ xqSetWindowLevel(WindowPtr pWin, int level)
     if (!winRec)
         return BadWindow;
 
-    if (XQuartzIsRootless)
-        wc.window_level = normal_window_levels[level];
-    else if (XQuartzShieldingWindowLevel)
-        wc.window_level = XQuartzShieldingWindowLevel + 1;
+    if (xqIsRootless)
+        wc.window_level = xqNormalWindowLevels[level];
+    else if (xqShieldingWindowLevel)
+        wc.window_level = xqShieldingWindowLevel + 1;
     else
-        wc.window_level = rooted_window_levels[level];
+        wc.window_level = xqRootedWindowLevels[level];
 
     if (xp_configure_window(wid, XP_WINDOW_LEVEL, &wc) != Success) {
         return BadValue;
@@ -377,7 +377,7 @@ xqSetWindowLevel(WindowPtr pWin, int level)
 }
 
 static int
-xqAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
+xqAppleWMAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
 {
     xp_window_id child_wid, parent_wid;
     xp_window_changes wc;
@@ -410,7 +410,7 @@ xqAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
 
 #if XPLUGIN_VERSION >= 8
 static Bool
-xqCanDrawFrameIcon(void)
+xqAppleWMCanDrawFrameIcon(void)
 {
 #if XPLUGIN_VERSION_MIN_REQUIRED < 8
     /* Weakly imported: NULL on a system with an older libXplugin. */
@@ -422,17 +422,17 @@ xqCanDrawFrameIcon(void)
 #endif
 
 static int
-xqFrameDraw(WindowPtr pWin,
-            xp_frame_class class,
-            xp_frame_attr attr,
-            const BoxRec *outer,
-            const BoxRec *inner,
-            unsigned int title_len,
-            const unsigned char *title_bytes,
-            Bool with_icon,
-            unsigned int icon_width,
-            unsigned int icon_height,
-            const uint32_t *icon_argb)
+xqAppleWMDrawFrame(WindowPtr pWin,
+                   xp_frame_class class,
+                   xp_frame_attr attr,
+                   const BoxRec *outer,
+                   const BoxRec *inner,
+                   unsigned int title_len,
+                   const unsigned char *title_bytes,
+                   Bool with_icon,
+                   unsigned int icon_width,
+                   unsigned int icon_height,
+                   const uint32_t *icon_argb)
 {
     xp_window_id wid;
     xp_error err;
@@ -449,7 +449,7 @@ xqFrameDraw(WindowPtr pWin,
 
     /* Without WITH_ICON, or when libXplugin cannot draw an icon, draw the X11 logo. A NULL ICON_ARGB draws no icon. */
 #if XPLUGIN_VERSION >= 8
-    if (with_icon && xqCanDrawFrameIcon())
+    if (with_icon && xqAppleWMCanDrawFrameIcon())
         err = xp_frame_draw_with_icon(wid, class, attr, outer, inner,
                                       title_len, title_bytes,
                                       icon_width, icon_height, icon_argb);
@@ -539,7 +539,7 @@ ProcAppleWMSetWindowMenu(register ClientPtr client)
         return BadRequest;
     }
 
-    X11ApplicationSetWindowMenu(nitems, items, shortcuts);
+    xqAppSetWindowMenu(nitems, items, shortcuts);
     free(items);
     free(shortcuts);
 
@@ -552,7 +552,7 @@ ProcAppleWMSetWindowMenuCheck(register ClientPtr client)
     REQUEST(xAppleWMSetWindowMenuCheckReq);
 
     REQUEST_SIZE_MATCH(xAppleWMSetWindowMenuCheckReq);
-    X11ApplicationSetWindowMenuCheck(stuff->index);
+    xqAppSetWindowMenuCheck(stuff->index);
     return Success;
 }
 
@@ -561,7 +561,7 @@ ProcAppleWMSetFrontProcess(register ClientPtr client)
 {
     REQUEST_SIZE_MATCH(xAppleWMSetFrontProcessReq);
 
-    X11ApplicationSetFrontProcess();
+    xqAppSetFrontProcess();
     return Success;
 }
 
@@ -582,7 +582,7 @@ ProcAppleWMSetWindowLevel(register ClientPtr client)
         return BadValue;
     }
 
-    err = xqSetWindowLevel(pWin, stuff->level);
+    err = xqAppleWMSetWindowLevel(pWin, stuff->level);
     if (err != Success) {
         return err;
     }
@@ -628,7 +628,7 @@ ProcAppleWMAttachTransient(register ClientPtr client)
         pWinParent = NULL;
     }
 
-    err = xqAttachTransient(pWinChild, pWinParent);
+    err = xqAppleWMAttachTransient(pWinChild, pWinParent);
     if (err != Success) {
         return err;
     }
@@ -643,7 +643,7 @@ ProcAppleWMSetCanQuit(register ClientPtr client)
 
     REQUEST_SIZE_MATCH(xAppleWMSetCanQuitReq);
 
-    X11ApplicationSetCanQuit(stuff->state);
+    xqAppSetCanQuit(stuff->state);
     return Success;
 }
 
@@ -663,7 +663,7 @@ ProcAppleWMSetUserAttention(register ClientPtr client)
     }
 
     attention_client = stuff->level != AppleWMAttentionNone ? client->index : -1;
-    X11ApplicationSetUserAttention(stuff->level);
+    xqAppSetUserAttention(stuff->level);
     return Success;
 }
 
@@ -675,7 +675,7 @@ attention_client_state(CallbackListPtr *pcbl, void *unused, void *calldata)
     if (client->clientState != ClientStateGone || client->index != attention_client)
         return;
     attention_client = -1;
-    X11ApplicationSetUserAttention(AppleWMAttentionNone);
+    xqAppSetUserAttention(AppleWMAttentionNone);
 }
 
 static int
@@ -703,8 +703,8 @@ ProcAppleWMOfferForceQuit(register ClientPtr client)
     if (err != Success)
         return err;
 
-    X11ApplicationOfferForceQuit(stuff->window, stuff->flags, (const char *)&stuff[1], stuff->title_length,
-                                 client->index);
+    xqAppOfferForceQuit(stuff->window, stuff->flags, (const char *)&stuff[1], stuff->title_length,
+                        client->index);
     return Success;
 }
 
@@ -715,7 +715,7 @@ ProcAppleWMCancelForceQuit(register ClientPtr client)
 
     REQUEST_SIZE_MATCH(xAppleWMCancelForceQuitReq);
 
-    X11ApplicationCancelForceQuit(stuff->window, client->index);
+    xqAppCancelForceQuit(stuff->window, client->index);
     return Success;
 }
 
@@ -726,7 +726,7 @@ force_quit_client_state(CallbackListPtr *pcbl, void *unused, void *calldata)
 
     if (client->clientState != ClientStateGone)
         return;
-    X11ApplicationCancelForceQuit(0, client->index);
+    xqAppCancelForceQuit(0, client->index);
 }
 
 /* frame functions */
@@ -814,10 +814,10 @@ ProcAppleWMFrameDraw(register ClientPtr client)
 
     title_bytes = (unsigned char *)&stuff[1];
 
-    errno = xqFrameDraw(pWin, stuff->frame_class,
-                        stuff->frame_attr, &or, &ir,
-                        title_length, title_bytes,
-                        FALSE, 0, 0, NULL);
+    errno = xqAppleWMDrawFrame(pWin, stuff->frame_class,
+                               stuff->frame_attr, &or, &ir,
+                               title_length, title_bytes,
+                               FALSE, 0, 0, NULL);
     if (errno != Success) {
         return errno;
     }
@@ -866,11 +866,11 @@ ProcAppleWMFrameDrawWithIcon(register ClientPtr client)
     ir = make_box(stuff->ix, stuff->iy, stuff->iw, stuff->ih);
     or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
 
-    err = xqFrameDraw(pWin, stuff->frame_class,
-                      stuff->frame_attr, &or, &ir,
-                      stuff->title_length, title_bytes,
-                      TRUE, stuff->icon_width, stuff->icon_height,
-                      icon_argb);
+    err = xqAppleWMDrawFrame(pWin, stuff->frame_class,
+                             stuff->frame_attr, &or, &ir,
+                             stuff->title_length, title_bytes,
+                             TRUE, stuff->icon_width, stuff->icon_height,
+                             icon_argb);
     return err;
 }
 

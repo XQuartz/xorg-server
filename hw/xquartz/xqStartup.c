@@ -108,7 +108,7 @@ xqInitServer(int argc, char **argv, char **envp)
 }
 
 int
-server_main(int argc, char **argv, char **envp)
+xqServerMain(int argc, char **argv, char **envp)
 {
     int i;
     int fd[2];
@@ -121,19 +121,19 @@ server_main(int argc, char **argv, char **envp)
 
     // Make a pipe to pass events
     assert(pipe(fd) == 0);
-    darwinEventReadFD = fd[0];
-    darwinEventWriteFD = fd[1];
-    fcntl(darwinEventReadFD, F_SETFL, O_NONBLOCK);
+    xqEventReadFD = fd[0];
+    xqEventWriteFD = fd[1];
+    fcntl(xqEventReadFD, F_SETFL, O_NONBLOCK);
 
     for (i = 1; i < argc; i++) {
         // Display version info without starting Mac OS X UI if requested
         if (!strcmp(argv[i],
                     "-showconfig") || !strcmp(argv[i], "-version")) {
-            DarwinPrintBanner();
+            xqPrintBanner();
             exit(0);
         }
     }
 
-    X11ControllerMain(argc, argv, envp);
+    xqControllerMain(argc, argv, envp);
     exit(0);
 }

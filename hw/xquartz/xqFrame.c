@@ -48,7 +48,7 @@
 
 #include <dispatch/dispatch.h>
 
-#define DEFINE_ATOM_HELPER(func, atom_name)                      \
+#define XQ_DEFINE_ATOM_HELPER(func, atom_name)                      \
     static Atom func(void) {                                       \
         static int generation;                                      \
         static Atom atom;                                           \
@@ -59,7 +59,7 @@
         return atom;                                                \
     }
 
-DEFINE_ATOM_HELPER(xa_native_window_id, "_NATIVE_WINDOW_ID")
+XQ_DEFINE_ATOM_HELPER(xa_native_window_id, "_NATIVE_WINDOW_ID")
 
 /* Maps xp_window_id -> XQWindowRec */
 static x_hash_table * xqWindowHash;

@@ -64,7 +64,7 @@
 #define WM_STATE_NORMAL      1
 #define WM_STATE_ICONIC      3
 
-#define DEFINE_ATOM_HELPER(func, atom_name)                      \
+#define XQ_DEFINE_ATOM_HELPER(func, atom_name)                      \
     static Atom func(void) {                                       \
         static int generation;                                      \
         static Atom atom;                                           \
@@ -75,34 +75,34 @@
         return atom;                                                \
     }
 
-DEFINE_ATOM_HELPER(xa_wm_state, "WM_STATE")
-DEFINE_ATOM_HELPER(xa_wm_change_state, "WM_CHANGE_STATE")
-DEFINE_ATOM_HELPER(xa_wm_transient_for, "WM_TRANSIENT_FOR")
-DEFINE_ATOM_HELPER(xa_wm_protocols, "WM_PROTOCOLS")
-DEFINE_ATOM_HELPER(xa_wm_delete_window, "WM_DELETE_WINDOW")
-DEFINE_ATOM_HELPER(xa_utf8_string, "UTF8_STRING")
-DEFINE_ATOM_HELPER(xa_net_wm_name, "_NET_WM_NAME")
-DEFINE_ATOM_HELPER(xa_net_active_window, "_NET_ACTIVE_WINDOW")
-DEFINE_ATOM_HELPER(xa_net_supported, "_NET_SUPPORTED")
-DEFINE_ATOM_HELPER(xa_net_close_window, "_NET_CLOSE_WINDOW")
-DEFINE_ATOM_HELPER(xa_net_moveresize_window, "_NET_MOVERESIZE_WINDOW")
-DEFINE_ATOM_HELPER(xa_net_wm_window_type, "_NET_WM_WINDOW_TYPE")
-DEFINE_ATOM_HELPER(xa_net_wm_window_type_normal, "_NET_WM_WINDOW_TYPE_NORMAL")
-DEFINE_ATOM_HELPER(xa_net_wm_window_type_dialog, "_NET_WM_WINDOW_TYPE_DIALOG")
-DEFINE_ATOM_HELPER(xa_net_wm_window_type_utility, "_NET_WM_WINDOW_TYPE_UTILITY")
-DEFINE_ATOM_HELPER(xa_net_wm_window_type_toolbar, "_NET_WM_WINDOW_TYPE_TOOLBAR")
-DEFINE_ATOM_HELPER(xa_net_wm_window_type_menu, "_NET_WM_WINDOW_TYPE_MENU")
-DEFINE_ATOM_HELPER(xa_net_wm_window_type_dock, "_NET_WM_WINDOW_TYPE_DOCK")
-DEFINE_ATOM_HELPER(xa_net_wm_window_type_desktop, "_NET_WM_WINDOW_TYPE_DESKTOP")
-DEFINE_ATOM_HELPER(xa_net_wm_window_type_splash, "_NET_WM_WINDOW_TYPE_SPLASH")
-DEFINE_ATOM_HELPER(xa_net_wm_state, "_NET_WM_STATE")
-DEFINE_ATOM_HELPER(xa_net_wm_state_skip_taskbar, "_NET_WM_STATE_SKIP_TASKBAR")
-DEFINE_ATOM_HELPER(xa_net_wm_state_skip_pager, "_NET_WM_STATE_SKIP_PAGER")
-DEFINE_ATOM_HELPER(xa_net_wm_allowed_actions, "_NET_WM_ALLOWED_ACTIONS")
-DEFINE_ATOM_HELPER(xa_net_wm_action_close, "_NET_WM_ACTION_CLOSE")
-DEFINE_ATOM_HELPER(xa_net_wm_action_minimize, "_NET_WM_ACTION_MINIMIZE")
-DEFINE_ATOM_HELPER(xa_net_wm_action_move, "_NET_WM_ACTION_MOVE")
-DEFINE_ATOM_HELPER(xa_net_wm_action_resize, "_NET_WM_ACTION_RESIZE")
+XQ_DEFINE_ATOM_HELPER(xa_wm_state, "WM_STATE")
+XQ_DEFINE_ATOM_HELPER(xa_wm_change_state, "WM_CHANGE_STATE")
+XQ_DEFINE_ATOM_HELPER(xa_wm_transient_for, "WM_TRANSIENT_FOR")
+XQ_DEFINE_ATOM_HELPER(xa_wm_protocols, "WM_PROTOCOLS")
+XQ_DEFINE_ATOM_HELPER(xa_wm_delete_window, "WM_DELETE_WINDOW")
+XQ_DEFINE_ATOM_HELPER(xa_utf8_string, "UTF8_STRING")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_name, "_NET_WM_NAME")
+XQ_DEFINE_ATOM_HELPER(xa_net_active_window, "_NET_ACTIVE_WINDOW")
+XQ_DEFINE_ATOM_HELPER(xa_net_supported, "_NET_SUPPORTED")
+XQ_DEFINE_ATOM_HELPER(xa_net_close_window, "_NET_CLOSE_WINDOW")
+XQ_DEFINE_ATOM_HELPER(xa_net_moveresize_window, "_NET_MOVERESIZE_WINDOW")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_window_type, "_NET_WM_WINDOW_TYPE")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_window_type_normal, "_NET_WM_WINDOW_TYPE_NORMAL")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_window_type_dialog, "_NET_WM_WINDOW_TYPE_DIALOG")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_window_type_utility, "_NET_WM_WINDOW_TYPE_UTILITY")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_window_type_toolbar, "_NET_WM_WINDOW_TYPE_TOOLBAR")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_window_type_menu, "_NET_WM_WINDOW_TYPE_MENU")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_window_type_dock, "_NET_WM_WINDOW_TYPE_DOCK")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_window_type_desktop, "_NET_WM_WINDOW_TYPE_DESKTOP")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_window_type_splash, "_NET_WM_WINDOW_TYPE_SPLASH")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_state, "_NET_WM_STATE")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_state_skip_taskbar, "_NET_WM_STATE_SKIP_TASKBAR")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_state_skip_pager, "_NET_WM_STATE_SKIP_PAGER")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_allowed_actions, "_NET_WM_ALLOWED_ACTIONS")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_action_close, "_NET_WM_ACTION_CLOSE")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_action_minimize, "_NET_WM_ACTION_MINIMIZE")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_action_move, "_NET_WM_ACTION_MOVE")
+XQ_DEFINE_ATOM_HELPER(xa_net_wm_action_resize, "_NET_WM_ACTION_RESIZE")
 
 /* Server thread state */
 static Bool dirty;
@@ -488,7 +488,7 @@ send_client_message(WindowPtr pDest, Mask mask, WindowPtr pAbout, Atom type, CAR
 #define EWMH_MOVERESIZE_SOURCE_PAGER (EWMH_SOURCE_PAGER << 12)
 
 /* X protocol coordinates are 16 bits. The values come from AX clients, so clamp them before the arithmetic. */
-#define MAX_FRAME_VALUE 32767
+#define XQ_MAX_FRAME_VALUE 32767
 
 static int32_t
 clamp_int32(int32_t value, int32_t minimum, int32_t maximum)
@@ -581,14 +581,14 @@ xqAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t 
         }
 
         if (move) {
-            x = clamp_int32(x, -MAX_FRAME_VALUE, MAX_FRAME_VALUE) - (pScreen->x + xqMainScreenX);
-            y = clamp_int32(y, -MAX_FRAME_VALUE, MAX_FRAME_VALUE) - (pScreen->y + xqMainScreenY);
+            x = clamp_int32(x, -XQ_MAX_FRAME_VALUE, XQ_MAX_FRAME_VALUE) - (pScreen->x + xqMainScreenX);
+            y = clamp_int32(y, -XQ_MAX_FRAME_VALUE, XQ_MAX_FRAME_VALUE) - (pScreen->y + xqMainScreenY);
             message_flags |= EWMH_MOVERESIZE_X | EWMH_MOVERESIZE_Y;
         }
         if (resize) {
-            width = clamp_int32(width, 1, MAX_FRAME_VALUE) -
+            width = clamp_int32(width, 1, XQ_MAX_FRAME_VALUE) -
                     (pTop->drawable.width + 2 * bw - pClient->drawable.width);
-            height = clamp_int32(height, 1, MAX_FRAME_VALUE) -
+            height = clamp_int32(height, 1, XQ_MAX_FRAME_VALUE) -
                      (pTop->drawable.height + 2 * bw - pClient->drawable.height);
             width = width > 1 ? width : 1;
             height = height > 1 ? height : 1;

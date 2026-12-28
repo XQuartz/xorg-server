@@ -58,9 +58,9 @@ typedef struct {
 static DevPrivateKeyRec xqCursorScreenKeyRec;
 #define xqCursorScreenKey (&xqCursorScreenKeyRec)
 
-#define CURSOR_PRIV(pScreen) ((XQCursorScreenPtr) \
-                              dixLookupPrivate(&pScreen->devPrivates, \
-                                               xqCursorScreenKey))
+#define XQ_CURSOR_PRIV(pScreen) ((XQCursorScreenPtr) \
+                                 dixLookupPrivate(&pScreen->devPrivates, \
+                                                  xqCursorScreenKey))
 
 static Bool
 load_cursor(CursorPtr src, int screen)
@@ -221,7 +221,7 @@ xqSetCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor,
             int x,
             int y)
 {
-    XQCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
+    XQCursorScreenPtr ScreenPriv = XQ_CURSOR_PRIV(pScreen);
 
     if (!xqServerVisible)
         return;
@@ -320,7 +320,7 @@ static void
 xqCursorQueryBestSize(int class, unsigned short *width,
                       unsigned short *height, ScreenPtr pScreen)
 {
-    XQCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
+    XQCursorScreenPtr ScreenPriv = XQ_CURSOR_PRIV(pScreen);
 
     if (class == CursorShape) {
         /* FIXME: query window server? */
@@ -353,7 +353,7 @@ xqInitCursor(ScreenPtr pScreen)
     if (ScreenPriv == NULL)
         return FALSE;
 
-    /* CURSOR_PRIV(pScreen) = ScreenPriv; */
+    /* XQ_CURSOR_PRIV(pScreen) = ScreenPriv; */
     dixSetPrivate(&pScreen->devPrivates, xqCursorScreenKey, ScreenPriv);
 
     /* override some screen procedures */

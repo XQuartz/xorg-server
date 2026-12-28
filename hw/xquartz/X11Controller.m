@@ -54,7 +54,7 @@
 #include <stdlib.h>
 
 extern aslclient xqASLClient;
-extern char *bundle_id_prefix;
+extern char *xqBundleIdPrefix;
 
 @interface X11Controller ()
 #ifdef XQUARTZ_SPARKLE
@@ -366,9 +366,9 @@ extern char *bundle_id_prefix;
         aslmsg amsg = asl_new(ASL_TYPE_MSG);
         assert(amsg);
 
-        asprintf(&asl_sender, "%s.%s", bundle_id_prefix, newargv[2]);
+        asprintf(&asl_sender, "%s.%s", xqBundleIdPrefix, newargv[2]);
         assert(asl_sender);
-        for(s = asl_sender + strlen(bundle_id_prefix) + 1; *s; s++) {
+        for(s = asl_sender + strlen(xqBundleIdPrefix) + 1; *s; s++) {
             if(! ((*s >= 'a' && *s <= 'z') ||
                   (*s >= 'A' && *s <= 'Z') ||
                   (*s >= '0' && *s <= '9'))) {

@@ -59,27 +59,27 @@ typedef struct {
     DevUnion devPrivate;
 } XQDRISavedDrawableState;
 
-static DevPrivateKeyRec driGCKeyRec;
-#define driGCKey (&driGCKeyRec)
+static DevPrivateKeyRec xqDRIGCKeyRec;
+#define xqDRIGCKey (&xqDRIGCKeyRec)
 
-static DevPrivateKeyRec driWrapScreenKeyRec;
-#define driWrapScreenKey (&driWrapScreenKeyRec)
+static DevPrivateKeyRec xqDRIWrapScreenKeyRec;
+#define xqDRIWrapScreenKey (&xqDRIWrapScreenKeyRec)
 
-static GCOps driGCOps;
+static GCOps xqDRIGCOps;
 
-#define wrap(priv, real, member, func) { \
+#define XQ_DRI_WRAP(priv, real, member, func) { \
         priv->member = real->member; \
         real->member = func; \
 }
 
-#define unwrap(priv, real, member)     { \
+#define XQ_DRI_UNWRAP(priv, real, member)     { \
         real->member = priv->member; \
 }
 
 static XQDRIGCRec *
 xqDRIGetGCPriv(GCPtr pGC)
 {
-    return dixLookupPrivate(&pGC->devPrivates, driGCKey);
+    return dixLookupPrivate(&pGC->devPrivates, xqDRIGCKey);
 }
 
 static void
@@ -93,7 +93,7 @@ xqDRIUnwrapGC(GCPtr pGC)
 static void
 xqDRIWrapGC(GCPtr pGC)
 {
-    pGC->ops = &driGCOps;
+    pGC->ops = &xqDRIGCOps;
 }
 
 static void
@@ -499,7 +499,7 @@ xqDRIPushPixels(GCPtr pGC, PixmapPtr pBitMap, DrawablePtr dst,
     xqDRISurfaceRestoreDrawable(dst, &dstSaved);
 }
 
-static GCOps driGCOps = {
+static GCOps xqDRIGCOps = {
     xqDRIFillSpans,
     xqDRISetSpans,
     xqDRIPutImage,
@@ -530,19 +530,19 @@ xqDRICreateGC(GCPtr pGC)
     XQDRIGCRec *pGCPriv;
     Bool ret;
 
-    pScreenPriv = dixLookupPrivate(&pScreen->devPrivates, driWrapScreenKey);
+    pScreenPriv = dixLookupPrivate(&pScreen->devPrivates, xqDRIWrapScreenKey);
 
     pGCPriv = xqDRIGetGCPriv(pGC);
 
-    unwrap(pScreenPriv, pScreen, CreateGC);
+    XQ_DRI_UNWRAP(pScreenPriv, pScreen, CreateGC);
     ret = pScreen->CreateGC(pGC);
 
     if (ret) {
         pGCPriv->originalOps = pGC->ops;
-        pGC->ops = &driGCOps;
+        pGC->ops = &xqDRIGCOps;
     }
 
-    wrap(pScreenPriv, pScreen, CreateGC, xqDRICreateGC);
+    XQ_DRI_WRAP(pScreenPriv, pScreen, CreateGC, xqDRICreateGC);
 
     return ret;
 }
@@ -553,15 +553,15 @@ xqDRIWrapInit(ScreenPtr pScreen)
 {
     XQDRIWrapScreenRec *pScreenPriv;
 
-    if (!dixRegisterPrivateKey(&driGCKeyRec, PRIVATE_GC, sizeof(XQDRIGCRec)))
+    if (!dixRegisterPrivateKey(&xqDRIGCKeyRec, PRIVATE_GC, sizeof(XQDRIGCRec)))
         return FALSE;
 
-    if (!dixRegisterPrivateKey(&driWrapScreenKeyRec, PRIVATE_SCREEN,
+    if (!dixRegisterPrivateKey(&xqDRIWrapScreenKeyRec, PRIVATE_SCREEN,
                                sizeof(XQDRIWrapScreenRec)))
         return FALSE;
 
     pScreenPriv = dixGetPrivateAddr(&pScreen->devPrivates,
-                                    &driWrapScreenKeyRec);
+                                    &xqDRIWrapScreenKeyRec);
     pScreenPriv->CreateGC = pScreen->CreateGC;
     pScreen->CreateGC = xqDRICreateGC;
 

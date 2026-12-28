@@ -48,7 +48,7 @@ RegionRec xqHugeRoot = { {-32767, -32767, 32767, 32767}, NULL };
 /* Following macro from miregion.c */
 
 /*  true iff two Boxes overlap */
-#define EXTENTCHECK(r1,r2) \
+#define XQ_EXTENTCHECK(r1,r2) \
       (!( ((r1)->x2 <= (r2)->x1)  || \
           ((r1)->x1 >= (r2)->x2)  || \
           ((r1)->y2 <= (r2)->y1)  || \
@@ -452,7 +452,7 @@ xqDamageRegion(WindowPtr pWindow, RegionPtr pRegion)
     b1 = RegionExtents(&pWindow->borderClip);
     b2 = RegionExtents(pRegion);
 
-    if (EXTENTCHECK(b1, b2)) {
+    if (XQ_EXTENTCHECK(b1, b2)) {
         /* Regions may overlap. */
 
         if (RegionNumRects(pRegion) == 1) {

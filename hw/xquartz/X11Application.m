@@ -1443,7 +1443,7 @@ untrusted_str(NSEvent *e)
 #endif
 
 extern void
-wait_for_mieq_init(void);
+xqWaitForMieqInit(void);
 
 - (void) sendX11NSEvent:(NSEvent *)e
 {
@@ -1459,7 +1459,7 @@ wait_for_mieq_init(void);
 
     if (!xqTabletCurrent) {
         /* Ensure that the event system is initialized */
-        wait_for_mieq_init();
+        xqWaitForMieqInit();
         assert(xqTabletStylus);
 
         tilt = NSZeroPoint;

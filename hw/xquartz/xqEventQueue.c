@@ -83,7 +83,7 @@ int xqX11ModifierMask = 0;
 
 #define FD_ADD_MAX 128
 static int fd_add[FD_ADD_MAX];
-int fd_add_count = 0;
+static int fd_add_count = 0;
 static pthread_mutex_t fd_add_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t fd_add_ready_cond = PTHREAD_COND_INITIALIZER;
 static pthread_t fd_add_tid = NULL;
@@ -94,7 +94,7 @@ static pthread_cond_t mieqInitializedCond = PTHREAD_COND_INITIALIZER;
 
 _X_NOTSAN
 extern inline void
-wait_for_mieq_init(void)
+xqWaitForMieqInit(void)
 {
     if (!mieqInitialized) {
         pthread_mutex_lock(&mieqInitializedMutex);
@@ -107,7 +107,7 @@ wait_for_mieq_init(void)
 
 _X_NOTSAN
 static inline void
-signal_mieq_init(void)
+xqSignalMieqInit(void)
 {
     pthread_mutex_lock(&mieqInitializedMutex);
     mieqInitialized = TRUE;
@@ -368,7 +368,7 @@ xqListenOnOpenFD(int fd)
 }
 
 static void *
-xqProcessFDAdditionQueue_thread(void *args)
+xqProcessFDAdditionQueueThread(void *args)
 {
     /* TODO: Possibly adjust this to no longer be a race... maybe trigger this
      *       once a client connects and claims to be the WM.
@@ -387,7 +387,7 @@ xqProcessFDAdditionQueue_thread(void *args)
     sleep_for.tv_nsec = 0;
 
     ErrorF(
-        "X11.app: xqProcessFDAdditionQueue_thread: Sleeping to allow xinitrc to catchup.\n");
+        "X11.app: xqProcessFDAdditionQueueThread: Sleeping to allow xinitrc to catchup.\n");
     while (nanosleep(&sleep_for, &sleep_remaining) != 0) {
         sleep_for = sleep_remaining;
     }
@@ -426,9 +426,9 @@ xqEQInit(void)
     mieqSetHandler(ET_XQuartz, xqMieqEventHandler);
 
     if (!fd_add_tid)
-        fd_add_tid = create_thread(xqProcessFDAdditionQueue_thread, NULL);
+        fd_add_tid = create_thread(xqProcessFDAdditionQueueThread, NULL);
 
-    signal_mieq_init();
+    xqSignalMieqInit();
 
     return TRUE;
 }
@@ -484,9 +484,9 @@ xqInputReleaseButtonsAndKeys(DeviceIntPtr pDev)
         }
 
         if (pDev->key) {
-            for (i = 0; i < NUM_KEYCODES; i++) {
-                if (BitIsOn(pDev->key->down, i + MIN_KEYCODE)) {
-                    QueueKeyboardEvents(pDev, KeyRelease, i + MIN_KEYCODE);
+            for (i = 0; i < XQ_NUM_KEYCODES; i++) {
+                if (BitIsOn(pDev->key->down, i + XQ_MIN_KEYCODE)) {
+                    QueueKeyboardEvents(pDev, KeyRelease, i + XQ_MIN_KEYCODE);
                 }
             }
         }
@@ -621,7 +621,7 @@ xqSendKeyboardEvents(int ev_type, int keycode)
 {
     input_lock();
     {
-        QueueKeyboardEvents(xqKeyboard, ev_type, keycode + MIN_KEYCODE);
+        QueueKeyboardEvents(xqKeyboard, ev_type, keycode + XQ_MIN_KEYCODE);
         xqPokeEQ();
     } input_unlock();
 }
@@ -690,7 +690,7 @@ xqSendDDXEvent(int type, int argc, ...)
         va_end(args);
     }
 
-    wait_for_mieq_init();
+    xqWaitForMieqInit();
 
     input_lock();
     {

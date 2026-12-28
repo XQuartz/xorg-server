@@ -47,11 +47,11 @@ typedef struct {
     Pixel blueMask;
 } XQFramebufferRec, *XQFramebufferPtr;
 
-#define MASK_LH(l, h)       (((1 << (1 + (h) - (l))) - 1) << (l))
-#define BM_ARGB(a, r, g, b) MASK_LH(0, (b) - 1)
-#define GM_ARGB(a, r, g, b) MASK_LH(b, (b) + (g) - 1)
-#define RM_ARGB(a, r, g, b) MASK_LH((b) + (g), (b) + (g) + (r) - 1)
-#define AM_ARGB(a, r, g, b) MASK_LH((b) + (g) + (r), \
-                                    (b) + (g) + (r) + (a) - 1)
+#define XQ_MASK_LH(l, h)       (((1 << (1 + (h) - (l))) - 1) << (l))
+#define XQ_BM_ARGB(a, r, g, b) XQ_MASK_LH(0, (b) - 1)
+#define XQ_GM_ARGB(a, r, g, b) XQ_MASK_LH(b, (b) + (g) - 1)
+#define XQ_RM_ARGB(a, r, g, b) XQ_MASK_LH((b) + (g), (b) + (g) + (r) - 1)
+#define XQ_AM_ARGB(a, r, g, b) XQ_MASK_LH((b) + (g) + (r), \
+                                          (b) + (g) + (r) + (a) - 1)
 
 #endif  /* XQ_FRAMEBUFFER_H */

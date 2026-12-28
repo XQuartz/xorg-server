@@ -108,7 +108,7 @@ Equipment Corporation.
 
 int xqMiValidateTree(WindowPtr pRoot, WindowPtr pChild, VTKind kind);
 
-#define HasParentRelativeBorder(w) (!(w)->borderIsPixel && \
+#define XQ_HAS_PARENT_RELATIVE_BORDER(w) (!(w)->borderIsPixel && \
 				    HasBorder(w) && \
 				    (w)->backgroundState == ParentRelative)
 
@@ -229,7 +229,7 @@ xqComputeClips(WindowPtr pParent, ScreenPtr pScreen,
                     }
                     if (pChild->valdata) {
                         RegionNull(&pChild->valdata->after.borderExposed);
-                        if (HasParentRelativeBorder(pChild)) {
+                        if (XQ_HAS_PARENT_RELATIVE_BORDER(pChild)) {
                             RegionSubtract(&pChild->valdata->after.
                                            borderExposed, &pChild->borderClip,
                                            &pChild->winSize);
@@ -297,7 +297,7 @@ xqComputeClips(WindowPtr pParent, ScreenPtr pScreen,
         else {
             RegionSubtract(exposed, universe, &pParent->borderClip);
         }
-        if (HasParentRelativeBorder(pParent) && (dx || dy)) {
+        if (XQ_HAS_PARENT_RELATIVE_BORDER(pParent) && (dx || dy)) {
             RegionSubtract(&pParent->valdata->after.borderExposed,
                            universe, &pParent->winSize);
         }

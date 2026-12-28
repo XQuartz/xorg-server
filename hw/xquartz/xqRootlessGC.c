@@ -168,29 +168,29 @@ static GCOps xqGCOps = {
    potentially have their planemask relaxed look like:
 
    OP {
-       GC_SAVE(gc);
-       GCOP_UNWRAP(gc);
+       XQ_GC_SAVE(gc);
+       XQ_GCOP_UNWRAP(gc);
 
        ...
 
        if (canAccelxxx(..) && otherwise-suitable)
-            GC_UNSET_PM(gc, dst);
+            XQ_GC_UNSET_PM(gc, dst);
 
        gc->funcs->OP(gc, ...);
 
-       GC_RESTORE(gc, dst);
-       GCOP_WRAP(gc);
+       XQ_GC_RESTORE(gc, dst);
+       XQ_GCOP_WRAP(gc);
    }
 
  */
 
-#define GC_SAVE(pGC) 				\
+#define XQ_GC_SAVE(pGC) 				\
     unsigned long _save_fg = (pGC)->fgPixel;	\
     unsigned long _save_bg = (pGC)->bgPixel;	\
     unsigned long _save_pm = (pGC)->planemask;	\
     Bool _changed = FALSE
 
-#define GC_RESTORE(pGC, pDraw)					\
+#define XQ_GC_RESTORE(pGC, pDraw)					\
     do {							\
         if (_changed) {						\
             unsigned int depth = (pDraw)->depth;		\
@@ -198,13 +198,13 @@ static GCOps xqGCOps = {
             (pGC)->bgPixel = _save_bg;				\
             (pGC)->planemask = _save_pm;			\
             (pDraw)->depth = (pDraw)->bitsPerPixel;		\
-            VALIDATE_GC(pGC, GCForeground | GCBackground |	\
-                        GCPlaneMask, pDraw);			\
+            XQ_VALIDATE_GC(pGC, GCForeground | GCBackground |	\
+                           GCPlaneMask, pDraw);			\
             (pDraw)->depth = depth;				\
         }							\
     } while (0)
 
-#define GC_UNSET_PM(pGC, pDraw)						\
+#define XQ_GC_UNSET_PM(pGC, pDraw)						\
     do {								\
         unsigned int mask = XQ_ALPHA_MASK ((pDraw)->bitsPerPixel);	\
         if (((pGC)->planemask & mask) != mask) {			\
@@ -213,14 +213,14 @@ static GCOps xqGCOps = {
             (pGC)->bgPixel |= mask;					\
             (pGC)->planemask |= mask;					\
             (pDraw)->depth = (pDraw)->bitsPerPixel;			\
-            VALIDATE_GC(pGC, GCForeground |				\
-                        GCBackground | GCPlaneMask, pDraw);		\
+            XQ_VALIDATE_GC(pGC, GCForeground |				\
+                           GCBackground | GCPlaneMask, pDraw);		\
             (pDraw)->depth = depth;					\
             _changed = TRUE;						\
         }								\
     } while (0)
 
-#define VALIDATE_GC(pGC, changes, pDrawable)				\
+#define XQ_VALIDATE_GC(pGC, changes, pDrawable)				\
     do {								\
         pGC->funcs->ValidateGC(pGC, changes, pDrawable);		\
         if (((WindowPtr) pDrawable)->viewable) {			\
@@ -299,7 +299,7 @@ xqCreateGC(GCPtr pGC)
 
 // GCFUNC_UNRAP assumes funcs have been wrapped and
 // does not assume ops have been wrapped
-#define GCFUNC_UNWRAP(pGC) \
+#define XQ_GCFUNC_UNWRAP(pGC) \
     XQGCRec *gcrec = (XQGCRec *) \
 	dixLookupPrivate(&(pGC)->devPrivates, xqGCPrivateKey); \
     (pGC)->funcs = gcrec->originalFuncs; \
@@ -307,7 +307,7 @@ xqCreateGC(GCPtr pGC)
         (pGC)->ops = gcrec->originalOps; \
 }
 
-#define GCFUNC_WRAP(pGC) \
+#define XQ_GCFUNC_WRAP(pGC) \
     gcrec->originalFuncs = (pGC)->funcs; \
     (pGC)->funcs = &xqGCFuncs; \
     if (gcrec->originalOps) { \
@@ -401,7 +401,7 @@ xqClampCompositeClip(GCPtr pGC, WindowPtr pWin)
 static void
 xqValidateGC(GCPtr pGC, unsigned long changes, DrawablePtr pDrawable)
 {
-    GCFUNC_UNWRAP(pGC);
+    XQ_GCFUNC_UNWRAP(pGC);
 
     gcrec->originalOps = NULL;
 
@@ -413,10 +413,10 @@ xqValidateGC(GCPtr pGC, unsigned long changes, DrawablePtr pDrawable)
         // Left to its own devices, fb will optimize away the planemask.
         pDrawable->depth = pDrawable->bitsPerPixel;
         pGC->planemask &= ~XQ_ALPHA_MASK(pDrawable->bitsPerPixel);
-        VALIDATE_GC(pGC, changes | GCPlaneMask, pDrawable);
+        XQ_VALIDATE_GC(pGC, changes | GCPlaneMask, pDrawable);
         pDrawable->depth = depth;
 #else
-        VALIDATE_GC(pGC, changes, pDrawable);
+        XQ_VALIDATE_GC(pGC, changes, pDrawable);
 #endif
         xqClampCompositeClip(pGC, (WindowPtr) pDrawable);
     }
@@ -424,55 +424,55 @@ xqValidateGC(GCPtr pGC, unsigned long changes, DrawablePtr pDrawable)
         pGC->funcs->ValidateGC(pGC, changes, pDrawable);
     }
 
-    GCFUNC_WRAP(pGC);
+    XQ_GCFUNC_WRAP(pGC);
 }
 
 static void
 xqChangeGC(GCPtr pGC, unsigned long mask)
 {
-    GCFUNC_UNWRAP(pGC);
+    XQ_GCFUNC_UNWRAP(pGC);
     pGC->funcs->ChangeGC(pGC, mask);
-    GCFUNC_WRAP(pGC);
+    XQ_GCFUNC_WRAP(pGC);
 }
 
 static void
 xqCopyGC(GCPtr pGCSrc, unsigned long mask, GCPtr pGCDst)
 {
-    GCFUNC_UNWRAP(pGCDst);
+    XQ_GCFUNC_UNWRAP(pGCDst);
     pGCDst->funcs->CopyGC(pGCSrc, mask, pGCDst);
-    GCFUNC_WRAP(pGCDst);
+    XQ_GCFUNC_WRAP(pGCDst);
 }
 
 static void
 xqDestroyGC(GCPtr pGC)
 {
-    GCFUNC_UNWRAP(pGC);
+    XQ_GCFUNC_UNWRAP(pGC);
     pGC->funcs->DestroyGC(pGC);
-    GCFUNC_WRAP(pGC);
+    XQ_GCFUNC_WRAP(pGC);
 }
 
 static void
 xqChangeClip(GCPtr pGC, int type, void *pvalue, int nrects)
 {
-    GCFUNC_UNWRAP(pGC);
+    XQ_GCFUNC_UNWRAP(pGC);
     pGC->funcs->ChangeClip(pGC, type, pvalue, nrects);
-    GCFUNC_WRAP(pGC);
+    XQ_GCFUNC_WRAP(pGC);
 }
 
 static void
 xqDestroyClip(GCPtr pGC)
 {
-    GCFUNC_UNWRAP(pGC);
+    XQ_GCFUNC_UNWRAP(pGC);
     pGC->funcs->DestroyClip(pGC);
-    GCFUNC_WRAP(pGC);
+    XQ_GCFUNC_WRAP(pGC);
 }
 
 static void
 xqCopyClip(GCPtr pgcDst, GCPtr pgcSrc)
 {
-    GCFUNC_UNWRAP(pgcDst);
+    XQ_GCFUNC_UNWRAP(pgcDst);
     pgcDst->funcs->CopyClip(pgcDst, pgcSrc);
-    GCFUNC_WRAP(pgcDst);
+    XQ_GCFUNC_WRAP(pgcDst);
 }
 
 /*
@@ -484,14 +484,14 @@ xqCopyClip(GCPtr pgcDst, GCPtr pgcSrc)
  */
 
 // assumes both funcs and ops are wrapped
-#define GCOP_UNWRAP(pGC) \
+#define XQ_GCOP_UNWRAP(pGC) \
     XQGCRec *gcrec = (XQGCRec *) \
         dixLookupPrivate(&(pGC)->devPrivates, xqGCPrivateKey); \
     const GCFuncs *saveFuncs = pGC->funcs; \
     (pGC)->funcs = gcrec->originalFuncs; \
     (pGC)->ops = gcrec->originalOps;
 
-#define GCOP_WRAP(pGC) \
+#define XQ_GCOP_WRAP(pGC) \
     gcrec->originalOps = (pGC)->ops; \
     (pGC)->funcs = saveFuncs; \
     (pGC)->ops = &xqGCOps;
@@ -500,8 +500,8 @@ static void
 xqFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
             DDXPointPtr pptInit, int *pwidthInit, int sorted)
 {
-    GC_SAVE(pGC);
-    GCOP_UNWRAP(pGC);
+    XQ_GC_SAVE(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("fill spans start ");
 
     if (nInit <= 0) {
@@ -535,7 +535,7 @@ xqFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
         xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
-            GC_UNSET_PM(pGC, dst);
+            XQ_GC_UNSET_PM(pGC, dst);
         }
 
         pGC->ops->FillSpans(dst, pGC, nInit, pptInit, pwidthInit, sorted);
@@ -545,8 +545,8 @@ xqFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
             xqDamageBox((WindowPtr) dst, &box);
     }
 
-    GC_RESTORE(pGC, dst);
-    GCOP_WRAP(pGC);
+    XQ_GC_RESTORE(pGC, dst);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("fill spans end\n");
 }
 
@@ -554,7 +554,7 @@ static void
 xqSetSpans(DrawablePtr dst, GCPtr pGC, char *pSrc,
            DDXPointPtr pptInit, int *pwidthInit, int nspans, int sorted)
 {
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("set spans start ");
 
     if (nspans <= 0) {
@@ -592,7 +592,7 @@ xqSetSpans(DrawablePtr dst, GCPtr pGC, char *pSrc,
         if (XQ_BOX_NOT_EMPTY(box))
             xqDamageBox((WindowPtr) dst, &box);
     }
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("set spans end\n");
 }
 
@@ -603,7 +603,7 @@ xqPutImage(DrawablePtr dst, GCPtr pGC,
 {
     BoxRec box;
 
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("put image start ");
 
     xqStartDrawing((WindowPtr) dst);
@@ -618,7 +618,7 @@ xqPutImage(DrawablePtr dst, GCPtr pGC,
     if (XQ_BOX_NOT_EMPTY(box))
         xqDamageBox((WindowPtr) dst, &box);
 
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("put image end\n");
 }
 
@@ -630,8 +630,8 @@ xqCopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
     RegionPtr result;
     BoxRec box;
 
-    GC_SAVE(pGC);
-    GCOP_UNWRAP(pGC);
+    XQ_GC_SAVE(pGC);
+    XQ_GCOP_UNWRAP(pGC);
 
     XQ_DEBUG_MSG("copy area start (src %p, dst %p)", pSrc, dst);
 
@@ -641,7 +641,7 @@ xqCopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
            planemask (since source has opaque alpha as well) */
 
         if (canAccelBlit(pSrc, pGC)) {
-            GC_UNSET_PM(pGC, dst);
+            XQ_GC_UNSET_PM(pGC, dst);
         }
 
         xqStartDrawing((WindowPtr) pSrc);
@@ -658,8 +658,8 @@ xqCopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
     if (XQ_BOX_NOT_EMPTY(box))
         xqDamageBox((WindowPtr) dst, &box);
 
-    GC_RESTORE(pGC, dst);
-    GCOP_WRAP(pGC);
+    XQ_GC_RESTORE(pGC, dst);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("copy area end\n");
     return result;
 }
@@ -673,7 +673,7 @@ xqCopyPlane(DrawablePtr pSrc, DrawablePtr dst,
     RegionPtr result;
     BoxRec box;
 
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
 
     XQ_DEBUG_MSG("copy plane start ");
 
@@ -693,7 +693,7 @@ xqCopyPlane(DrawablePtr pSrc, DrawablePtr dst,
     if (XQ_BOX_NOT_EMPTY(box))
         xqDamageBox((WindowPtr) dst, &box);
 
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("copy plane end\n");
     return result;
 }
@@ -703,14 +703,14 @@ xqCopyPlane(DrawablePtr pSrc, DrawablePtr dst,
 //  1 = big box around all points
 //  2 = accumulate point in 20 pixel radius
 #define XQ_CHANGED_AREA 1
-#define abs(a) ((a) > 0 ? (a) : -(a))
+#define XQ_ABS(a) ((a) > 0 ? (a) : -(a))
 
 /* changed area is box around all points */
 static void
 xqPolyPoint(DrawablePtr dst, GCPtr pGC,
             int mode, int npt, DDXPointPtr pptInit)
 {
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("polypoint start ");
 
     xqStartDrawing((WindowPtr) dst);
@@ -769,7 +769,7 @@ xqPolyPoint(DrawablePtr dst, GCPtr pGC,
         box.y2 = box.y1 = firsty = pptInit->y;
         while (--npt) {
             pptInit++;
-            if (abs(pptInit->x - firstx) > 20 || abs(pptInit->y - firsty) > 20) {
+            if (XQ_ABS(pptInit->x - firstx) > 20 || XQ_ABS(pptInit->y - firsty) > 20) {
                 box.x2++;
                 box.y2++;
                 XQ_TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
@@ -797,7 +797,7 @@ xqPolyPoint(DrawablePtr dst, GCPtr pGC,
 #endif                          /* XQ_CHANGED_AREA */
     }
 
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("polypoint end\n");
 }
 
@@ -808,7 +808,7 @@ static void
 xqPolylines(DrawablePtr dst, GCPtr pGC,
             int mode, int npt, DDXPointPtr pptInit)
 {
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("poly lines start ");
 
     xqStartDrawing((WindowPtr) dst);
@@ -875,7 +875,7 @@ xqPolylines(DrawablePtr dst, GCPtr pGC,
             xqDamageBox((WindowPtr) dst, &box);
     }
 
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("poly lines end\n");
 }
 
@@ -883,7 +883,7 @@ xqPolylines(DrawablePtr dst, GCPtr pGC,
 static void
 xqPolySegment(DrawablePtr dst, GCPtr pGC, int nseg, xSegment * pSeg)
 {
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("poly segment start (dst %p)", dst);
 
     xqStartDrawing((WindowPtr) dst);
@@ -957,7 +957,7 @@ xqPolySegment(DrawablePtr dst, GCPtr pGC, int nseg, xSegment * pSeg)
             xqDamageBox((WindowPtr) dst, &box);
     }
 
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("poly segment end\n");
 }
 
@@ -966,7 +966,7 @@ static void
 xqPolyRectangle(DrawablePtr dst, GCPtr pGC,
                 int nRects, xRectangle *pRects)
 {
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("poly rectangle start ");
 
     xqStartDrawing((WindowPtr) dst);
@@ -1019,7 +1019,7 @@ xqPolyRectangle(DrawablePtr dst, GCPtr pGC,
         }
     }
 
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("poly rectangle end\n");
 }
 
@@ -1027,7 +1027,7 @@ xqPolyRectangle(DrawablePtr dst, GCPtr pGC,
 static void
 xqPolyArc(DrawablePtr dst, GCPtr pGC, int narcs, xArc * parcs)
 {
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("poly arc start ");
 
     xqStartDrawing((WindowPtr) dst);
@@ -1071,7 +1071,7 @@ xqPolyArc(DrawablePtr dst, GCPtr pGC, int narcs, xArc * parcs)
             xqDamageBox((WindowPtr) dst, &box);
     }
 
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("poly arc end\n");
 }
 
@@ -1080,8 +1080,8 @@ static void
 xqFillPolygon(DrawablePtr dst, GCPtr pGC,
               int shape, int mode, int count, DDXPointPtr pptInit)
 {
-    GC_SAVE(pGC);
-    GCOP_UNWRAP(pGC);
+    XQ_GC_SAVE(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("fill poly start (dst %p, fillStyle 0x%x)", dst,
                  pGC->fillStyle);
 
@@ -1134,7 +1134,7 @@ xqFillPolygon(DrawablePtr dst, GCPtr pGC,
         xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
-            GC_UNSET_PM(pGC, dst);
+            XQ_GC_UNSET_PM(pGC, dst);
         }
 
         pGC->ops->FillPolygon(dst, pGC, shape, mode, count, pptInit);
@@ -1144,8 +1144,8 @@ xqFillPolygon(DrawablePtr dst, GCPtr pGC,
             xqDamageBox((WindowPtr) dst, &box);
     }
 
-    GC_RESTORE(pGC, dst);
-    GCOP_WRAP(pGC);
+    XQ_GC_RESTORE(pGC, dst);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("fill poly end\n");
 }
 
@@ -1154,8 +1154,8 @@ static void
 xqPolyFillRect(DrawablePtr dst, GCPtr pGC,
                int nRectsInit, xRectangle *pRectsInit)
 {
-    GC_SAVE(pGC);
-    GCOP_UNWRAP(pGC);
+    XQ_GC_SAVE(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("fill rect start (dst %p, fillStyle 0x%x)", dst,
                  pGC->fillStyle);
 
@@ -1187,7 +1187,7 @@ xqPolyFillRect(DrawablePtr dst, GCPtr pGC,
         xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
-            GC_UNSET_PM(pGC, dst);
+            XQ_GC_UNSET_PM(pGC, dst);
         }
 
         pGC->ops->PolyFillRect(dst, pGC, nRectsInit, pRectsInit);
@@ -1197,8 +1197,8 @@ xqPolyFillRect(DrawablePtr dst, GCPtr pGC,
             xqDamageBox((WindowPtr) dst, &box);
     }
 
-    GC_RESTORE(pGC, dst);
-    GCOP_WRAP(pGC);
+    XQ_GC_RESTORE(pGC, dst);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("fill rect end\n");
 }
 
@@ -1206,8 +1206,8 @@ xqPolyFillRect(DrawablePtr dst, GCPtr pGC,
 static void
 xqPolyFillArc(DrawablePtr dst, GCPtr pGC, int narcsInit, xArc * parcsInit)
 {
-    GC_SAVE(pGC);
-    GCOP_UNWRAP(pGC);
+    XQ_GC_SAVE(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("fill arc start ");
 
     if (narcsInit > 0) {
@@ -1237,7 +1237,7 @@ xqPolyFillArc(DrawablePtr dst, GCPtr pGC, int narcsInit, xArc * parcsInit)
         xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
-            GC_UNSET_PM(pGC, dst);
+            XQ_GC_UNSET_PM(pGC, dst);
         }
 
         pGC->ops->PolyFillArc(dst, pGC, narcsInit, parcsInit);
@@ -1250,8 +1250,8 @@ xqPolyFillArc(DrawablePtr dst, GCPtr pGC, int narcsInit, xArc * parcsInit)
         pGC->ops->PolyFillArc(dst, pGC, narcsInit, parcsInit);
     }
 
-    GC_RESTORE(pGC, dst);
-    GCOP_WRAP(pGC);
+    XQ_GC_RESTORE(pGC, dst);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("fill arc end\n");
 }
 
@@ -1259,8 +1259,8 @@ static void
 xqImageText8(DrawablePtr dst, GCPtr pGC,
              int x, int y, int count, char *chars)
 {
-    GC_SAVE(pGC);
-    GCOP_UNWRAP(pGC);
+    XQ_GC_SAVE(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("imagetext8 start ");
 
     if (count > 0) {
@@ -1287,7 +1287,7 @@ xqImageText8(DrawablePtr dst, GCPtr pGC,
         xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
-            GC_UNSET_PM(pGC, dst);
+            XQ_GC_UNSET_PM(pGC, dst);
         }
 
         pGC->ops->ImageText8(dst, pGC, x, y, count, chars);
@@ -1300,8 +1300,8 @@ xqImageText8(DrawablePtr dst, GCPtr pGC,
         pGC->ops->ImageText8(dst, pGC, x, y, count, chars);
     }
 
-    GC_RESTORE(pGC, dst);
-    GCOP_WRAP(pGC);
+    XQ_GC_RESTORE(pGC, dst);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("imagetext8 end\n");
 }
 
@@ -1311,7 +1311,7 @@ xqPolyText8(DrawablePtr dst, GCPtr pGC,
 {
     int width;                  // the result, sorta
 
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
 
     XQ_DEBUG_MSG("polytext8 start ");
 
@@ -1338,7 +1338,7 @@ xqPolyText8(DrawablePtr dst, GCPtr pGC,
             xqDamageBox((WindowPtr) dst, &box);
     }
 
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("polytext8 end\n");
     return width + x;
 }
@@ -1347,8 +1347,8 @@ static void
 xqImageText16(DrawablePtr dst, GCPtr pGC,
               int x, int y, int count, unsigned short *chars)
 {
-    GC_SAVE(pGC);
-    GCOP_UNWRAP(pGC);
+    XQ_GC_SAVE(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("imagetext16 start ");
 
     if (count > 0) {
@@ -1375,7 +1375,7 @@ xqImageText16(DrawablePtr dst, GCPtr pGC,
         xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
-            GC_UNSET_PM(pGC, dst);
+            XQ_GC_UNSET_PM(pGC, dst);
         }
 
         pGC->ops->ImageText16(dst, pGC, x, y, count, chars);
@@ -1388,8 +1388,8 @@ xqImageText16(DrawablePtr dst, GCPtr pGC,
         pGC->ops->ImageText16(dst, pGC, x, y, count, chars);
     }
 
-    GC_RESTORE(pGC, dst);
-    GCOP_WRAP(pGC);
+    XQ_GC_RESTORE(pGC, dst);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("imagetext16 end\n");
 }
 
@@ -1399,7 +1399,7 @@ xqPolyText16(DrawablePtr dst, GCPtr pGC,
 {
     int width;                  // the result, sorta
 
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
 
     XQ_DEBUG_MSG("polytext16 start ");
 
@@ -1426,7 +1426,7 @@ xqPolyText16(DrawablePtr dst, GCPtr pGC,
             xqDamageBox((WindowPtr) dst, &box);
     }
 
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("polytext16 end\n");
     return width + x;
 }
@@ -1436,8 +1436,8 @@ xqImageGlyphBlt(DrawablePtr dst, GCPtr pGC,
                 int x, int y, unsigned int nglyphInit,
                 CharInfoPtr * ppciInit, void *unused)
 {
-    GC_SAVE(pGC);
-    GCOP_UNWRAP(pGC);
+    XQ_GC_SAVE(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("imageglyph start ");
 
     if (nglyphInit > 0) {
@@ -1476,7 +1476,7 @@ xqImageGlyphBlt(DrawablePtr dst, GCPtr pGC,
         xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
-            GC_UNSET_PM(pGC, dst);
+            XQ_GC_UNSET_PM(pGC, dst);
         }
 
         pGC->ops->ImageGlyphBlt(dst, pGC, x, y, nglyphInit, ppciInit, unused);
@@ -1489,8 +1489,8 @@ xqImageGlyphBlt(DrawablePtr dst, GCPtr pGC,
         pGC->ops->ImageGlyphBlt(dst, pGC, x, y, nglyphInit, ppciInit, unused);
     }
 
-    GC_RESTORE(pGC, dst);
-    GCOP_WRAP(pGC);
+    XQ_GC_RESTORE(pGC, dst);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("imageglyph end\n");
 }
 
@@ -1499,7 +1499,7 @@ xqPolyGlyphBlt(DrawablePtr dst, GCPtr pGC,
                int x, int y, unsigned int nglyph,
                CharInfoPtr * ppci, void *pglyphBase)
 {
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("polyglyph start ");
 
     xqStartDrawing((WindowPtr) dst);
@@ -1534,7 +1534,7 @@ xqPolyGlyphBlt(DrawablePtr dst, GCPtr pGC,
             xqDamageBox((WindowPtr) dst, &box);
     }
 
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("polyglyph end\n");
 }
 
@@ -1545,7 +1545,7 @@ xqPushPixels(GCPtr pGC, PixmapPtr pBitMap, DrawablePtr dst,
 {
     BoxRec box;
 
-    GCOP_UNWRAP(pGC);
+    XQ_GCOP_UNWRAP(pGC);
     XQ_DEBUG_MSG("push pixels start ");
 
     xqStartDrawing((WindowPtr) dst);
@@ -1560,6 +1560,6 @@ xqPushPixels(GCPtr pGC, PixmapPtr pBitMap, DrawablePtr dst,
     if (XQ_BOX_NOT_EMPTY(box))
         xqDamageBox((WindowPtr) dst, &box);
 
-    GCOP_WRAP(pGC);
+    XQ_GCOP_WRAP(pGC);
     XQ_DEBUG_MSG("push pixels end\n");
 }

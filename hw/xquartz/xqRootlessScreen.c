@@ -919,7 +919,7 @@ xqWrapScreen(ScreenPtr pScreen)
 {
     XQScreenRec *s = XQ_SCREEN_REC(pScreen);
 
-#define WRAP(a) \
+#define XQ_WRAP(a) \
     if (pScreen->a) { \
         s->a = pScreen->a; \
     } else { \
@@ -928,31 +928,31 @@ xqWrapScreen(ScreenPtr pScreen)
     } \
     pScreen->a = xq##a
 
-    WRAP(CreateScreenResources);
-    WRAP(CloseScreen);
-    WRAP(CreateGC);
-    WRAP(CopyWindow);
-    WRAP(PaintWindow);
-    WRAP(GetImage);
-    WRAP(SourceValidate);
-    WRAP(CreateWindow);
-    WRAP(DestroyWindow);
-    WRAP(RealizeWindow);
-    WRAP(UnrealizeWindow);
-    WRAP(MoveWindow);
-    WRAP(PositionWindow);
-    WRAP(ResizeWindow);
-    WRAP(RestackWindow);
-    WRAP(ReparentWindow);
-    WRAP(ChangeBorderWidth);
-    WRAP(MarkOverlappedWindows);
-    WRAP(ValidateTree);
-    WRAP(ChangeWindowAttributes);
-    WRAP(InstallColormap);
-    WRAP(UninstallColormap);
-    WRAP(StoreColors);
+    XQ_WRAP(CreateScreenResources);
+    XQ_WRAP(CloseScreen);
+    XQ_WRAP(CreateGC);
+    XQ_WRAP(CopyWindow);
+    XQ_WRAP(PaintWindow);
+    XQ_WRAP(GetImage);
+    XQ_WRAP(SourceValidate);
+    XQ_WRAP(CreateWindow);
+    XQ_WRAP(DestroyWindow);
+    XQ_WRAP(RealizeWindow);
+    XQ_WRAP(UnrealizeWindow);
+    XQ_WRAP(MoveWindow);
+    XQ_WRAP(PositionWindow);
+    XQ_WRAP(ResizeWindow);
+    XQ_WRAP(RestackWindow);
+    XQ_WRAP(ReparentWindow);
+    XQ_WRAP(ChangeBorderWidth);
+    XQ_WRAP(MarkOverlappedWindows);
+    XQ_WRAP(ValidateTree);
+    XQ_WRAP(ChangeWindowAttributes);
+    XQ_WRAP(InstallColormap);
+    XQ_WRAP(UninstallColormap);
+    XQ_WRAP(StoreColors);
 
-    WRAP(SetShape);
+    XQ_WRAP(SetShape);
 
     {
         // PictureScreen procs don't use normal screen wrapping
@@ -970,9 +970,9 @@ xqWrapScreen(ScreenPtr pScreen)
         ps->CompositeRects = xqCompositeRects;
     }
 
-    // WRAP(ClearToBackground); fixme put this back? useful for shaped wins?
+    // XQ_WRAP(ClearToBackground); fixme put this back? useful for shaped wins?
 
-#undef WRAP
+#undef XQ_WRAP
 }
 
 /*

@@ -49,12 +49,12 @@
 #define PENDING_FRAME_SECONDS 1.0
 
 /* X protocol coordinates are 16 bits, so a larger value from an AX client cannot be a real position or size. */
-#define MAX_FRAME_VALUE 32767
+#define XQ_MAX_FRAME_VALUE 32767
 
 static int32_t
 clamp_frame_value(double value, double minimum)
 {
-    return (int32_t)lround(fmin(fmax(value, minimum), MAX_FRAME_VALUE));
+    return (int32_t)lround(fmin(fmax(value, minimum), XQ_MAX_FRAME_VALUE));
 }
 
 /* Size hints and rounding can change a requested frame by a point. */
@@ -351,8 +351,8 @@ flip_rect(CGRect r)
     BOOL const resize = (_state.flags & XQAXWindowCanResize) &&
                         (fabs(requested.size.width - current.size.width) >= 1 ||
                          fabs(requested.size.height - current.size.height) >= 1);
-    int32_t const x = clamp_frame_value(requested.origin.x, -MAX_FRAME_VALUE);
-    int32_t const y = clamp_frame_value(requested.origin.y, -MAX_FRAME_VALUE);
+    int32_t const x = clamp_frame_value(requested.origin.x, -XQ_MAX_FRAME_VALUE);
+    int32_t const y = clamp_frame_value(requested.origin.y, -XQ_MAX_FRAME_VALUE);
     int32_t const width = clamp_frame_value(requested.size.width, 1);
     int32_t const height = clamp_frame_value(requested.size.height, 1);
 

@@ -20,8 +20,8 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
-#ifndef CAPABILITIES_H
-#define CAPABILITIES_H
+#ifndef XQ_GL_CAPABILITIES_H
+#define XQ_GL_CAPABILITIES_H
 
 #include <stdbool.h>
 

@@ -1,4 +1,4 @@
-/* main.c -- X application launcher
+/* bundle-main.c -- X application launcher
  * Copyright (c) 2007 Jeremy Huddleston
  * Copyright (c) 2007-2012 Apple Inc. All rights reserved.
  *
@@ -99,7 +99,7 @@ asm (".desc ___crashreporter_info__, 0x10");
 static const char *__crashreporter_info__base =
     "X.Org X Server " XSERVER_VERSION;
 
-char *bundle_id_prefix = NULL;
+char *xqBundleIdPrefix = NULL;
 static char *server_bootstrap_name = NULL;
 
 #define DEBUG 1
@@ -564,12 +564,12 @@ setup_env(void)
     setenv("X11_PREFS_DOMAIN", server_bootstrap_name, 1);
 
     len = strlen(server_bootstrap_name);
-    bundle_id_prefix = malloc(sizeof(char) * (len - 3));
-    if (!bundle_id_prefix) {
+    xqBundleIdPrefix = malloc(sizeof(char) * (len - 3));
+    if (!xqBundleIdPrefix) {
         ErrorF("X11.app: Memory allocation error.\n");
         exit(1);
     }
-    strlcpy(bundle_id_prefix, server_bootstrap_name, len - 3);
+    strlcpy(xqBundleIdPrefix, server_bootstrap_name, len - 3);
 
     /* We need to unset DISPLAY if it is not our socket */
     if (disp) {
@@ -581,7 +581,7 @@ setup_env(void)
         }
 
         if (s && *s) {
-            if (strcmp(bundle_id_prefix,
+            if (strcmp(xqBundleIdPrefix,
                        "org.x") == 0 && strcmp(s, ":0") == 0) {
                 ErrorF(
                     "X11.app: Detected old style launchd DISPLAY, please update xinit.\n");
@@ -593,14 +593,14 @@ setup_env(void)
                         "X11.app: Memory allocation error creating space for socket name test.\n");
                     exit(1);
                 }
-                strlcpy(temp, bundle_id_prefix, len);
+                strlcpy(temp, xqBundleIdPrefix, len);
                 strlcat(temp, ":0", len);
 
                 if (strcmp(temp, s) != 0) {
                     /* If we don't have a match, unset it. */
                     ErrorF(
                         "X11.app: DISPLAY (\"%s\") does not match our id (\"%s\"), unsetting.\n",
-                        disp, bundle_id_prefix);
+                        disp, xqBundleIdPrefix);
                     unsetenv("DISPLAY");
                 }
                 free(temp);

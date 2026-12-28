@@ -20,8 +20,8 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
-#ifndef VISUAL_CONFIGS_H
-#define VISUAL_CONFIGS_H
+#ifndef XQ_GL_VISUAL_CONFIGS_H
+#define XQ_GL_VISUAL_CONFIGS_H
 
 __GLXconfig *
 __glXAquaCreateVisualConfigs(int *numConfigsPtr, int screenNumber);

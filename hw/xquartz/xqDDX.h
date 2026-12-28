@@ -85,7 +85,7 @@ extern int xqMainScreenX;
 extern int xqMainScreenY;
 
 // bundle-main.c
-extern char *bundle_id_prefix;
+extern char *xqBundleIdPrefix;
 
 _X_ATTRIBUTE_PRINTF(6, 7)
 extern void

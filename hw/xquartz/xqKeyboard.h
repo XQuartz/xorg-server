@@ -35,10 +35,10 @@
 
 // Each key can generate 4 glyphs. They are, in order:
 // unshifted, shifted, modeswitch unshifted, modeswitch shifted
-#define GLYPHS_PER_KEY 4
-#define NUM_KEYCODES   248      // NX_NUMKEYCODES might be better
-#define MIN_KEYCODE    XkbMinLegalKeyCode      // unfortunately, this isn't 0...
-#define MAX_KEYCODE    NUM_KEYCODES + MIN_KEYCODE - 1
+#define XQ_GLYPHS_PER_KEY 4
+#define XQ_NUM_KEYCODES   248      // NX_NUMKEYCODES might be better
+#define XQ_MIN_KEYCODE    XkbMinLegalKeyCode      // unfortunately, this isn't 0...
+#define XQ_MAX_KEYCODE    XQ_NUM_KEYCODES + XQ_MIN_KEYCODE - 1
 
 /* These functions need to be implemented by Xquartz, XDarwin, etc. */
 Bool

@@ -37,9 +37,9 @@
 #include <dix-config.h>
 #endif
 
-#define HACK_MISSING   1
-#define HACK_KEYPAD    1
-#define HACK_BLACKLIST 1
+#define XQ_HACK_MISSING   1
+#define XQ_HACK_KEYPAD    1
+#define XQ_HACK_BLACKLIST 1
 
 #include <unistd.h>
 #include <stdio.h>
@@ -66,15 +66,15 @@ extern void
 CopyKeyClass(DeviceIntPtr device, DeviceIntPtr master);
 
 enum {
-    MOD_COMMAND = 256,
-    MOD_SHIFT = 512,
-    MOD_OPTION = 2048,
-    MOD_CONTROL = 4096,
+    XQ_MOD_COMMAND = 256,
+    XQ_MOD_SHIFT = 512,
+    XQ_MOD_OPTION = 2048,
+    XQ_MOD_CONTROL = 4096,
 };
 
-#define UKEYSYM(u) ((u) | 0x01000000)
+#define XQ_UKEYSYM(u) ((u) | 0x01000000)
 
-#if HACK_MISSING
+#if XQ_HACK_MISSING
 /* Table of keycode->keysym mappings we use to fallback on for important
    keys that are often not in the Unicode mapping. */
 
@@ -118,7 +118,7 @@ const static struct {
 };
 #endif
 
-#if HACK_KEYPAD
+#if XQ_HACK_KEYPAD
 /* Table of keycode->old,new-keysym mappings we use to fixup the numeric
    keypad entries. */
 
@@ -146,7 +146,7 @@ const static struct {
 };
 #endif
 
-#if HACK_BLACKLIST
+#if XQ_HACK_BLACKLIST
 /* <rdar://problem/7824370> wine notepad produces wrong characters on shift+arrow
  * http://xquartz.macosforge.org/trac/ticket/295
  * http://developer.apple.com/legacy/mac/library/documentation/mac/Text/Text-579.html
@@ -165,32 +165,32 @@ const static struct {
     { XK_grave,       XK_dead_grave                                },
     { XK_apostrophe,  XK_dead_acute                                }, /* US:"=" on a Czech keyboard */
     { XK_acute,       XK_dead_acute                                },
-    { UKEYSYM(0x384), XK_dead_acute                                }, /* US:";" on a Greek keyboard */
+    { XQ_UKEYSYM(0x384), XK_dead_acute                                }, /* US:";" on a Greek keyboard */
     //    {XK_Greek_accentdieresis, XK_dead_diaeresis},   /* US:"opt+;" on a Greek keyboard ... replace with dead_accentdieresis if there is one */
     { XK_asciicircum, XK_dead_circumflex                           },
-    { UKEYSYM(0x2c6), XK_dead_circumflex                           }, /* MODIFIER LETTER CIRCUMFLEX ACCENT */
+    { XQ_UKEYSYM(0x2c6), XK_dead_circumflex                           }, /* MODIFIER LETTER CIRCUMFLEX ACCENT */
     { XK_asciitilde,  XK_dead_tilde                                },
-    { UKEYSYM(0x2dc), XK_dead_tilde                                }, /* SMALL TILDE */
+    { XQ_UKEYSYM(0x2dc), XK_dead_tilde                                }, /* SMALL TILDE */
     { XK_macron,      XK_dead_macron                               },
     { XK_breve,       XK_dead_breve                                },
     { XK_abovedot,    XK_dead_abovedot                             },
     { XK_diaeresis,   XK_dead_diaeresis                            },
-    { UKEYSYM(0x2da), XK_dead_abovering                            }, /* DOT ABOVE */
+    { XQ_UKEYSYM(0x2da), XK_dead_abovering                            }, /* DOT ABOVE */
     { XK_doubleacute, XK_dead_doubleacute                          },
     { XK_caron,       XK_dead_caron                                },
     { XK_cedilla,     XK_dead_cedilla                              },
     { XK_ogonek,      XK_dead_ogonek                               },
-    { UKEYSYM(0x269), XK_dead_iota                                 }, /* LATIN SMALL LETTER IOTA */
-    { UKEYSYM(0x2ec), XK_dead_voiced_sound                         }, /* MODIFIER LETTER VOICING */
+    { XQ_UKEYSYM(0x269), XK_dead_iota                                 }, /* LATIN SMALL LETTER IOTA */
+    { XQ_UKEYSYM(0x2ec), XK_dead_voiced_sound                         }, /* MODIFIER LETTER VOICING */
     /*  {XK_semivoiced_sound, XK_dead_semivoiced_sound}, */
-    { UKEYSYM(0x323), XK_dead_belowdot                             }, /* COMBINING DOT BELOW */
-    { UKEYSYM(0x309), XK_dead_hook                                 }, /* COMBINING HOOK ABOVE */
-    { UKEYSYM(0x31b), XK_dead_horn                                 }, /* COMBINING HORN */
+    { XQ_UKEYSYM(0x323), XK_dead_belowdot                             }, /* COMBINING DOT BELOW */
+    { XQ_UKEYSYM(0x309), XK_dead_hook                                 }, /* COMBINING HOOK ABOVE */
+    { XQ_UKEYSYM(0x31b), XK_dead_horn                                 }, /* COMBINING HORN */
 };
 
 typedef struct XQKeyboardInfoStruct {
     CARD8 modMap[MAP_LENGTH];
-    KeySym keyMap[MAP_LENGTH * GLYPHS_PER_KEY];
+    KeySym keyMap[MAP_LENGTH * XQ_GLYPHS_PER_KEY];
     unsigned char modifierKeycodes[32][2];
 } XQKeyboardInfo;
 
@@ -222,13 +222,13 @@ xqBuildModifierMaps(XQKeyboardInfo *info)
     memset(info->modMap, NoSymbol, sizeof(info->modMap));
     memset(info->modifierKeycodes, 0, sizeof(info->modifierKeycodes));
 
-    for (i = 0; i < NUM_KEYCODES; i++) {
-        k = info->keyMap + i * GLYPHS_PER_KEY;
+    for (i = 0; i < XQ_NUM_KEYCODES; i++) {
+        k = info->keyMap + i * XQ_GLYPHS_PER_KEY;
 
         switch (*k) {
         case XK_Shift_L:
             info->modifierKeycodes[NX_MODIFIERKEY_SHIFT][0] = i;
-            info->modMap[MIN_KEYCODE + i] = ShiftMask;
+            info->modMap[XQ_MIN_KEYCODE + i] = ShiftMask;
             break;
 
         case XK_Shift_R:
@@ -237,12 +237,12 @@ xqBuildModifierMaps(XQKeyboardInfo *info)
 #else
             info->modifierKeycodes[NX_MODIFIERKEY_SHIFT][0] = i;
 #endif
-            info->modMap[MIN_KEYCODE + i] = ShiftMask;
+            info->modMap[XQ_MIN_KEYCODE + i] = ShiftMask;
             break;
 
         case XK_Control_L:
             info->modifierKeycodes[NX_MODIFIERKEY_CONTROL][0] = i;
-            info->modMap[MIN_KEYCODE + i] = ControlMask;
+            info->modMap[XQ_MIN_KEYCODE + i] = ControlMask;
             break;
 
         case XK_Control_R:
@@ -251,19 +251,19 @@ xqBuildModifierMaps(XQKeyboardInfo *info)
 #else
             info->modifierKeycodes[NX_MODIFIERKEY_CONTROL][0] = i;
 #endif
-            info->modMap[MIN_KEYCODE + i] = ControlMask;
+            info->modMap[XQ_MIN_KEYCODE + i] = ControlMask;
             break;
 
         case XK_Caps_Lock:
             info->modifierKeycodes[NX_MODIFIERKEY_ALPHALOCK][0] = i;
-            info->modMap[MIN_KEYCODE + i] = LockMask;
+            info->modMap[XQ_MIN_KEYCODE + i] = LockMask;
             break;
 
         case XK_Alt_L:
             info->modifierKeycodes[NX_MODIFIERKEY_ALTERNATE][0] = i;
-            info->modMap[MIN_KEYCODE + i] = Mod1Mask;
+            info->modMap[XQ_MIN_KEYCODE + i] = Mod1Mask;
             if (!xqOptionSendsAlt)
-                *k = XK_Mode_switch;     // Yes, this is ugly.  This needs to be cleaned up when we integrate quartzKeyboard with this code and refactor.
+                *k = XK_Mode_switch;     // Yes, this is ugly.  This needs to be cleaned up when we integrate xqKeyboard with this code and refactor.
             break;
 
         case XK_Alt_R:
@@ -273,8 +273,8 @@ xqBuildModifierMaps(XQKeyboardInfo *info)
             info->modifierKeycodes[NX_MODIFIERKEY_ALTERNATE][0] = i;
 #endif
             if (!xqOptionSendsAlt)
-                *k = XK_Mode_switch;     // Yes, this is ugly.  This needs to be cleaned up when we integrate quartzKeyboard with this code and refactor.
-            info->modMap[MIN_KEYCODE + i] = Mod1Mask;
+                *k = XK_Mode_switch;     // Yes, this is ugly.  This needs to be cleaned up when we integrate xqKeyboard with this code and refactor.
+            info->modMap[XQ_MIN_KEYCODE + i] = Mod1Mask;
             break;
 
         case XK_Mode_switch:
@@ -284,12 +284,12 @@ xqBuildModifierMaps(XQKeyboardInfo *info)
 #ifdef NX_MODIFIERKEY_RALTERNATE
             info->modifierKeycodes[NX_MODIFIERKEY_RALTERNATE][0] = i;
 #endif
-            info->modMap[MIN_KEYCODE + i] = Mod1Mask;
+            info->modMap[XQ_MIN_KEYCODE + i] = Mod1Mask;
             break;
 
         case XK_Meta_L:
             info->modifierKeycodes[NX_MODIFIERKEY_COMMAND][0] = i;
-            info->modMap[MIN_KEYCODE + i] = Mod2Mask;
+            info->modMap[XQ_MIN_KEYCODE + i] = Mod2Mask;
             break;
 
         case XK_Meta_R:
@@ -298,11 +298,11 @@ xqBuildModifierMaps(XQKeyboardInfo *info)
 #else
             info->modifierKeycodes[NX_MODIFIERKEY_COMMAND][0] = i;
 #endif
-            info->modMap[MIN_KEYCODE + i] = Mod2Mask;
+            info->modMap[XQ_MIN_KEYCODE + i] = Mod2Mask;
             break;
 
         case XK_Num_Lock:
-            info->modMap[MIN_KEYCODE + i] = Mod3Mask;
+            info->modMap[XQ_MIN_KEYCODE + i] = Mod3Mask;
             break;
         }
     }
@@ -367,11 +367,11 @@ xqKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
 
             keycode = xqKeyInfo.modifierKeycodes[i][0];
             if (keycode)
-                ClearBit(ctrl->per_key_repeat, keycode + MIN_KEYCODE);
+                ClearBit(ctrl->per_key_repeat, keycode + XQ_MIN_KEYCODE);
 
             keycode = xqKeyInfo.modifierKeycodes[i][1];
             if (keycode)
-                ClearBit(ctrl->per_key_repeat, keycode + MIN_KEYCODE);
+                ClearBit(ctrl->per_key_repeat, keycode + XQ_MIN_KEYCODE);
         }
 
         /* Hurray for data duplication */
@@ -488,9 +488,9 @@ xqKeyboardReloadHandler(void)
     {
         /* Initialize our keySyms */
         keySyms.map = xqKeyInfo.keyMap;
-        keySyms.mapWidth = GLYPHS_PER_KEY;
-        keySyms.minKeyCode = MIN_KEYCODE;
-        keySyms.maxKeyCode = MAX_KEYCODE;
+        keySyms.mapWidth = XQ_GLYPHS_PER_KEY;
+        keySyms.minKeyCode = XQ_MIN_KEYCODE;
+        keySyms.maxKeyCode = XQ_MAX_KEYCODE;
 
         // TODO: We should build the entire XkbDescRec and use XkbCopyKeymap
         /* Apply the mappings to xqKeyboard */
@@ -585,7 +585,7 @@ xqModifierNXKeycodeToNXKey(unsigned char keycode, int *outSide)
 {
     int key, side;
 
-    keycode += MIN_KEYCODE;
+    keycode += XQ_MIN_KEYCODE;
 
     // search modifierKeycodes for this keycode+side
     pthread_mutex_lock(&xqKeyInfoMutex);
@@ -810,7 +810,7 @@ static Bool
 xqReadSystemKeymap(XQKeyboardInfo *info)
 {
     __block const void *chr_data = NULL;
-    int num_keycodes = NUM_KEYCODES;
+    int num_keycodes = XQ_NUM_KEYCODES;
     __block UInt32 keyboard_type;
     int i, j;
     OSStatus err;
@@ -853,11 +853,11 @@ xqReadSystemKeymap(XQKeyboardInfo *info)
 
     for (i = 0; i < num_keycodes; i++) {
         static const int mods[4] = {
-            0, MOD_SHIFT, MOD_OPTION,
-            MOD_OPTION | MOD_SHIFT
+            0, XQ_MOD_SHIFT, XQ_MOD_OPTION,
+            XQ_MOD_OPTION | XQ_MOD_SHIFT
         };
 
-        k = info->keyMap + i * GLYPHS_PER_KEY;
+        k = info->keyMap + i * XQ_GLYPHS_PER_KEY;
 
         for (j = 0; j < 4; j++) {
             UniChar s[8];
@@ -894,11 +894,11 @@ xqReadSystemKeymap(XQKeyboardInfo *info)
         if (k[3] == k[0] && k[2] == k[1] && k[2] == NoSymbol) k[3] = NoSymbol;
     }
 
-#if HACK_MISSING
+#if XQ_HACK_MISSING
     /* Fix up some things that are normally missing.. */
 
     for (i = 0; i < ARRAY_SIZE(known_keys); i++) {
-        k = info->keyMap + known_keys[i].keycode * GLYPHS_PER_KEY;
+        k = info->keyMap + known_keys[i].keycode * XQ_GLYPHS_PER_KEY;
 
         if (k[0] == NoSymbol && k[1] == NoSymbol
             && k[2] == NoSymbol && k[3] == NoSymbol)
@@ -906,20 +906,20 @@ xqReadSystemKeymap(XQKeyboardInfo *info)
     }
 #endif
 
-#if HACK_KEYPAD
+#if XQ_HACK_KEYPAD
     /* And some more things. We find the right symbols for the numeric
        keypad, but not the KP_ keysyms. So try to convert known keycodes. */
     for (i = 0; i < ARRAY_SIZE(known_numeric_keys); i++) {
-        k = info->keyMap + known_numeric_keys[i].keycode * GLYPHS_PER_KEY;
+        k = info->keyMap + known_numeric_keys[i].keycode * XQ_GLYPHS_PER_KEY;
 
         if (k[0] == known_numeric_keys[i].normal)
             k[0] = known_numeric_keys[i].keypad;
     }
 #endif
 
-#if HACK_BLACKLIST
+#if XQ_HACK_BLACKLIST
     for (i = 0; i < ARRAY_SIZE(keycode_blacklist); i++) {
-        k = info->keyMap + keycode_blacklist[i] * GLYPHS_PER_KEY;
+        k = info->keyMap + keycode_blacklist[i] * XQ_GLYPHS_PER_KEY;
         k[0] = k[1] = k[2] = k[3] = NoSymbol;
     }
 #endif

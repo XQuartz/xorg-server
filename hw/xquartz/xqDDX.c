@@ -245,14 +245,14 @@ xqScreenInit(ScreenPtr pScreen, int argc, char **argv)
     // TODO: Re-add support for 15bit
     // if (dfb->depth > 15)
     //    miSetVisualTypesAndMasks(15, TrueColorMask, 5, TrueColor,
-    //                             RM_ARGB(0, 5, 5, 5), GM_ARGB(0, 5, 5,
+    //                             XQ_RM_ARGB(0, 5, 5, 5), XQ_GM_ARGB(0, 5, 5,
     //                                                          5),
-    //                             BM_ARGB(0, 5, 5, 5));
+    //                             XQ_BM_ARGB(0, 5, 5, 5));
     if (dfb->depth > 24)
         miSetVisualTypesAndMasks(24, TrueColorMask, 8, TrueColor,
-                                 RM_ARGB(0, 8, 8, 8), GM_ARGB(0, 8, 8,
-                                                              8),
-                                 BM_ARGB(0, 8, 8, 8));
+                                 XQ_RM_ARGB(0, 8, 8, 8), XQ_GM_ARGB(0, 8, 8,
+                                                                    8),
+                                 XQ_BM_ARGB(0, 8, 8, 8));
 
     miSetPixmapDepths();
 
@@ -320,12 +320,12 @@ xqInputHandlerNotify(int fd __unused, int ready __unused, void *data __unused)
 static int
 xqMouseProc(DeviceIntPtr pPointer, int what)
 {
-#define NBUTTONS 3
-#define NAXES    6
+#define XQ_NBUTTONS 3
+#define XQ_NAXES    6
     // 3 buttons: left, middle, right
-    CARD8 map[NBUTTONS + 1] = { 0, 1, 2, 3};
-    Atom btn_labels[NBUTTONS] = { 0 };
-    Atom axes_labels[NAXES] = { 0 };
+    CARD8 map[XQ_NBUTTONS + 1] = { 0, 1, 2, 3};
+    Atom btn_labels[XQ_NBUTTONS] = { 0 };
+    Atom axes_labels[XQ_NAXES] = { 0 };
 
     switch (what) {
     case DEVICE_INIT:
@@ -343,10 +343,10 @@ xqMouseProc(DeviceIntPtr pPointer, int what)
         axes_labels[5] = XIGetKnownProperty(AXIS_LABEL_PROP_REL_HWHEEL);
 
         // Set button map.
-        InitPointerDeviceStruct((DevicePtr)pPointer, map, NBUTTONS,
+        InitPointerDeviceStruct((DevicePtr)pPointer, map, XQ_NBUTTONS,
                                 btn_labels,
                                 (PtrCtrlProcPtr)NoopDDA,
-                                GetMotionHistorySize(), NAXES,
+                                GetMotionHistorySize(), XQ_NAXES,
                                 axes_labels);
         InitValuatorAxisStruct(pPointer, 0, axes_labels[0],
                                NO_AXIS_LIMITS, NO_AXIS_LIMITS,
@@ -384,18 +384,18 @@ xqMouseProc(DeviceIntPtr pPointer, int what)
     }
 
     return Success;
-#undef NBUTTONS
-#undef NAXES
+#undef XQ_NBUTTONS
+#undef XQ_NAXES
 }
 
 static int
 xqTabletProc(DeviceIntPtr pPointer, int what)
 {
-#define NBUTTONS 3
-#define NAXES    5
-    CARD8 map[NBUTTONS + 1] = { 0, 1, 2, 3 };
-    Atom btn_labels[NBUTTONS] = { 0 };
-    Atom axes_labels[NAXES] = { 0 };
+#define XQ_NBUTTONS 3
+#define XQ_NAXES    5
+    CARD8 map[XQ_NBUTTONS + 1] = { 0, 1, 2, 3 };
+    Atom btn_labels[XQ_NBUTTONS] = { 0 };
+    Atom axes_labels[XQ_NAXES] = { 0 };
 
     switch (what) {
     case DEVICE_INIT:
@@ -412,10 +412,10 @@ xqTabletProc(DeviceIntPtr pPointer, int what)
         axes_labels[4] = XIGetKnownProperty(AXIS_LABEL_PROP_ABS_TILT_Y);
 
         // Set button map.
-        InitPointerDeviceStruct((DevicePtr)pPointer, map, NBUTTONS,
+        InitPointerDeviceStruct((DevicePtr)pPointer, map, XQ_NBUTTONS,
                                 btn_labels,
                                 (PtrCtrlProcPtr)NoopDDA,
-                                GetMotionHistorySize(), NAXES,
+                                GetMotionHistorySize(), XQ_NAXES,
                                 axes_labels);
         InitProximityClassDeviceStruct(pPointer);
 
@@ -452,8 +452,8 @@ xqTabletProc(DeviceIntPtr pPointer, int what)
         return Success;
     }
     return Success;
-#undef NBUTTONS
-#undef NAXES
+#undef XQ_NBUTTONS
+#undef XQ_NAXES
 }
 
 /*
@@ -714,7 +714,7 @@ OsVendorInit(void)
         free(lf);
 
         if (asprintf(&lf, "%s/Library/Logs/X11/%s.log", home,
-                     bundle_id_prefix) < 0)
+                     xqBundleIdPrefix) < 0)
             FatalError("Failed to allocate log file path\n");
         LogInit(lf, ".old");
         free(lf);
@@ -882,7 +882,7 @@ xqXpluginEventHandler(unsigned int type, const void *arg, unsigned int arg_size,
 DevPrivateKeyRec xqRandRScreenKeyRec;
 int xqMenuBarHeight = 0;
 
-/* These are initialized by X11Application with default values set in NSUserDefaults+XQuartzDefaults */
+/* These are initialized by X11Application with default values set in NSUserDefaults+XQDefaults */
 Bool xqFullscreenDisableHotkeys;
 Bool xqOptionSendsAlt;
 Bool xqEnableKeyEquivalents;
@@ -1085,7 +1085,7 @@ xqUpdateScreens(void)
     inputInfo.pointer->spriteInfo->sprite->hotLimits = bounds;
 
     XQ_DEBUG_LOG(
-        "Root Window: %dx%d @ (%d, %d) darwinMainScreen (%d, %d) xy (%d, %d) dixScreenOrigins (%d, %d)\n",
+        "Root Window: %dx%d @ (%d, %d) xqMainScreen (%d, %d) xy (%d, %d) dixScreenOrigins (%d, %d)\n",
         width, height, x - sx, y - sy, xqMainScreenX, xqMainScreenY,
         x, y,
         pScreen->x, pScreen->y);
@@ -1627,9 +1627,9 @@ have_depth:
         dfb->depth = 24;
         dfb->bitsPerRGB = 8;
         dfb->bitsPerPixel = 32;
-        dfb->redMask = RM_ARGB(0, 8, 8, 8);
-        dfb->greenMask = GM_ARGB(0, 8, 8, 8);
-        dfb->blueMask = BM_ARGB(0, 8, 8, 8);
+        dfb->redMask = XQ_RM_ARGB(0, 8, 8, 8);
+        dfb->greenMask = XQ_GM_ARGB(0, 8, 8, 8);
+        dfb->blueMask = XQ_BM_ARGB(0, 8, 8, 8);
         break;
     }
 

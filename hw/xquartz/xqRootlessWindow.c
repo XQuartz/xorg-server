@@ -49,12 +49,12 @@ extern int xqMainScreenX, xqMainScreenY;
 
 #include "xqFrame.h"
 
-#define SCREEN_TO_GLOBAL_X \
+#define XQ_SCREEN_TO_GLOBAL_X \
     (pScreen->x + xqGlobalOffsetX)
-#define SCREEN_TO_GLOBAL_Y \
+#define XQ_SCREEN_TO_GLOBAL_Y \
     (pScreen->y + xqGlobalOffsetY)
 
-#define DEFINE_ATOM_HELPER(func,atom_name)                      \
+#define XQ_DEFINE_ATOM_HELPER(func,atom_name)                      \
   static Atom func (void) {                                       \
     static unsigned int generation = 0;                             \
     static Atom atom;                                           \
@@ -65,7 +65,7 @@ extern int xqMainScreenX, xqMainScreenY;
     return atom;                                                \
   }
 
-DEFINE_ATOM_HELPER(xa_native_window_id, "_NATIVE_WINDOW_ID")
+XQ_DEFINE_ATOM_HELPER(xa_native_window_id, "_NATIVE_WINDOW_ID")
 
 static Bool windows_hidden;
 
@@ -422,8 +422,8 @@ xqEnsureWindowFrame(WindowPtr pWin)
     XQ_DEBUG_MSG("creating frame ");
 
     if (!xqFrameCreate(winRec, pScreen,
-                       winRec->x + SCREEN_TO_GLOBAL_X,
-                       winRec->y + SCREEN_TO_GLOBAL_Y,
+                       winRec->x + XQ_SCREEN_TO_GLOBAL_X,
+                       winRec->y + XQ_SCREEN_TO_GLOBAL_Y,
                        pShape)) {
         XQ_DEBUG_MSG("xqFrameCreate failed!\n");
         free(winRec);
@@ -664,7 +664,7 @@ xqNoCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
     int dx = ptOldOrg.x - pWin->drawable.x;
     int dy = ptOldOrg.y - pWin->drawable.y;
 
-    XQ_DEBUG_MSG("XQ_NOCOPYWINDOW ");
+    XQ_DEBUG_MSG("xqNoCopyWindow ");
 
     RegionTranslate(prgnSrc, -dx, -dy);
 }
@@ -781,8 +781,8 @@ xqPaintWindow(WindowPtr pWin, RegionPtr prgn, int what)
  */
 
 enum {
-    WIDTH_SMALLER = 1,
-    HEIGHT_SMALLER = 2,
+    XQ_WIDTH_SMALLER = 1,
+    XQ_HEIGHT_SMALLER = 2,
 };
 
 /*
@@ -826,8 +826,8 @@ xqFlushPendingResize(XQWindowRec *winRec)
     pScreen = winRec->win->drawable.pScreen;
     winRec->is_resize_pending = FALSE;
     xqFrameResize(winRec->wid, pScreen,
-                  winRec->x + SCREEN_TO_GLOBAL_X,
-                  winRec->y + SCREEN_TO_GLOBAL_Y,
+                  winRec->x + XQ_SCREEN_TO_GLOBAL_X,
+                  winRec->y + XQ_SCREEN_TO_GLOBAL_Y,
                   winRec->width, winRec->height,
                   XQ_GRAVITY_NONE);
 }
@@ -876,8 +876,8 @@ StartFrameResize(WindowPtr pWin, Bool gravity,
         winRec->is_resize_pending = FALSE;
 
         xqFrameResize(winRec->wid, pScreen,
-                      newX + SCREEN_TO_GLOBAL_X,
-                      newY + SCREEN_TO_GLOBAL_Y,
+                      newX + XQ_SCREEN_TO_GLOBAL_X,
+                      newY + XQ_SCREEN_TO_GLOBAL_Y,
                       newW, newH, weight);
 
         xqStartDrawing(pWin);
@@ -980,8 +980,8 @@ xqMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
             winRec->y = y;
             xqStopDrawing(pWin, FALSE);
             xqFrameMove(winRec->wid, pScreen,
-                        x + SCREEN_TO_GLOBAL_X,
-                        y + SCREEN_TO_GLOBAL_Y);
+                        x + XQ_SCREEN_TO_GLOBAL_X,
+                        y + XQ_SCREEN_TO_GLOBAL_Y);
         }
         else {
             FinishFrameResize(pWin, FALSE,
@@ -1079,8 +1079,8 @@ xqResizeWindow(WindowPtr pWin, int x, int y,
 
         if (winRec) {
             xqFrameResize(winRec->wid, pScreen,
-                          x + SCREEN_TO_GLOBAL_X,
-                          y + SCREEN_TO_GLOBAL_Y,
+                          x + XQ_SCREEN_TO_GLOBAL_X,
+                          y + XQ_SCREEN_TO_GLOBAL_Y,
                           w, h, XQ_GRAVITY_NONE);
         }
 
@@ -1109,8 +1109,8 @@ xqRepositionWindow(WindowPtr pWin)
 
     xqStopDrawing(pWin, FALSE);
     xqFrameMove(winRec->wid, pScreen,
-                winRec->x + SCREEN_TO_GLOBAL_X,
-                winRec->y + SCREEN_TO_GLOBAL_Y);
+                winRec->x + XQ_SCREEN_TO_GLOBAL_X,
+                winRec->y + XQ_SCREEN_TO_GLOBAL_Y);
 
     xqReorderWindow(pWin);
 }
@@ -1131,8 +1131,8 @@ xqMoveWindowFrame(WindowPtr pWin)
 
     xqStopDrawing(pWin, FALSE);
     xqFrameMove(winRec->wid, pScreen,
-                winRec->x + SCREEN_TO_GLOBAL_X,
-                winRec->y + SCREEN_TO_GLOBAL_Y);
+                winRec->x + XQ_SCREEN_TO_GLOBAL_X,
+                winRec->y + XQ_SCREEN_TO_GLOBAL_Y);
 }
 
 /*
@@ -1205,8 +1205,8 @@ xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
         xqReshapeWindowFrame(pTopWin);
 
         xqFrameResize(winRec->wid, pScreen,
-                      winRec->x + SCREEN_TO_GLOBAL_X,
-                      winRec->y + SCREEN_TO_GLOBAL_Y,
+                      winRec->x + XQ_SCREEN_TO_GLOBAL_X,
+                      winRec->y + XQ_SCREEN_TO_GLOBAL_Y,
                       winRec->width, winRec->height,
                       XQ_GRAVITY_NONE);
 

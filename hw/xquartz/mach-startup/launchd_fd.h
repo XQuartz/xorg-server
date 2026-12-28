@@ -26,12 +26,12 @@
  * prior written authorization.
  */
 
-#ifndef _XQUARTZ_LAUNCHD_FD_H_
-#define _XQUARTZ_LAUNCHD_FD_H_
+#ifndef XQ_LAUNCHD_FD_H
+#define XQ_LAUNCHD_FD_H
 
 #define XQ_ERROR_FD -1
 
 int
 xqLaunchdDisplayFD(void);
 
-#endif /* _XQUARTZ_LAUNCHD_FD_H_ */
+#endif /* XQ_LAUNCHD_FD_H */

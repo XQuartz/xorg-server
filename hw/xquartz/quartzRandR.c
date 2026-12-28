@@ -59,12 +59,12 @@ static Bool ignore_next_fake_mode_update = FALSE;
 #define CALLBACK_CONTINUE       1
 #define CALLBACK_ERROR          -1
 
-typedef int (*QuartzModeCallback)
-    (ScreenPtr, QuartzModeInfoPtr, void *);
+typedef int (*xqModeCallback)
+    (ScreenPtr, xqModeInfoPtr, void *);
 
 static void
-QuartzRandRGetModeInfo(CGDisplayModeRef modeRef,
-                       QuartzModeInfoPtr pMode)
+xqRandRGetModeInfo(CGDisplayModeRef modeRef,
+                   xqModeInfoPtr pMode)
 {
     pMode->width = CGDisplayModeGetWidth(modeRef);
     pMode->height = CGDisplayModeGetHeight(modeRef);
@@ -76,21 +76,21 @@ QuartzRandRGetModeInfo(CGDisplayModeRef modeRef,
 }
 
 static Bool
-QuartzRandRCopyCurrentModeInfo(CGDirectDisplayID screenId,
-                               QuartzModeInfoPtr pMode)
+xqRandRCopyCurrentModeInfo(CGDirectDisplayID screenId,
+                           xqModeInfoPtr pMode)
 {
     CGDisplayModeRef curModeRef = CGDisplayCopyDisplayMode(screenId);
     if (!curModeRef)
         return FALSE;
 
-    QuartzRandRGetModeInfo(curModeRef, pMode);
+    xqRandRGetModeInfo(curModeRef, pMode);
     pMode->ref = curModeRef;
     return TRUE;
 }
 
 static Bool
-QuartzRandRSetCGMode(CGDirectDisplayID screenId,
-                     QuartzModeInfoPtr pMode)
+xqRandRSetCGMode(CGDirectDisplayID screenId,
+                 xqModeInfoPtr pMode)
 {
     CGDisplayModeRef modeRef = (CGDisplayModeRef)pMode->ref;
     if (!modeRef)
@@ -101,22 +101,22 @@ QuartzRandRSetCGMode(CGDirectDisplayID screenId,
 }
 
 static Bool
-QuartzRandREnumerateModes(ScreenPtr pScreen,
-                          QuartzModeCallback callback,
-                          void *data)
+xqRandREnumerateModes(ScreenPtr pScreen,
+                      xqModeCallback callback,
+                      void *data)
 {
     Bool retval = FALSE;
-    QuartzScreenPtr pQuartzScreen = QUARTZ_PRIV(pScreen);
+    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
 
     /* Just an 800x600 fallback if we have no attached heads */
-    if (pQuartzScreen->displayIDs) {
+    if (pRandRScreen->displayIDs) {
         CGDisplayModeRef curModeRef, modeRef;
         CFStringRef curPixelEnc, pixelEnc;
         CFComparisonResult pixelEncEqual;
         CFArrayRef modes;
-        QuartzModeInfo modeInfo;
+        xqModeInfo modeInfo;
         int i;
-        CGDirectDisplayID screenId = pQuartzScreen->displayIDs[0];
+        CGDirectDisplayID screenId = pRandRScreen->displayIDs[0];
 
         curModeRef = CGDisplayCopyDisplayMode(screenId);
         if (!curModeRef)
@@ -145,7 +145,7 @@ QuartzRandREnumerateModes(ScreenPtr pScreen,
             if (pixelEncEqual != kCFCompareEqualTo)
                 continue;
 
-            QuartzRandRGetModeInfo(modeRef, &modeInfo);
+            xqRandRGetModeInfo(modeRef, &modeInfo);
             modeInfo.ref = modeRef;
             cb = callback(pScreen, &modeInfo, data);
             if (cb == CALLBACK_CONTINUE) {
@@ -167,7 +167,7 @@ QuartzRandREnumerateModes(ScreenPtr pScreen,
         CFRelease(curPixelEnc);
     }
 
-    switch (callback(pScreen, &pQuartzScreen->rootlessMode, data)) {
+    switch (callback(pScreen, &pRandRScreen->rootlessMode, data)) {
     case CALLBACK_SUCCESS:
         return TRUE;
 
@@ -181,7 +181,7 @@ QuartzRandREnumerateModes(ScreenPtr pScreen,
         break;
     }
 
-    switch (callback(pScreen, &pQuartzScreen->fullscreenMode, data)) {
+    switch (callback(pScreen, &pRandRScreen->fullscreenMode, data)) {
     case CALLBACK_SUCCESS:
         return TRUE;
 
@@ -199,8 +199,8 @@ QuartzRandREnumerateModes(ScreenPtr pScreen,
 }
 
 static Bool
-QuartzRandRModesEqual(QuartzModeInfoPtr pMode1,
-                      QuartzModeInfoPtr pMode2)
+xqRandRModesEqual(xqModeInfoPtr pMode1,
+                  xqModeInfoPtr pMode2)
 {
     return (pMode1->width == pMode2->width) &&
            (pMode1->height == pMode2->height) &&
@@ -208,12 +208,12 @@ QuartzRandRModesEqual(QuartzModeInfoPtr pMode1,
 }
 
 static Bool
-QuartzRandRRegisterMode(ScreenPtr pScreen,
-                        QuartzModeInfoPtr pMode)
+xqRandRRegisterMode(ScreenPtr pScreen,
+                    xqModeInfoPtr pMode)
 {
-    QuartzScreenPtr pQuartzScreen = QUARTZ_PRIV(pScreen);
-    Bool isCurrentMode = QuartzRandRModesEqual(&pQuartzScreen->currentMode,
-                                               pMode);
+    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+    Bool isCurrentMode = xqRandRModesEqual(&pRandRScreen->currentMode,
+                                           pMode);
 
     /* TODO: DPI */
     pMode->pSize =
@@ -233,11 +233,11 @@ QuartzRandRRegisterMode(ScreenPtr pScreen,
 }
 
 static int
-QuartzRandRRegisterModeCallback(ScreenPtr pScreen,
-                                QuartzModeInfoPtr pMode,
-                                void *data __unused)
+xqRandRRegisterModeCallback(ScreenPtr pScreen,
+                            xqModeInfoPtr pMode,
+                            void *data __unused)
 {
-    if (QuartzRandRRegisterMode(pScreen, pMode)) {
+    if (xqRandRRegisterMode(pScreen, pMode)) {
         return CALLBACK_CONTINUE;
     }
     else {
@@ -246,19 +246,19 @@ QuartzRandRRegisterModeCallback(ScreenPtr pScreen,
 }
 
 static Bool
-QuartzRandRSetMode(ScreenPtr pScreen, QuartzModeInfoPtr pMode,
-                   BOOL doRegister)
+xqRandRSetMode(ScreenPtr pScreen, xqModeInfoPtr pMode,
+               BOOL doRegister)
 {
-    QuartzScreenPtr pQuartzScreen = QUARTZ_PRIV(pScreen);
+    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
     Bool captureDisplay =
         (pMode->refresh != FAKE_REFRESH_FULLSCREEN && pMode->refresh !=
     FAKE_REFRESH_ROOTLESS);
     CGDirectDisplayID screenId;
 
-    if (pQuartzScreen->displayIDs == NULL)
+    if (pRandRScreen->displayIDs == NULL)
         return FALSE;
 
-    screenId = pQuartzScreen->displayIDs[0];
+    screenId = pRandRScreen->displayIDs[0];
     if (XQuartzShieldingWindowLevel == 0 && captureDisplay) {
         if (!X11ApplicationCanEnterRandR())
             return FALSE;
@@ -268,11 +268,11 @@ QuartzRandRSetMode(ScreenPtr pScreen, QuartzModeInfoPtr pMode,
                   CGShieldingWindowID(screenId), XQuartzShieldingWindowLevel);
     }
 
-    if (pQuartzScreen->currentMode.ref &&
-        CFEqual(pMode->ref, pQuartzScreen->currentMode.ref)) {
+    if (pRandRScreen->currentMode.ref &&
+        CFEqual(pMode->ref, pRandRScreen->currentMode.ref)) {
         DEBUG_LOG("Requested RandR resolution matches current CG mode\n");
     }
-    if (QuartzRandRSetCGMode(screenId, pMode)) {
+    if (xqRandRSetCGMode(screenId, pMode)) {
         ignore_next_fake_mode_update = TRUE;
     }
     else {
@@ -283,16 +283,16 @@ QuartzRandRSetMode(ScreenPtr pScreen, QuartzModeInfoPtr pMode,
     /* If the client requested the fake rootless mode, switch to rootless.
      * Otherwise, force fullscreen mode.
      */
-    QuartzSetRootless(pMode->refresh == FAKE_REFRESH_ROOTLESS);
+    xqSetRootless(pMode->refresh == FAKE_REFRESH_ROOTLESS);
     if (pMode->refresh != FAKE_REFRESH_ROOTLESS) {
-        QuartzShowFullscreen(TRUE);
+        xqShowFullscreen(TRUE);
     }
 
-    if (pQuartzScreen->currentMode.ref)
-        CFRelease(pQuartzScreen->currentMode.ref);
-    pQuartzScreen->currentMode = *pMode;
-    if (pQuartzScreen->currentMode.ref)
-        CFRetain(pQuartzScreen->currentMode.ref);
+    if (pRandRScreen->currentMode.ref)
+        CFRelease(pRandRScreen->currentMode.ref);
+    pRandRScreen->currentMode = *pMode;
+    if (pRandRScreen->currentMode.ref)
+        CFRetain(pRandRScreen->currentMode.ref);
 
     if (XQuartzShieldingWindowLevel != 0 && !captureDisplay) {
         CGReleaseAllDisplays();
@@ -303,52 +303,52 @@ QuartzRandRSetMode(ScreenPtr pScreen, QuartzModeInfoPtr pMode,
 }
 
 static int
-QuartzRandRSetModeCallback(ScreenPtr pScreen,
-                           QuartzModeInfoPtr pMode,
-                           void *data)
+xqRandRSetModeCallback(ScreenPtr pScreen,
+                       xqModeInfoPtr pMode,
+                       void *data)
 {
-    QuartzModeInfoPtr pReqMode = (QuartzModeInfoPtr)data;
+    xqModeInfoPtr pReqMode = (xqModeInfoPtr)data;
 
-    if (!QuartzRandRModesEqual(pMode, pReqMode))
+    if (!xqRandRModesEqual(pMode, pReqMode))
         return CALLBACK_CONTINUE;  /* continue enumeration */
 
     DEBUG_LOG("Found a match for requested RandR resolution (%dx%d@%d).\n",
               (int)pMode->width, (int)pMode->height, (int)pMode->refresh);
 
-    if (QuartzRandRSetMode(pScreen, pMode, FALSE))
+    if (xqRandRSetMode(pScreen, pMode, FALSE))
         return CALLBACK_SUCCESS;
     else
         return CALLBACK_ERROR;
 }
 
 static Bool
-QuartzRandRGetInfo(ScreenPtr pScreen, Rotation *rotations)
+xqRandRGetInfo(ScreenPtr pScreen, Rotation *rotations)
 {
     *rotations = RR_Rotate_0;  /* TODO: support rotation */
 
-    return QuartzRandREnumerateModes(pScreen, QuartzRandRRegisterModeCallback,
-                                     NULL);
+    return xqRandREnumerateModes(pScreen, xqRandRRegisterModeCallback,
+                                 NULL);
 }
 
 static Bool
-QuartzRandRSetConfig(ScreenPtr pScreen,
-                     Rotation randr,
-                     int rate,
-                     RRScreenSizePtr pSize)
+xqRandRSetConfig(ScreenPtr pScreen,
+                 Rotation randr,
+                 int rate,
+                 RRScreenSizePtr pSize)
 {
-    QuartzScreenPtr pQuartzScreen = QUARTZ_PRIV(pScreen);
-    QuartzModeInfo reqMode;
+    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+    xqModeInfo reqMode;
 
     reqMode.width = pSize->width;
     reqMode.height = pSize->height;
     reqMode.refresh = rate;
 
     /* Do not switch modes if requested mode is equal to current mode. */
-    if (QuartzRandRModesEqual(&reqMode, &pQuartzScreen->currentMode))
+    if (xqRandRModesEqual(&reqMode, &pRandRScreen->currentMode))
         return TRUE;
 
-    if (QuartzRandREnumerateModes(pScreen, QuartzRandRSetModeCallback,
-                                  &reqMode)) {
+    if (xqRandREnumerateModes(pScreen, xqRandRSetModeCallback,
+                              &reqMode)) {
         return TRUE;
     }
 
@@ -359,14 +359,14 @@ QuartzRandRSetConfig(ScreenPtr pScreen,
 }
 
 static Bool
-_QuartzRandRUpdateFakeModes(ScreenPtr pScreen)
+_xqRandRUpdateFakeModes(ScreenPtr pScreen)
 {
-    QuartzScreenPtr pQuartzScreen = QUARTZ_PRIV(pScreen);
-    QuartzModeInfo activeMode;
+    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
+    xqModeInfo activeMode;
 
-    if (pQuartzScreen->displayCount > 0) {
-        if (!QuartzRandRCopyCurrentModeInfo(pQuartzScreen->displayIDs[0],
-                                            &activeMode)) {
+    if (pRandRScreen->displayCount > 0) {
+        if (!xqRandRCopyCurrentModeInfo(pRandRScreen->displayIDs[0],
+                                        &activeMode)) {
             ErrorF("Unable to determine current display mode.\n");
             return FALSE;
         }
@@ -378,52 +378,52 @@ _QuartzRandRUpdateFakeModes(ScreenPtr pScreen)
         activeMode.refresh = 60;
     }
 
-    if (pQuartzScreen->fullscreenMode.ref)
-        CFRelease(pQuartzScreen->fullscreenMode.ref);
-    if (pQuartzScreen->currentMode.ref)
-        CFRelease(pQuartzScreen->currentMode.ref);
+    if (pRandRScreen->fullscreenMode.ref)
+        CFRelease(pRandRScreen->fullscreenMode.ref);
+    if (pRandRScreen->currentMode.ref)
+        CFRelease(pRandRScreen->currentMode.ref);
 
-    if (pQuartzScreen->displayCount > 1) {
+    if (pRandRScreen->displayCount > 1) {
         activeMode.width = pScreen->width;
         activeMode.height = pScreen->height;
         if (XQuartzIsRootless)
             activeMode.height += aquaMenuBarHeight;
     }
 
-    pQuartzScreen->fullscreenMode = activeMode;
-    pQuartzScreen->fullscreenMode.refresh = FAKE_REFRESH_FULLSCREEN;
+    pRandRScreen->fullscreenMode = activeMode;
+    pRandRScreen->fullscreenMode.refresh = FAKE_REFRESH_FULLSCREEN;
 
-    pQuartzScreen->rootlessMode = activeMode;
-    pQuartzScreen->rootlessMode.refresh = FAKE_REFRESH_ROOTLESS;
-    pQuartzScreen->rootlessMode.height -= aquaMenuBarHeight;
+    pRandRScreen->rootlessMode = activeMode;
+    pRandRScreen->rootlessMode.refresh = FAKE_REFRESH_ROOTLESS;
+    pRandRScreen->rootlessMode.height -= aquaMenuBarHeight;
 
     if (XQuartzIsRootless) {
-        pQuartzScreen->currentMode = pQuartzScreen->rootlessMode;
+        pRandRScreen->currentMode = pRandRScreen->rootlessMode;
     }
     else {
-        pQuartzScreen->currentMode = pQuartzScreen->fullscreenMode;
+        pRandRScreen->currentMode = pRandRScreen->fullscreenMode;
     }
 
     /* This extra retain is for currentMode's copy.
      * fullscreen and rootless share a retain.
      */
-    if (pQuartzScreen->currentMode.ref)
-        CFRetain(pQuartzScreen->currentMode.ref);
+    if (pRandRScreen->currentMode.ref)
+        CFRetain(pRandRScreen->currentMode.ref);
 
     DEBUG_LOG("rootlessMode: %d x %d\n",
-              (int)pQuartzScreen->rootlessMode.width,
-              (int)pQuartzScreen->rootlessMode.height);
+              (int)pRandRScreen->rootlessMode.width,
+              (int)pRandRScreen->rootlessMode.height);
     DEBUG_LOG("fullscreenMode: %d x %d\n",
-              (int)pQuartzScreen->fullscreenMode.width,
-              (int)pQuartzScreen->fullscreenMode.height);
-    DEBUG_LOG("currentMode: %d x %d\n", (int)pQuartzScreen->currentMode.width,
-              (int)pQuartzScreen->currentMode.height);
+              (int)pRandRScreen->fullscreenMode.width,
+              (int)pRandRScreen->fullscreenMode.height);
+    DEBUG_LOG("currentMode: %d x %d\n", (int)pRandRScreen->currentMode.width,
+              (int)pRandRScreen->currentMode.height);
 
     return TRUE;
 }
 
 Bool
-QuartzRandRUpdateFakeModes(BOOL force_update)
+xqRandRUpdateFakeModes(BOOL force_update)
 {
     ScreenPtr pScreen = screenInfo.screens[0];
 
@@ -434,7 +434,7 @@ QuartzRandRUpdateFakeModes(BOOL force_update)
         return TRUE;
     }
 
-    if (!_QuartzRandRUpdateFakeModes(pScreen))
+    if (!_xqRandRUpdateFakeModes(pScreen))
         return FALSE;
 
     if (force_update)
@@ -444,49 +444,49 @@ QuartzRandRUpdateFakeModes(BOOL force_update)
 }
 
 Bool
-QuartzRandRInit(ScreenPtr pScreen)
+xqRandRInit(ScreenPtr pScreen)
 {
     rrScrPrivPtr pScrPriv;
 
     if (!RRScreenInit(pScreen)) return FALSE;
-    if (!_QuartzRandRUpdateFakeModes(pScreen)) return FALSE;
+    if (!_xqRandRUpdateFakeModes(pScreen)) return FALSE;
 
     pScrPriv = rrGetScrPriv(pScreen);
-    pScrPriv->rrGetInfo = QuartzRandRGetInfo;
-    pScrPriv->rrSetConfig = QuartzRandRSetConfig;
+    pScrPriv->rrGetInfo = xqRandRGetInfo;
+    pScrPriv->rrSetConfig = xqRandRSetConfig;
     return TRUE;
 }
 
 void
-QuartzRandRSetFakeRootless(void)
+xqRandRSetFakeRootless(void)
 {
     int i;
 
-    DEBUG_LOG("QuartzRandRSetFakeRootless called.\n");
+    DEBUG_LOG("xqRandRSetFakeRootless called.\n");
 
     for (i = 0; i < screenInfo.numScreens; i++) {
         ScreenPtr pScreen = screenInfo.screens[i];
-        QuartzScreenPtr pQuartzScreen = QUARTZ_PRIV(pScreen);
+        xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
 
-        QuartzRandRSetMode(pScreen, &pQuartzScreen->rootlessMode, TRUE);
+        xqRandRSetMode(pScreen, &pRandRScreen->rootlessMode, TRUE);
     }
 }
 
 void
-QuartzRandRSetFakeFullscreen(BOOL state)
+xqRandRSetFakeFullscreen(BOOL state)
 {
     int i;
 
-    DEBUG_LOG("QuartzRandRSetFakeFullscreen called.\n");
+    DEBUG_LOG("xqRandRSetFakeFullscreen called.\n");
 
     for (i = 0; i < screenInfo.numScreens; i++) {
         ScreenPtr pScreen = screenInfo.screens[i];
-        QuartzScreenPtr pQuartzScreen = QUARTZ_PRIV(pScreen);
+        xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
 
-        QuartzRandRSetMode(pScreen, &pQuartzScreen->fullscreenMode, TRUE);
+        xqRandRSetMode(pScreen, &pRandRScreen->fullscreenMode, TRUE);
     }
 
-    QuartzShowFullscreen(state);
+    xqShowFullscreen(state);
 }
 
 /* Toggle fullscreen mode.  If "fake" fullscreen is the current mode,
@@ -495,30 +495,30 @@ QuartzRandRSetFakeFullscreen(BOOL state)
  * it is fullscreen
  */
 void
-QuartzRandRToggleFullscreen(void)
+xqRandRToggleFullscreen(void)
 {
     ScreenPtr pScreen = screenInfo.screens[0];
-    QuartzScreenPtr pQuartzScreen = QUARTZ_PRIV(pScreen);
+    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
 
-    if (pQuartzScreen->currentMode.ref == NULL) {
+    if (pRandRScreen->currentMode.ref == NULL) {
         ErrorF(
-            "Ignoring QuartzRandRToggleFullscreen because don't have a current mode set.\n");
+            "Ignoring xqRandRToggleFullscreen because don't have a current mode set.\n");
     }
-    else if (pQuartzScreen->currentMode.refresh == FAKE_REFRESH_ROOTLESS) {
+    else if (pRandRScreen->currentMode.refresh == FAKE_REFRESH_ROOTLESS) {
         ErrorF(
-            "Ignoring QuartzRandRToggleFullscreen because we are in rootless mode.\n");
+            "Ignoring xqRandRToggleFullscreen because we are in rootless mode.\n");
     }
-    else if (pQuartzScreen->currentMode.refresh == FAKE_REFRESH_FULLSCREEN) {
+    else if (pRandRScreen->currentMode.refresh == FAKE_REFRESH_FULLSCREEN) {
         /* Legacy fullscreen mode.  Hide/Show */
-        QuartzShowFullscreen(!XQuartzFullscreenVisible);
+        xqShowFullscreen(!XQuartzFullscreenVisible);
     }
     else {
         /* RandR fullscreen mode.  Return to default mode and hide if it is fullscreen. */
         if (XQuartzRootlessDefault) {
-            QuartzRandRSetFakeRootless();
+            xqRandRSetFakeRootless();
         }
         else {
-            QuartzRandRSetFakeFullscreen(FALSE);
+            xqRandRSetFakeFullscreen(FALSE);
         }
     }
 }

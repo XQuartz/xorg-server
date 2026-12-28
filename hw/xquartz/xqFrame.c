@@ -200,7 +200,7 @@ xqFrameCreate(xqWindowPtr pFrame, ScreenPtr pScreen,
 
     xqSetNativeProperty(pFrame);
     xqDragRegisterFrame(pFrame);
-    QuartzAccessibilityWindowsChanged();
+    xqAccessibilityWindowsChanged();
 
     return TRUE;
 }
@@ -217,7 +217,7 @@ xqFrameDestroy(xp_window_id wid)
                       x_hash_table_remove(window_hash, x_cvt_uint_to_vptr(wid));
                   });
     xqDragUnregisterFrame(wid);
-    QuartzAccessibilityWindowsChanged();
+    xqAccessibilityWindowsChanged();
 
     err = xp_destroy_window(wid);
     /* Leak the window rather than end every client session. */
@@ -237,7 +237,7 @@ xqFrameMove(xp_window_id wid, ScreenPtr pScreen, int newX, int newY)
     wc.y = newY;
     //    ErrorF("xqFrameMove(%d, %p, %d, %d)\n", wid, pScreen, newX, newY);
     xqConfigureWindow(wid, XP_ORIGIN, &wc);
-    QuartzAccessibilityWindowsChanged();
+    xqAccessibilityWindowsChanged();
 }
 
 /*
@@ -260,7 +260,7 @@ xqFrameResize(xp_window_id wid, ScreenPtr pScreen,
        But it can't hurt. */
 
     xqConfigureWindow(wid, XP_BOUNDS, &wc);
-    QuartzAccessibilityWindowsChanged();
+    xqAccessibilityWindowsChanged();
 }
 
 /*
@@ -301,7 +301,7 @@ xqFrameRestack(xp_window_id wid, xp_window_id nextWid)
     }
 
     xqConfigureWindow(wid, mask, &wc);
-    QuartzAccessibilityWindowsChanged();
+    xqAccessibilityWindowsChanged();
 }
 
 /*
@@ -338,7 +338,7 @@ xqFrameUnmap(xp_window_id wid)
     wc.sibling = 0;
 
     xqConfigureWindow(wid, XP_STACKING, &wc);
-    QuartzAccessibilityWindowsChanged();
+    xqAccessibilityWindowsChanged();
 }
 
 /*
@@ -424,7 +424,7 @@ xqFrameSwitchWindow(xqWindowPtr pFrame, WindowPtr oldWin)
     DeleteProperty(serverClient, oldWin, xa_native_window_id());
 
     xqSetNativeProperty(pFrame);
-    QuartzAccessibilityWindowsChanged();
+    xqAccessibilityWindowsChanged();
 }
 
 /*

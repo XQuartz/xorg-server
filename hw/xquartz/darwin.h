@@ -116,11 +116,11 @@ xqIsX11Window(int windowNumber);
  * Cursor functions
  */
 Bool
-QuartzInitCursor(ScreenPtr pScreen);
+xqInitCursor(ScreenPtr pScreen);
 void
-QuartzSuspendXCursor(ScreenPtr pScreen);
+xqSuspendXCursor(ScreenPtr pScreen);
 void
-QuartzResumeXCursor(ScreenPtr pScreen);
+xqResumeXCursor(ScreenPtr pScreen);
 
 /*
  * Extension functions
@@ -140,40 +140,40 @@ extern Bool XQuartzOptionSendsAlt;   /* Alt or Mode_switch? */
 extern int32_t XQuartzShieldingWindowLevel; /* CGShieldingWindowLevel() or 0 */
 
 // Other shared data
-extern DevPrivateKeyRec quartzScreenKeyRec;
-#define quartzScreenKey (&quartzScreenKeyRec)
+extern DevPrivateKeyRec xqRandRScreenKeyRec;
+#define xqRandRScreenKey (&xqRandRScreenKeyRec)
 extern int aquaMenuBarHeight;
 
 Bool
-QuartzAddScreen(int index, ScreenPtr pScreen);
+xqAddScreen(int index, ScreenPtr pScreen);
 Bool
-QuartzSetupScreen(int index, ScreenPtr pScreen);
+xqSetupScreen(int index, ScreenPtr pScreen);
 void
-QuartzInitOutput(int argc, char **argv);
+xqInitOutput(int argc, char **argv);
 void
-QuartzInitInput(int argc, char **argv);
+xqInitInput(int argc, char **argv);
 void
-QuartzInitServer(int argc, char **argv, char **envp);
+xqInitServer(int argc, char **argv, char **envp);
 void
-QuartzGiveUp(void);
+xqGiveUp(void);
 void
-QuartzProcessEvent(xEvent *xe);
+xqProcessEvent(xEvent *xe);
 void
-QuartzUpdateScreens(void);
+xqUpdateScreens(void);
 
 void
-QuartzShow(void);
+xqShow(void);
 void
-QuartzHide(void);
+xqHide(void);
 void
-QuartzSetRootClip(int mode);
+xqSetRootClip(int mode);
 void
-QuartzSpaceChanged(uint32_t space_id);
+xqSpaceChanged(uint32_t space_id);
 
 void
-QuartzSetRootless(Bool state);
+xqSetRootless(Bool state);
 void
-QuartzShowFullscreen(Bool state);
+xqShowFullscreen(Bool state);
 
 int
 server_main(int argc, char **argv, char **envp);

@@ -1207,7 +1207,7 @@ X11ApplicationCanEnterRandR(void)
         @"Dialog when switching to RandR");
 
     if (!XQuartzIsRootless)
-        QuartzShowFullscreen(FALSE);
+        xqShowFullscreen(FALSE);
 
     NSInteger __block alert_result;
     dispatch_sync(dispatch_get_main_queue(), ^{
@@ -1367,9 +1367,9 @@ X11ApplicationMain(int argc, char **argv, char **envp)
         }
 
         /* Tell the server thread that it can proceed */
-        QuartzInitServer(argc, argv, envp);
+        xqInitServer(argc, argv, envp);
 
-        /* This must be done after QuartzInitServer because it can result in
+        /* This must be done after xqInitServer because it can result in
          * an mieqEnqueue() - <rdar://problem/6300249>
          */
         check_xinitrc();

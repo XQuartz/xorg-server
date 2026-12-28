@@ -135,7 +135,7 @@ AppleWMDoReorderWindow(WindowPtr pWin)
 {
     Atom atom = xa_apple_no_order_in();
 
-    return QuartzReadProperty(pWin, atom, atom, 32) == NULL;
+    return xqReadProperty(pWin, atom, atom, 32) == NULL;
 }
 
 static int

@@ -38,7 +38,7 @@ typedef struct {
     int refresh;
     RRScreenSizePtr pSize;
     void *ref; /* CGDisplayModeRef or CFDictionaryRef */
-} QuartzModeInfo, *QuartzModeInfoPtr;
+} xqModeInfo, *xqModeInfoPtr;
 
 // Quartz specific per screen storage structure
 typedef struct {
@@ -48,31 +48,31 @@ typedef struct {
     // No CG display will be covered by more than one X11 screen.
     int displayCount;
     CGDirectDisplayID *displayIDs;
-    QuartzModeInfo rootlessMode, fullscreenMode, currentMode;
-} QuartzScreenRec, *QuartzScreenPtr;
+    xqModeInfo rootlessMode, fullscreenMode, currentMode;
+} xqRandRScreenRec, *xqRandRScreenPtr;
 
-#define QUARTZ_PRIV(pScreen) \
-    ((QuartzScreenPtr)dixLookupPrivate(&pScreen->devPrivates, quartzScreenKey))
+#define XQ_RANDR_PRIV(pScreen) \
+    ((xqRandRScreenPtr)dixLookupPrivate(&pScreen->devPrivates, xqRandRScreenKey))
 
 void
-QuartzCopyDisplayIDs(ScreenPtr pScreen, int displayCount,
-                     CGDirectDisplayID *displayIDs);
+xqCopyDisplayIDs(ScreenPtr pScreen, int displayCount,
+                 CGDirectDisplayID *displayIDs);
 
 Bool
-QuartzRandRUpdateFakeModes(BOOL force_update);
+xqRandRUpdateFakeModes(BOOL force_update);
 Bool
-QuartzRandRInit(ScreenPtr pScreen);
+xqRandRInit(ScreenPtr pScreen);
 
 /* These two functions provide functionality expected by the legacy
  * mode switching.  They are equivalent to a client requesting one
  * of the modes corresponding to these "fake" modes.
- * QuartzRandRSetFakeFullscreen takes an argument which is used to determine
+ * xqRandRSetFakeFullscreen takes an argument which is used to determine
  * the visibility of the windows after the change.
  */
 void
-QuartzRandRSetFakeRootless(void);
+xqRandRSetFakeRootless(void);
 void
-QuartzRandRSetFakeFullscreen(BOOL state);
+xqRandRSetFakeFullscreen(BOOL state);
 
 /* Toggle fullscreen mode.  If "fake" fullscreen is the current mode,
  * this will just show/hide the X11 windows.  If we are in a RandR fullscreen
@@ -80,6 +80,6 @@ QuartzRandRSetFakeFullscreen(BOOL state);
  * it is fullscreen
  */
 void
-QuartzRandRToggleFullscreen(void);
+xqRandRToggleFullscreen(void);
 
 #endif

@@ -37,7 +37,7 @@
 #include "quartzProperty.h"
 
 PropertyPtr
-QuartzReadProperty(WindowPtr pWin, Atom name, Atom type, int format)
+xqReadProperty(WindowPtr pWin, Atom name, Atom type, int format)
 {
     PropertyPtr pProp;
 
@@ -49,9 +49,9 @@ QuartzReadProperty(WindowPtr pWin, Atom name, Atom type, int format)
 }
 
 Bool
-QuartzReadCard32(WindowPtr pWin, Atom name, Atom type, CARD32 *value)
+xqReadCard32(WindowPtr pWin, Atom name, Atom type, CARD32 *value)
 {
-    PropertyPtr pProp = QuartzReadProperty(pWin, name, type, 32);
+    PropertyPtr pProp = xqReadProperty(pWin, name, type, 32);
 
     if (!pProp)
         return FALSE;
@@ -60,9 +60,9 @@ QuartzReadCard32(WindowPtr pWin, Atom name, Atom type, CARD32 *value)
 }
 
 void
-QuartzReadAtoms(WindowPtr pWin, Atom name, QuartzAtomList *list)
+xqReadAtoms(WindowPtr pWin, Atom name, xqAtomList *list)
 {
-    PropertyPtr pProp = QuartzReadProperty(pWin, name, XA_ATOM, 32);
+    PropertyPtr pProp = xqReadProperty(pWin, name, XA_ATOM, 32);
 
     list->count = 0;
     if (!pProp)
@@ -73,7 +73,7 @@ QuartzReadAtoms(WindowPtr pWin, Atom name, QuartzAtomList *list)
 }
 
 Bool
-QuartzHasAtom(const QuartzAtomList *list, Atom atom)
+xqHasAtom(const xqAtomList *list, Atom atom)
 {
     for (int i = 0; i < list->count; i++)
         if (list->atoms[i] == atom)

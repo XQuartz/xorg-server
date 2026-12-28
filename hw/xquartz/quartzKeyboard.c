@@ -807,7 +807,7 @@ make_dead_key(KeySym in)
 }
 
 static Bool
-QuartzReadSystemKeymap(darwinKeyboardInfo *info)
+xqReadSystemKeymap(darwinKeyboardInfo *info)
 {
     __block const void *chr_data = NULL;
     int num_keycodes = NUM_KEYCODES;
@@ -936,7 +936,7 @@ QuartsResyncKeymap(Bool sendDDXEvent)
     /* Update keyInfo */
     pthread_mutex_lock(&keyInfo_mutex);
     memset(keyInfo.keyMap, 0, sizeof(keyInfo.keyMap));
-    retval = QuartzReadSystemKeymap(&keyInfo);
+    retval = xqReadSystemKeymap(&keyInfo);
     pthread_mutex_unlock(&keyInfo_mutex);
 
     /* Tell server thread to deal with new keyInfo */

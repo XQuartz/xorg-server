@@ -83,7 +83,7 @@ create_thread(void *func, void *arg)
 }
 
 void
-QuartzInitServer(int argc, char **argv, char **envp)
+xqInitServer(int argc, char **argv, char **envp)
 {
     struct arg *args = (struct arg *)malloc(sizeof(struct arg));
     if (!args)

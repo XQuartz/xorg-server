@@ -214,10 +214,10 @@ DarwinDisplayChangeTimer(OsTimerPtr timer, CARD32 now, void *arg)
 {
     displayChangePending = FALSE;
 
-    QuartzUpdateScreens();
+    xqUpdateScreens();
 
     /* Update our RandR info */
-    QuartzRandRUpdateFakeModes(TRUE);
+    xqRandRUpdateFakeModes(TRUE);
 
     return 0;
 }
@@ -274,7 +274,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
 
     case kXquartzActivate:
         DEBUG_LOG("kXquartzActivate\n");
-        QuartzShow();
+        xqShow();
         AppleWMSendEvent(AppleWMActivationNotify,
                          AppleWMActivationNotifyMask,
                          AppleWMIsActive, 0);
@@ -285,7 +285,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
         AppleWMSendEvent(AppleWMActivationNotify,
                          AppleWMActivationNotifyMask,
                          AppleWMIsInactive, 0);
-        QuartzHide();
+        xqHide();
         break;
 
     case kXquartzReloadPreferences:
@@ -301,21 +301,21 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
             ErrorF(
                 "Ignoring kXquartzToggleFullscreen because of rootless mode.");
         else
-            QuartzRandRToggleFullscreen();
+            xqRandRToggleFullscreen();
         break;
 
     case kXquartzSetRootless:
         DEBUG_LOG("kXquartzSetRootless\n");
         if (e->data[0]) {
-            QuartzRandRSetFakeRootless();
+            xqRandRSetFakeRootless();
         }
         else {
-            QuartzRandRSetFakeFullscreen(FALSE);
+            xqRandRSetFakeFullscreen(FALSE);
         }
         break;
 
     case kXquartzSetRootClip:
-        QuartzSetRootClip(e->data[0]);
+        xqSetRootClip(e->data[0]);
         break;
 
     case kXquartzQuit:
@@ -324,7 +324,7 @@ DarwinEventHandler(int screenNum, InternalEvent *ie, DeviceIntPtr dev)
 
     case kXquartzSpaceChanged:
         DEBUG_LOG("kXquartzSpaceChanged\n");
-        QuartzSpaceChanged(e->data[0]);
+        xqSpaceChanged(e->data[0]);
         break;
 
     case kXquartzListenOnOpenFD:

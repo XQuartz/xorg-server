@@ -53,12 +53,12 @@ typedef struct {
     int cursorVisible;
     QueryBestSizeProcPtr QueryBestSize;
     miPointerSpriteFuncPtr spriteFuncs;
-} QuartzCursorScreenRec, *QuartzCursorScreenPtr;
+} xqCursorScreenRec, *xqCursorScreenPtr;
 
 static DevPrivateKeyRec darwinCursorScreenKeyRec;
 #define darwinCursorScreenKey (&darwinCursorScreenKeyRec)
 
-#define CURSOR_PRIV(pScreen) ((QuartzCursorScreenPtr) \
+#define CURSOR_PRIV(pScreen) ((xqCursorScreenPtr) \
                               dixLookupPrivate(&pScreen->devPrivates, \
                                                darwinCursorScreenKey))
 
@@ -188,11 +188,11 @@ load_cursor(CursorPtr src, int screen)
  */
 
 /*
- * QuartzRealizeCursor
+ * xqRealizeCursor
  *  Convert the X cursor representation to native format if possible.
  */
 static Bool
-QuartzRealizeCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor)
+xqRealizeCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor)
 {
     if (pCursor == NULL || pCursor->bits == NULL)
         return FALSE;
@@ -203,25 +203,25 @@ QuartzRealizeCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor)
 }
 
 /*
- * QuartzUnrealizeCursor
+ * xqUnrealizeCursor
  *  Free the storage space associated with a realized cursor.
  */
 static Bool
-QuartzUnrealizeCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor)
+xqUnrealizeCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor)
 {
     return TRUE;
 }
 
 /*
- * QuartzSetCursor
+ * xqSetCursor
  *  Set the cursor sprite and position.
  */
 static void
-QuartzSetCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor,
-                int x,
-                int y)
+xqSetCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor,
+            int x,
+            int y)
 {
-    QuartzCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
+    xqCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
 
     if (!XQuartzServerVisible)
         return;
@@ -243,11 +243,11 @@ QuartzSetCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor,
 }
 
 /*
- * QuartzMoveCursor
+ * xqMoveCursor
  *  Move the cursor. This is a noop for us.
  */
 static void
-QuartzMoveCursor(DeviceIntPtr pDev, ScreenPtr pScreen, int x, int y)
+xqMoveCursor(DeviceIntPtr pDev, ScreenPtr pScreen, int x, int y)
 {}
 
 /*
@@ -259,31 +259,31 @@ QuartzMoveCursor(DeviceIntPtr pDev, ScreenPtr pScreen, int x, int y)
  */
 
 /*
- * QuartzCursorOffScreen
+ * xqCursorOffScreen
  */
 static Bool
-QuartzCursorOffScreen(ScreenPtr *pScreen, int *x, int *y)
+xqCursorOffScreen(ScreenPtr *pScreen, int *x, int *y)
 {
     return FALSE;
 }
 
 /*
- * QuartzCrossScreen
+ * xqCrossScreen
  */
 static void
-QuartzCrossScreen(ScreenPtr pScreen, Bool entering)
+xqCrossScreen(ScreenPtr pScreen, Bool entering)
 {
     return;
 }
 
 /*
- * QuartzWarpCursor
+ * xqWarpCursor
  *  Change the cursor position without generating an event or motion history.
  *  The input coordinates (x,y) are in pScreen-local X11 coordinates.
  *
  */
 static void
-QuartzWarpCursor(DeviceIntPtr pDev, ScreenPtr pScreen, int x, int y)
+xqWarpCursor(DeviceIntPtr pDev, ScreenPtr pScreen, int x, int y)
 {
     if (XQuartzServerVisible) {
         int sx, sy;
@@ -298,10 +298,10 @@ QuartzWarpCursor(DeviceIntPtr pDev, ScreenPtr pScreen, int x, int y)
     miPointerUpdateSprite(pDev);
 }
 
-static miPointerScreenFuncRec quartzScreenFuncsRec = {
-    QuartzCursorOffScreen,
-    QuartzCrossScreen,
-    QuartzWarpCursor,
+static miPointerScreenFuncRec xqPointerScreenFuncs = {
+    xqCursorOffScreen,
+    xqCrossScreen,
+    xqWarpCursor,
 };
 
 /*
@@ -313,14 +313,14 @@ static miPointerScreenFuncRec quartzScreenFuncsRec = {
  */
 
 /*
- * QuartzCursorQueryBestSize
+ * xqCursorQueryBestSize
  *  Handle queries for best cursor size
  */
 static void
-QuartzCursorQueryBestSize(int class, unsigned short *width,
-                          unsigned short *height, ScreenPtr pScreen)
+xqCursorQueryBestSize(int class, unsigned short *width,
+                      unsigned short *height, ScreenPtr pScreen)
 {
-    QuartzCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
+    xqCursorScreenPtr ScreenPriv = CURSOR_PRIV(pScreen);
 
     if (class == CursorShape) {
         /* FIXME: query window server? */
@@ -333,23 +333,23 @@ QuartzCursorQueryBestSize(int class, unsigned short *width,
 }
 
 /*
- * QuartzInitCursor
+ * xqInitCursor
  *  Initialize cursor support
  */
 Bool
-QuartzInitCursor(ScreenPtr pScreen)
+xqInitCursor(ScreenPtr pScreen)
 {
-    QuartzCursorScreenPtr ScreenPriv;
+    xqCursorScreenPtr ScreenPriv;
     miPointerScreenPtr PointPriv;
 
     /* initialize software cursor handling (always needed as backup) */
-    if (!miDCInitialize(pScreen, &quartzScreenFuncsRec))
+    if (!miDCInitialize(pScreen, &xqPointerScreenFuncs))
         return FALSE;
 
     if (!dixRegisterPrivateKey(&darwinCursorScreenKeyRec, PRIVATE_SCREEN, 0))
         return FALSE;
 
-    ScreenPriv = calloc(1, sizeof(QuartzCursorScreenRec));
+    ScreenPriv = calloc(1, sizeof(xqCursorScreenRec));
     if (ScreenPriv == NULL)
         return FALSE;
 
@@ -358,37 +358,37 @@ QuartzInitCursor(ScreenPtr pScreen)
 
     /* override some screen procedures */
     ScreenPriv->QueryBestSize = pScreen->QueryBestSize;
-    pScreen->QueryBestSize = QuartzCursorQueryBestSize;
+    pScreen->QueryBestSize = xqCursorQueryBestSize;
 
     PointPriv = dixLookupPrivate(&pScreen->devPrivates, miPointerScreenKey);
 
     ScreenPriv->spriteFuncs = PointPriv->spriteFuncs;
 
-    PointPriv->spriteFuncs->RealizeCursor = QuartzRealizeCursor;
-    PointPriv->spriteFuncs->UnrealizeCursor = QuartzUnrealizeCursor;
-    PointPriv->spriteFuncs->SetCursor = QuartzSetCursor;
-    PointPriv->spriteFuncs->MoveCursor = QuartzMoveCursor;
+    PointPriv->spriteFuncs->RealizeCursor = xqRealizeCursor;
+    PointPriv->spriteFuncs->UnrealizeCursor = xqUnrealizeCursor;
+    PointPriv->spriteFuncs->SetCursor = xqSetCursor;
+    PointPriv->spriteFuncs->MoveCursor = xqMoveCursor;
 
     ScreenPriv->cursorVisible = TRUE;
     return TRUE;
 }
 
 /*
- * QuartzSuspendXCursor
+ * xqSuspendXCursor
  *  X server is hiding. Restore the Aqua cursor.
  */
 void
-QuartzSuspendXCursor(ScreenPtr pScreen)
+xqSuspendXCursor(ScreenPtr pScreen)
 {
     xp_show_cursor();
 }
 
 /*
- * QuartzResumeXCursor
+ * xqResumeXCursor
  *  X server is showing. Restore the X cursor.
  */
 void
-QuartzResumeXCursor(ScreenPtr pScreen)
+xqResumeXCursor(ScreenPtr pScreen)
 {
     WindowPtr pWin;
     CursorPtr pCursor;
@@ -403,5 +403,5 @@ QuartzResumeXCursor(ScreenPtr pScreen)
     if (pCursor == NULL)
         return;
 
-    QuartzSetCursor(darwinPointer, pScreen, pCursor, /* x */ 0, /* y */ 0);
+    xqSetCursor(darwinPointer, pScreen, pCursor, /* x */ 0, /* y */ 0);
 }

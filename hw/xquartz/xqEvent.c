@@ -73,7 +73,7 @@ xqEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
 
     case kXquartzAccessibilityAction:
         DEBUG_LOG("kXquartzAccessibilityAction\n");
-        QuartzAccessibilityPerformAction(e->data[0], e->data[1], (int32_t)e->data[2], (int32_t)e->data[3]);
+        xqAccessibilityPerformAction(e->data[0], e->data[1], (int32_t)e->data[2], (int32_t)e->data[3]);
         return TRUE;
 
     case kXquartzBringAllToFront:

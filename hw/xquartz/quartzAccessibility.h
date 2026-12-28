@@ -83,20 +83,20 @@ XQuartzAXPairSecond(int32_t pair)
 
 /* Server thread. Call once in each server generation. */
 void
-QuartzAccessibilityInit(void);
+xqAccessibilityInit(void);
 
 /* Server thread. A frame changed, so the next flush builds a new snapshot. */
 void
-QuartzAccessibilityWindowsChanged(void);
+xqAccessibilityWindowsChanged(void);
 
 /* Server thread, from the block handler. Sends a new snapshot to the main thread when the windows changed. */
 void
-QuartzAccessibilityFlush(void *pTimeout);
+xqAccessibilityFlush(void *pTimeout);
 
 /* Server thread, from a kXquartzAccessibilityAction event. Checks the current state of the window again, because the
  * main thread asked from an older snapshot.
  */
 void
-QuartzAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t b);
+xqAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t b);
 
 #endif /* QUARTZ_ACCESSIBILITY_H */

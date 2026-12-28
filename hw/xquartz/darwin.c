@@ -229,7 +229,7 @@ DarwinScreenInit(ScreenPtr pScreen, int argc, char **argv)
     dixSetPrivate(&pScreen->devPrivates, darwinScreenKey, dfb);
 
     // setup hardware details
-    ret = QuartzAddScreen(foundIndex, pScreen);
+    ret = xqAddScreen(foundIndex, pScreen);
     foundIndex++;
     if (!ret)
         return FALSE;
@@ -285,7 +285,7 @@ DarwinScreenInit(ScreenPtr pScreen, int argc, char **argv)
 #endif
 
     // finish screen setup including cursor support
-    if (!QuartzSetupScreen(pScreen->myNum, pScreen)) {
+    if (!xqSetupScreen(pScreen->myNum, pScreen)) {
         return FALSE;
     }
 
@@ -583,7 +583,7 @@ InitInput(int argc, char **argv)
 
     DarwinEQInit();
 
-    QuartzInitInput(argc, argv);
+    xqInitInput(argc, argv);
 }
 
 void
@@ -652,11 +652,11 @@ DarwinAdjustScreenOrigins(ScreenInfo *pScreenInfo)
  * InitOutput
  *  Initialize screenInfo for all actually accessible framebuffers.
  *
- *  QuartzInitOutput() discovers the number of potentially useful screens
+ *  xqInitOutput() discovers the number of potentially useful screens
  *  and caches routes to them internally.
- *  Inside DarwinScreenInit, QuartzAddScreen() initializes each screen with
+ *  Inside DarwinScreenInit, xqAddScreen() initializes each screen with
  *  the ScreenPtr structure.
- *  After other screen setup has been done, QuartzSetupScreen() finalizes
+ *  After other screen setup has been done, xqSetupScreen() finalizes
  *  screen setup.
  */
 void
@@ -675,7 +675,7 @@ InitOutput(ScreenInfo *pScreenInfo, int argc, char **argv)
         pScreenInfo->formats[i] = formats[i];
 
     // Discover screens and initialize them
-    QuartzInitOutput(argc, argv);
+    xqInitOutput(argc, argv);
 
     // Add screens
     for (i = 0; i < darwinScreensFound; i++) {
@@ -882,7 +882,7 @@ void objc_autoreleasePoolPop(void * _Nonnull context);
 static void
 eventHandler(unsigned int type, const void *arg, unsigned int arg_size, void *data);
 
-DevPrivateKeyRec quartzScreenKeyRec;
+DevPrivateKeyRec xqRandRScreenKeyRec;
 int aquaMenuBarHeight = 0;
 
 /* These are initialized by X11Application with default values set in NSUserDefaults+XQuartzDefaults */
@@ -907,11 +907,11 @@ int32_t XQuartzShieldingWindowLevel = 0;
  */
 
 /*
- * QuartzBlockHandler
+ * xqPoolBlockHandler
  *  Clean out any autoreleased objects.
  */
 static void
-QuartzBlockHandler(void *blockData, void *pTimeout)
+xqPoolBlockHandler(void *blockData, void *pTimeout)
 {
     static void *poolToken = NULL;
 
@@ -920,25 +920,25 @@ QuartzBlockHandler(void *blockData, void *pTimeout)
     }
     poolToken = objc_autoreleasePoolPush();
 
-    QuartzAccessibilityFlush(pTimeout);
+    xqAccessibilityFlush(pTimeout);
 }
 
 /*
- * QuartzWakeupHandler
+ * xqPoolWakeupHandler
  */
 static void
-QuartzWakeupHandler(void *blockData, int result)
+xqPoolWakeupHandler(void *blockData, int result)
 {
     /* nothing here */
 }
 
 /*
- * QuartzInitOutput
+ * xqInitOutput
  *  Quartz display initialization.
  */
 void
-QuartzInitOutput(int argc,
-                 char **argv)
+xqInitOutput(int argc,
+             char **argv)
 {
     CGDisplayCount displayCount;
 
@@ -963,13 +963,13 @@ QuartzInitOutput(int argc,
     signal(SIGXFSZ, SIG_DFL);
 #endif
 
-    if (!RegisterBlockAndWakeupHandlers(QuartzBlockHandler,
-                                        QuartzWakeupHandler,
+    if (!RegisterBlockAndWakeupHandlers(xqPoolBlockHandler,
+                                        xqPoolWakeupHandler,
                                         NULL)) {
         FatalError("Could not register block and wakeup handlers.");
     }
 
-    if (!dixRegisterPrivateKey(&quartzScreenKeyRec, PRIVATE_SCREEN, 0))
+    if (!dixRegisterPrivateKey(&xqRandRScreenKeyRec, PRIVATE_SCREEN, 0))
         FatalError("Failed to alloc quartz screen private.\n");
 
     // Initialize the display
@@ -1007,16 +1007,16 @@ QuartzInitOutput(int argc,
     if (!XQuartzIsRootless)
         xqHideAllWindows();
 
-    QuartzAccessibilityInit();
+    xqAccessibilityInit();
 }
 
 /*
- * QuartzInitInput
+ * xqInitInput
  *  Inform the main thread the X server is ready to handle events.
  */
 void
-QuartzInitInput(int argc,
-                char **argv)
+xqInitInput(int argc,
+            char **argv)
 {
     int i;
 
@@ -1031,7 +1031,7 @@ QuartzInitInput(int argc,
 }
 
 void
-QuartzUpdateScreens(void)
+xqUpdateScreens(void)
 {
     ScreenPtr pScreen;
     WindowPtr pRoot;
@@ -1040,7 +1040,7 @@ QuartzUpdateScreens(void)
     BoxRec bounds;
 
     /* The global coordinates of every window change with the screen origins. */
-    QuartzAccessibilityWindowsChanged();
+    xqAccessibilityWindowsChanged();
 
     if (noPseudoramiXExtension || screenInfo.numScreens != 1) {
         /* FIXME: if not using Xinerama, we have multiple screens, and
@@ -1128,7 +1128,7 @@ pokeActivityCallback(CFRunLoopTimerRef timer, void *info)
 }
 
 static void
-QuartzScreenSaver(int state)
+xqScreenSaver(int state)
 {
     static CFRunLoopTimerRef pokeActivityTimer = NULL;
     static CFRunLoopTimerContext pokeActivityContext =
@@ -1139,7 +1139,7 @@ QuartzScreenSaver(int state)
 
     if (state) {
         if (pokeActivityTimer == NULL)
-            goto QuartzScreenSaverEnd;
+            goto xqScreenSaverEnd;
 
         CFRunLoopTimerInvalidate(pokeActivityTimer);
         CFRelease(pokeActivityTimer);
@@ -1147,7 +1147,7 @@ QuartzScreenSaver(int state)
     }
     else {
         if (pokeActivityTimer != NULL)
-            goto QuartzScreenSaverEnd;
+            goto xqScreenSaverEnd;
 
         pokeActivityTimer = CFRunLoopTimerCreate(NULL,
                                                  CFAbsoluteTimeGetCurrent(),
@@ -1156,29 +1156,29 @@ QuartzScreenSaver(int state)
                                                  &pokeActivityContext);
         if (pokeActivityTimer == NULL) {
             ErrorF("Unable to create pokeActivityTimer.\n");
-            goto QuartzScreenSaverEnd;
+            goto xqScreenSaverEnd;
         }
 
         CFRunLoopAddTimer(
             CFRunLoopGetMain(), pokeActivityTimer, kCFRunLoopCommonModes);
     }
-QuartzScreenSaverEnd:
+xqScreenSaverEnd:
     OSSpinLockUnlock(&pokeActivitySpinLock);
 }
 
 void
-QuartzShowFullscreen(int state)
+xqShowFullscreen(int state)
 {
     int i;
 
-    DEBUG_LOG("QuartzShowFullscreen: state=%d\n", state);
+    DEBUG_LOG("xqShowFullscreen: state=%d\n", state);
 
     if (XQuartzIsRootless) {
-        ErrorF("QuartzShowFullscreen called while in rootless mode.\n");
+        ErrorF("xqShowFullscreen called while in rootless mode.\n");
         return;
     }
 
-    QuartzScreenSaver(!state);
+    xqScreenSaver(!state);
 
     if (XQuartzFullscreenVisible == state)
         return;
@@ -1214,22 +1214,22 @@ QuartzShowFullscreen(int state)
 }
 
 void
-QuartzSetRootless(Bool state)
+xqSetRootless(Bool state)
 {
-    DEBUG_LOG("QuartzSetRootless state=%d\n", state);
+    DEBUG_LOG("xqSetRootless state=%d\n", state);
 
     if (XQuartzIsRootless == state)
         return;
 
     if (state)
-        QuartzShowFullscreen(FALSE);
+        xqShowFullscreen(FALSE);
 
     XQuartzIsRootless = state;
 
     xp_disable_update();
 
     /* When in rootless, the menubar is not part of the screen, so we need to update our screens on toggle */
-    QuartzUpdateScreens();
+    xqUpdateScreens();
 
     if (XQuartzIsRootless) {
         xqShowAllWindows();
@@ -1246,12 +1246,12 @@ QuartzSetRootless(Bool state)
 }
 
 /*
- * QuartzShow
+ * xqShow
  *  Show the X server on screen. Does nothing if already shown.
  *  Restores the X server cursor on each screen.
  */
 void
-QuartzShow(void)
+xqShow(void)
 {
     int i;
 
@@ -1261,43 +1261,43 @@ QuartzShow(void)
     XQuartzServerVisible = TRUE;
     for (i = 0; i < screenInfo.numScreens; i++) {
         if (screenInfo.screens[i]) {
-            QuartzResumeXCursor(screenInfo.screens[i]);
+            xqResumeXCursor(screenInfo.screens[i]);
         }
     }
 
     if (!XQuartzIsRootless)
-        QuartzShowFullscreen(TRUE);
+        xqShowFullscreen(TRUE);
 }
 
 /*
- * QuartzHide
+ * xqHide
  *  Remove the X server display from the screen. Does nothing if already
  *  hidden. Restores the Aqua cursor.
  */
 void
-QuartzHide(void)
+xqHide(void)
 {
     int i;
 
     if (XQuartzServerVisible) {
         for (i = 0; i < screenInfo.numScreens; i++) {
             if (screenInfo.screens[i]) {
-                QuartzSuspendXCursor(screenInfo.screens[i]);
+                xqSuspendXCursor(screenInfo.screens[i]);
             }
         }
     }
 
     if (!XQuartzIsRootless)
-        QuartzShowFullscreen(FALSE);
+        xqShowFullscreen(FALSE);
     XQuartzServerVisible = FALSE;
 }
 
 /*
- * QuartzSetRootClip
+ * xqSetRootClip
  *  Enable or disable rendering to the X screen.
  */
 void
-QuartzSetRootClip(int mode)
+xqSetRootClip(int mode)
 {
     int i;
 
@@ -1312,11 +1312,11 @@ QuartzSetRootClip(int mode)
 }
 
 /*
- * QuartzSpaceChanged
+ * xqSpaceChanged
  *  Unmap offscreen windows, map onscreen windows
  */
 void
-QuartzSpaceChanged(uint32_t space_id)
+xqSpaceChanged(uint32_t space_id)
 {
     /* Do something special here, so we don't depend on quartz-wm for spaces to work... */
     DEBUG_LOG("Space Changed (%u) ... do something interesting...\n",
@@ -1324,26 +1324,26 @@ QuartzSpaceChanged(uint32_t space_id)
 }
 
 /*
- * QuartzCopyDisplayIDs
+ * xqCopyDisplayIDs
  *  Associate an X11 screen with one or more CoreGraphics display IDs by copying
  *  the list into a private array. Free the previously copied array, if present.
  */
 void
-QuartzCopyDisplayIDs(ScreenPtr pScreen,
-                     int displayCount, CGDirectDisplayID *displayIDs)
+xqCopyDisplayIDs(ScreenPtr pScreen,
+                 int displayCount, CGDirectDisplayID *displayIDs)
 {
-    QuartzScreenPtr pQuartzScreen = QUARTZ_PRIV(pScreen);
+    xqRandRScreenPtr pRandRScreen = XQ_RANDR_PRIV(pScreen);
 
-    free(pQuartzScreen->displayIDs);
+    free(pRandRScreen->displayIDs);
     if (displayCount) {
         size_t size = displayCount * sizeof(CGDirectDisplayID);
-        pQuartzScreen->displayIDs = malloc(size);
-        memcpy(pQuartzScreen->displayIDs, displayIDs, size);
+        pRandRScreen->displayIDs = malloc(size);
+        memcpy(pRandRScreen->displayIDs, displayIDs, size);
     }
     else {
-        pQuartzScreen->displayIDs = NULL;
+        pRandRScreen->displayIDs = NULL;
     }
-    pQuartzScreen->displayCount = displayCount;
+    pRandRScreen->displayCount = displayCount;
 }
 
 void
@@ -1509,7 +1509,7 @@ xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
         *width = 800;
         *height = 600;
         PseudoramiXAddScreen(*x, *y, *width, *height);
-        QuartzCopyDisplayIDs(pScreen, 0, NULL);
+        xqCopyDisplayIDs(pScreen, 0, NULL);
         return;
     }
 
@@ -1524,7 +1524,7 @@ xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
     if (!displayList)
         FatalError("Unable to allocate memory for list of displays.\n");
     CGGetActiveDisplayList(displayCount, displayList, &displayCount);
-    QuartzCopyDisplayIDs(pScreen, displayCount, displayList);
+    xqCopyDisplayIDs(pScreen, displayCount, displayList);
 
     /* Get the union of all screens */
     for (i = 0; i < displayCount; i++) {
@@ -1561,11 +1561,11 @@ xqAddPseudoramiXScreens(int *x, int *y, int *width, int *height,
 }
 
 /*
- * QuartzAddScreen
+ * xqAddScreen
  *  Init the framebuffer and record pixmap parameters for the screen.
  */
 Bool
-QuartzAddScreen(int index, ScreenPtr pScreen)
+xqAddScreen(int index, ScreenPtr pScreen)
 {
     DarwinFramebufferPtr dfb = SCREEN_PRIV(pScreen);
     int depth = darwinDesiredDepth;
@@ -1573,10 +1573,10 @@ QuartzAddScreen(int index, ScreenPtr pScreen)
     // The clang static analyzer thinks we leak displayInfo here
 #ifndef __clang_analyzer__
     // allocate space for private per screen Quartz specific storage
-    QuartzScreenPtr displayInfo = calloc(1, sizeof(QuartzScreenRec));
+    xqRandRScreenPtr displayInfo = calloc(1, sizeof(xqRandRScreenRec));
 
-    // QUARTZ_PRIV(pScreen) = displayInfo;
-    dixSetPrivate(&pScreen->devPrivates, quartzScreenKey, displayInfo);
+    // XQ_RANDR_PRIV(pScreen) = displayInfo;
+    dixSetPrivate(&pScreen->devPrivates, xqRandRScreenKey, displayInfo);
 #endif /* __clang_analyzer__ */
 
     DEBUG_LOG("index=%d depth=%d\n", index, depth);
@@ -1643,7 +1643,7 @@ have_depth:
         ErrorF("Warning: noPseudoramiXExtension!\n");
 
         dpy = displayAtIndex(index);
-        QuartzCopyDisplayIDs(pScreen, 1, &dpy);
+        xqCopyDisplayIDs(pScreen, 1, &dpy);
 
         frame = displayScreenBounds(dpy);
 
@@ -1669,11 +1669,11 @@ have_depth:
 }
 
 /*
- * QuartzSetupScreen
+ * xqSetupScreen
  *  Setup the screen for rootless access.
  */
 Bool
-QuartzSetupScreen(int index, ScreenPtr pScreen)
+xqSetupScreen(int index, ScreenPtr pScreen)
 {
 #ifdef DAMAGE
     // The Damage extension needs to wrap underneath the
@@ -1692,11 +1692,11 @@ QuartzSetupScreen(int index, ScreenPtr pScreen)
         return FALSE;
 
     // setup cursor support
-    if (!QuartzInitCursor(pScreen))
+    if (!xqInitCursor(pScreen))
         return FALSE;
 
 #if defined(RANDR)
-    if (!QuartzRandRInit(pScreen)) {
+    if (!xqRandRInit(pScreen)) {
         DEBUG_LOG("Failed to init RandR extension.\n");
         return FALSE;
     }

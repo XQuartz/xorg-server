@@ -39,23 +39,23 @@
 typedef struct {
     Atom atoms[QUARTZ_MAX_ATOMS];
     int count;
-} QuartzAtomList;
+} xqAtomList;
 
 /* Reads a property that a client controls. Returns NULL if the property is absent, is empty, or fails the type and
  * format check. A type of None accepts any type.
  */
 PropertyPtr
-QuartzReadProperty(WindowPtr pWin, Atom name, Atom type, int format);
+xqReadProperty(WindowPtr pWin, Atom name, Atom type, int format);
 
-/* Reads the first value of a format 32 property. Returns FALSE if QuartzReadProperty fails. */
+/* Reads the first value of a format 32 property. Returns FALSE if xqReadProperty fails. */
 Bool
-QuartzReadCard32(WindowPtr pWin, Atom name, Atom type, CARD32 *value);
+xqReadCard32(WindowPtr pWin, Atom name, Atom type, CARD32 *value);
 
 /* Reads a property of type ATOM. Keeps at most QUARTZ_MAX_ATOMS atoms. */
 void
-QuartzReadAtoms(WindowPtr pWin, Atom name, QuartzAtomList *list);
+xqReadAtoms(WindowPtr pWin, Atom name, xqAtomList *list);
 
 Bool
-QuartzHasAtom(const QuartzAtomList *list, Atom atom);
+xqHasAtom(const xqAtomList *list, Atom atom);
 
 #endif /* QUARTZ_PROPERTY_H */

@@ -135,11 +135,11 @@ copy_title(PropertyPtr pProp)
 static NSString *
 window_title(WindowPtr pClient)
 {
-    PropertyPtr pProp = QuartzReadProperty(pClient, xa_net_wm_name(), xa_utf8_string(), 8);
+    PropertyPtr pProp = xqReadProperty(pClient, xa_net_wm_name(), xa_utf8_string(), 8);
     NSString *title;
 
     if (!pProp)
-        pProp = QuartzReadProperty(pClient, XA_WM_NAME, None, 8);
+        pProp = xqReadProperty(pClient, XA_WM_NAME, None, 8);
     title = pProp ? copy_title(pProp) : nil;
     return title ? title : @"";
 }
@@ -159,14 +159,14 @@ find_client(WindowPtr pTop)
 {
     CARD32 state;
 
-    if (QuartzReadCard32(pTop, xa_wm_state(), xa_wm_state(), &state))
+    if (xqReadCard32(pTop, xa_wm_state(), xa_wm_state(), &state))
         return pTop;
     for (WindowPtr pChild = pTop->firstChild; pChild; pChild = pChild->nextSib)
-        if (QuartzReadCard32(pChild, xa_wm_state(), xa_wm_state(), &state))
+        if (xqReadCard32(pChild, xa_wm_state(), xa_wm_state(), &state))
             return pChild;
     for (WindowPtr pChild = pTop->firstChild; pChild; pChild = pChild->nextSib)
         for (WindowPtr pGrandchild = pChild->firstChild; pGrandchild; pGrandchild = pGrandchild->nextSib)
-            if (QuartzReadCard32(pGrandchild, xa_wm_state(), xa_wm_state(), &state))
+            if (xqReadCard32(pGrandchild, xa_wm_state(), xa_wm_state(), &state))
                 return pGrandchild;
     return NULL;
 }
@@ -193,21 +193,21 @@ frame_native_id(WindowPtr pTop, uint32_t *native_id)
  */
 static X11AccessibilityWindowState *
 describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm_state, CARD32 active,
-                const QuartzAtomList *supported, Bool want_title)
+                const xqAtomList *supported, Bool want_title)
 {
     ScreenPtr pScreen = pTop->drawable.pScreen;
     int bw = wBorderWidth(pTop);
-    QuartzAtomList list;
+    xqAtomList list;
     Bool can_close, can_minimize, can_move, can_resize;
     uint8_t subrole = XQuartzAXSubroleStandard;
     uint32_t flags = 0;
     NSString *title;
 
-    QuartzReadAtoms(pClient, xa_net_wm_state(), &list);
-    if (QuartzHasAtom(&list, xa_net_wm_state_skip_taskbar()) || QuartzHasAtom(&list, xa_net_wm_state_skip_pager()))
+    xqReadAtoms(pClient, xa_net_wm_state(), &list);
+    if (xqHasAtom(&list, xa_net_wm_state_skip_taskbar()) || xqHasAtom(&list, xa_net_wm_state_skip_pager()))
         return nil;
 
-    QuartzReadAtoms(pClient, xa_net_wm_window_type(), &list);
+    xqReadAtoms(pClient, xa_net_wm_window_type(), &list);
     for (int i = 0; i < list.count; i++) {
         Atom type = list.atoms[i];
         if (type == xa_net_wm_window_type_dock() || type == xa_net_wm_window_type_desktop() ||
@@ -226,7 +226,7 @@ describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm
             break;
         }
     }
-    if (list.count == 0 && QuartzReadProperty(pClient, xa_wm_transient_for(), XA_WINDOW, 32))
+    if (list.count == 0 && xqReadProperty(pClient, xa_wm_transient_for(), XA_WINDOW, 32))
         subrole = XQuartzAXSubroleDialog;
 
     title = want_title ? window_title(pClient) : nil;
@@ -238,26 +238,26 @@ describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm
 
     /* A window without _NET_WM_ALLOWED_ACTIONS allows every action. */
     can_close = can_minimize = can_move = can_resize = TRUE;
-    QuartzReadAtoms(pClient, xa_net_wm_allowed_actions(), &list);
+    xqReadAtoms(pClient, xa_net_wm_allowed_actions(), &list);
     if (list.count > 0) {
-        can_close = QuartzHasAtom(&list, xa_net_wm_action_close());
-        can_minimize = QuartzHasAtom(&list, xa_net_wm_action_minimize());
-        can_move = QuartzHasAtom(&list, xa_net_wm_action_move());
-        can_resize = QuartzHasAtom(&list, xa_net_wm_action_resize());
+        can_close = xqHasAtom(&list, xa_net_wm_action_close());
+        can_minimize = xqHasAtom(&list, xa_net_wm_action_minimize());
+        can_move = xqHasAtom(&list, xa_net_wm_action_move());
+        can_resize = xqHasAtom(&list, xa_net_wm_action_resize());
     }
 
-    if (QuartzHasAtom(supported, xa_net_active_window()))
+    if (xqHasAtom(supported, xa_net_active_window()))
         flags |= XQuartzAXWindowCanRaise;
     if (can_close) {
-        QuartzAtomList protocols;
-        QuartzReadAtoms(pClient, xa_wm_protocols(), &protocols);
-        if (QuartzHasAtom(supported, xa_net_close_window()) || QuartzHasAtom(&protocols, xa_wm_delete_window()))
+        xqAtomList protocols;
+        xqReadAtoms(pClient, xa_wm_protocols(), &protocols);
+        if (xqHasAtom(supported, xa_net_close_window()) || xqHasAtom(&protocols, xa_wm_delete_window()))
             flags |= XQuartzAXWindowCanClose;
     }
     /* WM_CHANGE_STATE is ICCCM, so every window manager handles it. */
     if (can_minimize)
         flags |= XQuartzAXWindowCanMinimize;
-    if (QuartzHasAtom(supported, xa_net_moveresize_window())) {
+    if (xqHasAtom(supported, xa_net_moveresize_window())) {
         if (can_move)
             flags |= XQuartzAXWindowCanMove;
         if (can_resize)
@@ -286,13 +286,13 @@ build_snapshot(void)
 
     for (int s = 0; s < screenInfo.numScreens; s++) {
         WindowPtr pRoot = screenInfo.screens[s]->root;
-        QuartzAtomList supported;
+        xqAtomList supported;
         CARD32 active = None;
 
         if (!pRoot || !has_window_manager(pRoot))
             continue;
-        QuartzReadAtoms(pRoot, xa_net_supported(), &supported);
-        QuartzReadCard32(pRoot, xa_net_active_window(), XA_WINDOW, &active);
+        xqReadAtoms(pRoot, xa_net_supported(), &supported);
+        xqReadCard32(pRoot, xa_net_active_window(), XA_WINDOW, &active);
 
         /* dix keeps the top of the stacking order first. */
         for (WindowPtr pTop = pRoot->firstChild; pTop; pTop = pTop->nextSib) {
@@ -306,7 +306,7 @@ build_snapshot(void)
             /* The window manager's frame is override-redirect, but the client window in it never is. */
             pClient = find_client(pTop);
             if (!pClient || pClient->overrideRedirect ||
-                !QuartzReadCard32(pClient, xa_wm_state(), xa_wm_state(), &wm_state))
+                !xqReadCard32(pClient, xa_wm_state(), xa_wm_state(), &wm_state))
                 continue;
             if (wm_state != WM_STATE_NORMAL && wm_state != WM_STATE_ICONIC)
                 continue;
@@ -357,7 +357,7 @@ property_state_callback(CallbackListPtr *pcbl, void *unused, void *calldata)
 }
 
 void
-QuartzAccessibilityInit(void)
+xqAccessibilityInit(void)
 {
     /* dix frees the callback lists at each server reset. */
     AddCallback(&PropertyStateCallback, property_state_callback, NULL);
@@ -372,13 +372,13 @@ QuartzAccessibilityInit(void)
 }
 
 void
-QuartzAccessibilityWindowsChanged(void)
+xqAccessibilityWindowsChanged(void)
 {
     dirty = TRUE;
 }
 
 void
-QuartzAccessibilityFlush(void *pTimeout)
+xqAccessibilityFlush(void *pTimeout)
 {
     CARD32 now, elapsed;
 
@@ -416,7 +416,7 @@ find_managed_window(uint32_t native_id, WindowPtr *pTopOut, WindowPtr *pClientOu
 
     for (int s = 0; s < screenInfo.numScreens; s++) {
         WindowPtr pRoot = screenInfo.screens[s]->root;
-        QuartzAtomList supported;
+        xqAtomList supported;
         CARD32 active = None;
 
         if (!pRoot || !has_window_manager(pRoot))
@@ -430,13 +430,13 @@ find_managed_window(uint32_t native_id, WindowPtr *pTopOut, WindowPtr *pClientOu
                 continue;
             pClient = find_client(pTop);
             if (!pClient || pClient->overrideRedirect ||
-                !QuartzReadCard32(pClient, xa_wm_state(), xa_wm_state(), wm_state))
+                !xqReadCard32(pClient, xa_wm_state(), xa_wm_state(), wm_state))
                 return FALSE;
             if (*wm_state != WM_STATE_NORMAL && *wm_state != WM_STATE_ICONIC)
                 return FALSE;
 
-            QuartzReadAtoms(pRoot, xa_net_supported(), &supported);
-            QuartzReadCard32(pRoot, xa_net_active_window(), XA_WINDOW, &active);
+            xqReadAtoms(pRoot, xa_net_supported(), &supported);
+            xqReadCard32(pRoot, xa_net_active_window(), XA_WINDOW, &active);
             @autoreleasepool {
                 X11AccessibilityWindowState * const state =
                     describe_window(pTop, pClient, native_id, *wm_state, active, &supported, FALSE);
@@ -497,7 +497,7 @@ clamp_int32(int32_t value, int32_t minimum, int32_t maximum)
 }
 
 void
-QuartzAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t b)
+xqAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int32_t b)
 {
     WindowPtr pTop, pClient, pRoot;
     uint32_t flags;
@@ -533,15 +533,15 @@ QuartzAccessibilityPerformAction(int action, uint32_t native_id, int32_t a, int3
         break;
 
     case XQuartzAXActionClose: {
-        QuartzAtomList supported, protocols;
+        xqAtomList supported, protocols;
 
         if (!(flags & XQuartzAXWindowCanClose))
             break;
-        QuartzReadAtoms(pRoot, xa_net_supported(), &supported);
-        QuartzReadAtoms(pClient, xa_wm_protocols(), &protocols);
-        if (QuartzHasAtom(&supported, xa_net_close_window()))
+        xqReadAtoms(pRoot, xa_net_supported(), &supported);
+        xqReadAtoms(pClient, xa_wm_protocols(), &protocols);
+        if (xqHasAtom(&supported, xa_net_close_window()))
             send_client_message(pRoot, wm_mask, pClient, xa_net_close_window(), now, EWMH_SOURCE_PAGER, 0, 0, 0);
-        else if (QuartzHasAtom(&protocols, xa_wm_delete_window()))
+        else if (xqHasAtom(&protocols, xa_wm_delete_window()))
             send_client_message(pClient, NoEventMask, pClient, xa_wm_protocols(), xa_wm_delete_window(), now, 0, 0,
                                 0);
         break;

@@ -37,6 +37,7 @@
 #include <limits.h>             /* For CHAR_BIT */
 
 #include "xqRootless.h"
+#include "xqFrame.h"
 #include "colormapst.h"
 
 unsigned int xqCopyWindowThreshold = 0;

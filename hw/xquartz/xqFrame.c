@@ -32,6 +32,7 @@
 #endif
 
 #include "xqRootless.h"
+#include "xqFrame.h"
 #include <Xplugin.h>
 #include "x-hash.h"
 #include "applewmExt.h"

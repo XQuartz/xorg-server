@@ -69,6 +69,7 @@
 #include <signal.h>
 
 #include "xqRootless.h"
+#include "xqFrame.h"
 #include "dri.h"
 #include "micmap.h"
 #include "xqEvent.h"

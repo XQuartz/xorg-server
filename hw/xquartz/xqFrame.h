@@ -1,0 +1,225 @@
+/*
+ * Xplugin frame functions
+ */
+/*
+ * Copyright (c) 2001 Greg Parker. All Rights Reserved.
+ * Copyright (c) 2002-2003 Torrey T. Lyons. All Rights Reserved.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a
+ * copy of this software and associated documentation files (the "Software"),
+ * to deal in the Software without restriction, including without limitation
+ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
+ * and/or sell copies of the Software, and to permit persons to whom the
+ * Software is furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+ * THE ABOVE LISTED COPYRIGHT HOLDER(S) BE LIABLE FOR ANY CLAIM, DAMAGES OR
+ * OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ * ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ *
+ * Except as contained in this notice, the name(s) of the above copyright
+ * holders shall not be used in advertising or otherwise to promote the sale,
+ * use or other dealings in this Software without prior written authorization.
+ */
+
+#ifdef HAVE_DIX_CONFIG_H
+#include <dix-config.h>
+#endif
+
+#ifndef _XQ_FRAME_H
+#define _XQ_FRAME_H
+
+#include "xqRootless.h"
+
+/* If we are rooted, we need the root window and desktop levels to be below
+ * the menubar (24) but above native windows.  Normal window level is 0.
+ * Floating window level is 3.  The rest are filled in as appropriate.
+ * See CGWindowLevel.h
+ */
+extern const int normal_window_levels[];
+extern const int rooted_window_levels[];
+
+/*
+ * Initialize the state that the frame functions share.
+ */
+Bool xqFrameInit(ScreenPtr pScreen);
+
+/*
+ * Create a new frame.
+ *  The frame is created unmapped.
+ *
+ *  pFrame      xqWindowPtr for this frame should be completely
+ *              initialized before calling except for pFrame->wid, which
+ *              is set by this function.
+ *  pScreen     Screen on which to place the new frame
+ *  newX, newY  Position of the frame.
+ *  pNewShape   Shape for the frame (in frame-local coordinates). NULL for
+ *              unshaped frames.
+ */
+Bool
+xqFrameCreate(xqWindowPtr pFrame, ScreenPtr pScreen, int newX, int newY, RegionPtr pNewShape);
+
+/*
+ * Destroy a frame.
+ *  The caller must stop drawing before it calls this.
+ *  The frame record stays valid until this returns.
+ *
+ *  wid         Frame id
+ */
+void
+xqFrameDestroy(xp_window_id wid);
+
+/*
+ * Move a frame on screen.
+ *  The caller must stop drawing before it calls this.
+ *
+ *  wid         Frame id
+ *  pScreen     Screen to move the new frame to
+ *  newX, newY  New position of the frame
+ */
+void
+xqFrameMove(xp_window_id wid, ScreenPtr pScreen, int newX, int newY);
+
+/*
+ * Resize and move a frame.
+ *  The caller must stop drawing and flush all updates before it calls this.
+ *
+ *  wid         Frame id
+ *  pScreen     Screen to move the new frame to
+ *  newX, newY  New position of the frame
+ *  newW, newH  New size of the frame
+ *  gravity     Gravity for window contents (rl_gravity_enum).
+ *
+ *  Rootless does not call this for every size change. It calls this once for an unrealized window, before the frame
+ *  is used.
+ */
+void
+xqFrameResize(xp_window_id wid, ScreenPtr pScreen, int newX, int newY, unsigned int newW,
+              unsigned int newH, unsigned int gravity);
+
+/*
+ * Change frame ordering (AKA stacking, layering).
+ *  The caller must stop drawing before it calls this. Unmapped frames are
+ *  mapped by setting their ordering.
+ *
+ *  wid         Frame id
+ *  nextWid     Frame id of frame that is now above this one or 0 if this
+ *              frame is at the top.
+ */
+void
+xqFrameRestack(xp_window_id wid, xp_window_id nextWid);
+
+/*
+ * Change frame's shape.
+ *  The caller must stop drawing before it calls this.
+ *
+ *  wid         Frame id
+ *  pNewShape   New shape for the frame (in frame-local coordinates)
+ *              or NULL if now unshaped.
+ */
+void
+xqFrameReshape(xp_window_id wid, RegionPtr pNewShape);
+
+/*
+ * Unmap a frame.
+ *  The caller must stop drawing before it calls this.
+ *
+ *  wid         Frame id
+ */
+void
+xqFrameUnmap(xp_window_id wid);
+
+/*
+ * Start drawing to a frame.
+ *  Prepare a frame for direct access to its backing buffer.
+ *
+ *  wid         Frame id
+ *  pixelData   Address of the backing buffer (returned)
+ *  bytesPerRow Width in bytes of the backing buffer (returned)
+ */
+void
+xqFrameStartDrawing(xp_window_id wid, char **pixelData, int *bytesPerRow);
+
+/*
+ * Stop drawing to a frame.
+ *  No drawing to the frame's backing buffer will occur until drawing
+ *  is started again.
+ *
+ *  wid         Frame id
+ *  flush       Flush drawing updates for this frame to the screen.
+ */
+void
+xqFrameStopDrawing(xp_window_id wid, Bool flush);
+
+/*
+ * Flush drawing updates to the screen.
+ *  The caller must stop drawing before it calls this.
+ *
+ *  wid         Frame id
+ *  pDamage     Region containing all the changed pixels in frame-local
+ *              coordinates. This is clipped to the window's clip.
+ */
+void
+xqFrameUpdateRegion(xp_window_id wid, RegionPtr pDamage);
+
+/*
+ * Mark damaged rectangles as requiring redisplay to screen.
+ *
+ *  wid         Frame id
+ *  nrects      Number of damaged rectangles
+ *  rects       Array of damaged rectangles in frame-local coordinates
+ *  shift_x,    Vector to shift rectangles by
+ *   shift_y
+ */
+void
+xqFrameDamageRects(xp_window_id wid, int nrects, const BoxRec * rects, int shift_x, int shift_y);
+
+/*
+ * Switch the window associated with a frame.
+ *  When a framed window is reparented, the frame is resized and set to
+ *  use the new top-level parent. This function is called afterwards for
+ *  frame bookkeeping.
+ *
+ *  pFrame      Frame whose window has switched
+ *  oldWin      Previous window wrapped by this frame
+ */
+void
+xqFrameSwitchWindow(xqWindowPtr pFrame, WindowPtr oldWin);
+
+/*
+ * Check if window should be reordered.
+ *  The underlying window system may animate windows being ordered in.
+ *  We want them to be mapped but remain ordered out until the animation
+ *  completes. This function checks if a framed window should be reordered
+ *  now. If it returns FALSE, the window is still mapped from the X11
+ *  perspective, but xqFrameRestack() is not called for its frame.
+ *
+ *  pFrame      Frame to reorder
+ */
+Bool
+xqFrameDoReorderWindow(xqWindowPtr pFrame);
+
+/*
+ * Copy area in frame to another part of frame.
+ *
+ *  wid         Frame id
+ *  dstNrects   Number of rectangles to copy
+ *  dstRects    Array of rectangles to copy
+ *  dx, dy      Number of pixels away to copy area
+ */
+void
+xqFrameCopyWindow(xp_window_id wid, int dstNrects, const BoxRec * dstRects, int dx, int dy);
+
+void
+xqFrameHide(xp_window_id wid);
+
+void
+xqFrameUpdateColormap(xp_window_id wid, ScreenPtr pScreen);
+
+#endif                          /* _XQ_FRAME_H */

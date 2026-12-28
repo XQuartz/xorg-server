@@ -64,6 +64,7 @@
 #include "mi.h"
 #include "mipointer.h"
 #include "xqRootless.h"
+#include "xqFrame.h"
 #include "x-hash.h"
 #include "x-hook.h"
 #include "driWrap.h"

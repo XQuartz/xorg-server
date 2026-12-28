@@ -52,6 +52,7 @@ Bool cdpIsX11Window(int windowNumber);
 Bool cdpIsPointInX11Window(int x, int y);
 void cdpStartGlobalPointerMonitor(void);
 Bool cdpGetGlobalPointer(int *x, int *y);
+CGFloat cdpGetBackingScale(void);
 #ifdef __OBJC__
 NSRect cdpX11RectToCocoa(int x, int y, unsigned int w, unsigned int h,
                          CGFloat primaryHeight);

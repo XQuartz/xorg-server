@@ -44,6 +44,7 @@ extern NSString * const XQuartzPrefKeySyncPasteboardFromUntrustedClients;
 extern NSString * const XQuartzPrefKeyDragAndDrop;
 extern NSString * const XQuartzPrefKeyUseCDPBackend;
 extern NSString * const XQuartzPrefKeyInternalWM;
+extern NSString * const XQuartzPrefKeyHiDPI;
 
 @interface NSUserDefaults (XQuartzDefaults)
 

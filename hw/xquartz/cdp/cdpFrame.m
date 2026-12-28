@@ -82,6 +82,14 @@ static _Atomic uint64_t gCdpGlobalPointerPacked = 0;
 static _Atomic int gCdpHasGlobalPointer = 0;
 static id gCdpGlobalPointerMonitor = nil;
 
+CGFloat
+cdpGetBackingScale(void)
+{
+    return (XQuartzUsingCDP && XQuartzHiDPIEnabled && XQuartzBackingScale > 1)
+           ? (CGFloat)XQuartzBackingScale
+           : 1.0;
+}
+
 static void
 cdpTrackWindowNumber(NSInteger windowNumber)
 {
@@ -172,8 +180,9 @@ cdpStartGlobalPointerMonitor(void)
             (void)event;
             NSPoint loc = NSEvent.mouseLocation;
             CGFloat primaryH = cdpPrimaryScreenHeight();
-            int gx = (int)loc.x;
-            int gy = (int)(primaryH - loc.y);
+            CGFloat s = cdpGetBackingScale();
+            int gx = (int)llround(loc.x * s);
+            int gy = (int)llround((primaryH - loc.y) * s);
             uint64_t packed = (uint64_t)(uint32_t)gx | ((uint64_t)(uint32_t)gy << 32);
             atomic_store_explicit(&gCdpGlobalPointerPacked, packed, memory_order_relaxed);
             atomic_store_explicit(&gCdpHasGlobalPointer, 1, memory_order_release);
@@ -226,19 +235,21 @@ NSRect
 cdpX11RectToCocoa(int x, int y, unsigned int w, unsigned int h,
                   CGFloat primaryHeight)
 {
-    return NSMakeRect((CGFloat)x,
-                      primaryHeight - (CGFloat)y - (CGFloat)h,
-                      (CGFloat)w,
-                      (CGFloat)h);
+    CGFloat s = cdpGetBackingScale();
+    return NSMakeRect((CGFloat)x / s,
+                      primaryHeight - ((CGFloat)y + (CGFloat)h) / s,
+                      (CGFloat)w / s,
+                      (CGFloat)h / s);
 }
 
 CGRect
 cdpDamageBoxToLayerRect(const BoxRec *box, CGFloat surfaceHeight)
 {
-    return CGRectMake((CGFloat)box->x1,
-                      surfaceHeight - (CGFloat)box->y2,
-                      (CGFloat)(box->x2 - box->x1),
-                      (CGFloat)(box->y2 - box->y1));
+    CGFloat s = cdpGetBackingScale();
+    return CGRectMake((CGFloat)box->x1 / s,
+                      surfaceHeight - (CGFloat)box->y2 / s,
+                      (CGFloat)(box->x2 - box->x1) / s,
+                      (CGFloat)(box->y2 - box->y1) / s);
 }
 
 static Atom
@@ -399,8 +410,7 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
     /* Dedicated child layer so native fullscreen can reparent it with zero copies. */
     CALayer *surfaceLayer = [CALayer layer];
     surfaceLayer.contentsGravity = kCAGravityTopLeft;
-    /* shortcut: 1.0 until X11 screen/IOSurface backing supports HiDPI scaling */
-    surfaceLayer.contentsScale = 1.0;
+    surfaceLayer.contentsScale = cdpGetBackingScale();
     surfaceLayer.masksToBounds = YES;
     surfaceLayer.frame = contentView.bounds;
     [contentView.layer addSublayer:surfaceLayer];
@@ -442,7 +452,7 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
     CGRect surfaceFrame = cdpFullscreenSurfaceFrame(self.lastRootX, self.lastRootY,
                                                     self.lastRootW, self.lastRootH,
                                                     hostHeight);
-    self.surfaceLayer.contentsScale = 1.0;
+    self.surfaceLayer.contentsScale = cdpGetBackingScale();
     self.surfaceLayer.frame = surfaceFrame;
     if (self.surfaceLayer.superlayer != hostLayer)
         [hostLayer addSublayer:self.surfaceLayer];
@@ -467,7 +477,7 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
         text.truncationMode = kCATruncationEnd;
         text.fontSize = 12.0;
         text.foregroundColor = NSColor.labelColor.CGColor;
-        text.contentsScale = 2.0;
+        text.contentsScale = cdpGetBackingScale();
         [bar addSublayer:text];
 
         self.titlebarLayer = bar;
@@ -520,7 +530,7 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [self.window setFrame:frame display:NO];
-    self.surfaceLayer.contentsScale = 1.0;
+    self.surfaceLayer.contentsScale = cdpGetBackingScale();
     self.surfaceLayer.frame = self.window.contentView.bounds;
     [CATransaction commit];
     _suppressDelegateUpdates = prevSuppress;
@@ -577,10 +587,11 @@ cdpResolveWindowStyle(WindowPtr pWin, Bool nativeDecorations)
 
     NSRect contentRect = [self.window contentRectForFrameRect:self.window.frame];
     CGFloat primaryH = cdpPrimaryScreenHeight();
-    int qx = (int)llround(contentRect.origin.x);
-    int qy = (int)llround(primaryH - contentRect.origin.y - contentRect.size.height);
-    unsigned int qw = (unsigned int)llround(contentRect.size.width > 1.0 ? contentRect.size.width : 1.0);
-    unsigned int qh = (unsigned int)llround(contentRect.size.height > 1.0 ? contentRect.size.height : 1.0);
+    CGFloat s = cdpGetBackingScale();
+    int qx = (int)llround(contentRect.origin.x * s);
+    int qy = (int)llround((primaryH - contentRect.origin.y - contentRect.size.height) * s);
+    unsigned int qw = (unsigned int)llround((contentRect.size.width > 1.0 ? contentRect.size.width : 1.0) * s);
+    unsigned int qh = (unsigned int)llround((contentRect.size.height > 1.0 ? contentRect.size.height : 1.0) * s);
     unsigned long expectedGen = serverGeneration;
 
     XQuartzPerformOnX11Thread(^{
@@ -804,7 +815,7 @@ cdpFrameSetShape(RootcompWindowPtr pRcWin, int kind)
     CGPathRef shapePath = NULL;
     if (pShape) {
         CGMutablePathRef path = CGPathCreateMutable();
-        CGFloat height = (CGFloat)((unsigned int)pWin->drawable.height + 2u * (unsigned int)bw);
+        CGFloat height = (CGFloat)((unsigned int)pWin->drawable.height + 2u * (unsigned int)bw) / cdpGetBackingScale();
         int nrects = RegionNumRects(pShape);
         const BoxRec *boxes = RegionRects(pShape);
         for (int i = 0; i < nrects; i++) {
@@ -1057,7 +1068,7 @@ cdpFrameFlushBatch(void)
                     }
                     CALayer *layer = win.surfaceLayer;
                     if (layer) {
-                        layer.contentsScale = 1.0;
+                        layer.contentsScale = cdpGetBackingScale();
                         if (!win.inFullscreenHost)
                             layer.frame = win.window.contentView.bounds;
                         /* Required so CoreAnimation re-samples the same IOSurfaceRef after seed bump. */
@@ -1162,7 +1173,7 @@ cdpFrameDetachAllFromFullscreenHost(void)
         win.inFullscreenHost = NO;
         [win removeTitlebarLayerOnMain];
         if (win.surfaceLayer && win.window && win.window.contentView.layer) {
-            win.surfaceLayer.contentsScale = 1.0;
+            win.surfaceLayer.contentsScale = cdpGetBackingScale();
             win.surfaceLayer.frame = win.window.contentView.bounds;
             if (win.surfaceLayer.superlayer != win.window.contentView.layer)
                 [win.window.contentView.layer addSublayer:win.surfaceLayer];

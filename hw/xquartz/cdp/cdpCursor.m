@@ -145,7 +145,9 @@ cdpCursorImageFromCursor(CursorPtr pCursor)
         memset(dst, 0, (size_t)width * (size_t)height * 4);
     }
 
-    NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(width, height)];
+    CGFloat s = cdpGetBackingScale();
+    NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize((CGFloat)width / s,
+                                                              (CGFloat)height / s)];
     [image addRepresentation:rep];
     return image;
 }
@@ -156,11 +158,12 @@ cdpDisplayCursor(DeviceIntPtr pDev, ScreenPtr pScreen, CursorPtr pCursor)
     (void)pDev;
     (void)pScreen;
 
+    CGFloat s = cdpGetBackingScale();
     NSImage *image = cdpCursorImageFromCursor(pCursor);
     NSPoint hotSpot = NSZeroPoint;
     if (pCursor && pCursor->bits)
-        hotSpot = NSMakePoint((CGFloat)pCursor->bits->xhot,
-                              (CGFloat)pCursor->bits->yhot);
+        hotSpot = NSMakePoint((CGFloat)pCursor->bits->xhot / s,
+                              (CGFloat)pCursor->bits->yhot / s);
 
     XQuartzPerformOnMainThread(^{
         if (image) {

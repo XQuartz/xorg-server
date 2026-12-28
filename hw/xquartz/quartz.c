@@ -252,6 +252,8 @@ QuartzRegisterModeProcs(const QuartzModeProcsRec *procs)
 
 Bool XQuartzUsingCDP = FALSE;
 Bool XQuartzInternalWMEnabled = TRUE;
+Bool XQuartzHiDPIEnabled = TRUE;
+int XQuartzBackingScale = 1;
 
 #ifdef HAVE_XQUARTZ_CDP
 extern Bool CDPModeBundleInit(void);
@@ -835,6 +837,20 @@ QuartzEnumerateDisplays(ScreenPtr pScreen, int *outCount,
         infos[i].bounds.origin.y -= unionRect.origin.y;
         DEBUG_LOG("    placed at X11 coordinate (%d,%d).\n",
                   (int)infos[i].bounds.origin.x, (int)infos[i].bounds.origin.y);
+    }
+
+    if (XQuartzUsingCDP && XQuartzBackingScale > 1) {
+        int s = XQuartzBackingScale;
+        *outX *= s;
+        *outY *= s;
+        *outWidth *= s;
+        *outHeight *= s;
+        for (i = 0; i < displayCount; i++) {
+            infos[i].bounds.origin.x *= (CGFloat)s;
+            infos[i].bounds.origin.y *= (CGFloat)s;
+            infos[i].bounds.size.width *= (CGFloat)s;
+            infos[i].bounds.size.height *= (CGFloat)s;
+        }
     }
 
     free(displayList);

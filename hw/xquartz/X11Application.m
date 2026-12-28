@@ -258,6 +258,21 @@ X11Application *X11App;
     [self orderFrontStandardAboutPanelWithOptions: dict];
 }
 
+static int
+cdp_compute_backing_scale(void)
+{
+    if (!XQuartzUsingCDP || !XQuartzHiDPIEnabled)
+        return 1;
+
+    int maxScale = 1;
+    for (NSScreen *scr in NSScreen.screens) {
+        int s = (int)ceil(scr.backingScaleFactor);
+        if (s > maxScale)
+            maxScale = s;
+    }
+    return maxScale;
+}
+
 - (void) activateX:(OSX_BOOL)state
 {
     OSX_BOOL const x_active = self.x_active;
@@ -268,8 +283,9 @@ X11Application *X11App;
     DEBUG_LOG("state=%d, x_active=%d, \n", state, x_active);
     if (state) {
         if (bgMouseLocationUpdated) {
+            CGFloat s = (XQuartzUsingCDP && XQuartzBackingScale > 1) ? (CGFloat)XQuartzBackingScale : 1.0;
             DarwinSendPointerEvents(darwinPointer, MotionNotify, 0,
-                                    bgMouseLocation.x, bgMouseLocation.y,
+                                    bgMouseLocation.x * s, bgMouseLocation.y * s,
                                     0.0, 0.0);
             bgMouseLocationUpdated = FALSE;
         }
@@ -1432,11 +1448,14 @@ X11ApplicationMain(int argc, char **argv, char **envp)
          */
         if (XQuartzInternalWMEnabled)
             XQuartzInternalWMEnabled = [NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeyInternalWM];
+        XQuartzHiDPIEnabled = [NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeyHiDPI];
         BOOL useCDP = [NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeyUseCDPBackend];
         if (!QuartzSelectModeBundle(useCDP))
             FatalError("Could not initialize Quartz display mode.\n");
 
         /* Calculate the height of the menubar so we can avoid it. */
+        if (XQuartzUsingCDP)
+            XQuartzBackingScale = cdp_compute_backing_scale();
         RefreshMenuBarHeight(NO);
 
         /* The user can change the menu bar auto-hide setting while we run. */
@@ -1445,6 +1464,8 @@ X11ApplicationMain(int argc, char **argv, char **envp)
                         object:nil
                          queue:NSOperationQueue.mainQueue
                     usingBlock:^(NSNotification *note) {
+            if (XQuartzUsingCDP)
+                XQuartzBackingScale = cdp_compute_backing_scale();
             RefreshMenuBarHeight(YES);
         }];
 
@@ -1807,10 +1828,11 @@ handle_mouse:
             }
         }
 
+        CGFloat s = (XQuartzUsingCDP && XQuartzBackingScale > 1) ? (CGFloat)XQuartzBackingScale : 1.0;
         if (bgMouseLocationUpdated) {
             if (!(ev_type == MotionNotify && ev_button == 0)) {
                 DarwinSendPointerEvents(darwinPointer, MotionNotify, 0,
-                                        location.x, location.y,
+                                        location.x * s, location.y * s,
                                         0.0, 0.0);
             }
             bgMouseLocationUpdated = FALSE;
@@ -1818,11 +1840,11 @@ handle_mouse:
 
         if (pDev == darwinPointer) {
             DarwinSendPointerEvents(pDev, ev_type, ev_button,
-                                    location.x, location.y,
-                                    [e deltaX], [e deltaY]);
+                                    location.x * s, location.y * s,
+                                    [e deltaX] * s, [e deltaY] * s);
         } else {
             DarwinSendTabletEvents(pDev, ev_type, ev_button,
-                                   location.x, location.y, pressure,
+                                   location.x * s, location.y * s, pressure,
                                    tilt.x, -tilt.y);
         }
 

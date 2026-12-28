@@ -60,6 +60,11 @@ test_fullscreen_geometry_and_overlay_titlebar(void)
 
     CGRect titlebar = cdpFullscreenTitlebarFrame(surface, CDP_FULLSCREEN_TITLEBAR_HEIGHT);
     assert_rect_eq(titlebar, CGRectMake(100.0, 850.0, 400.0, 24.0));
+
+    XQuartzBackingScale = 2;
+    CGRect hiDpiSurface = cdpFullscreenSurfaceFrame(200, 100, 800, 600, 900.0);
+    assert_rect_eq(hiDpiSurface, CGRectMake(100.0, 550.0, 400.0, 300.0));
+    XQuartzBackingScale = 1;
 }
 
 static void

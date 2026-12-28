@@ -51,6 +51,12 @@ test_x11_rect_to_cocoa(void)
     /* Secondary display above primary (negative Quartz Y) */
     assert_cgrect_equal(cdpX11RectToCocoa(-1920, -200, 300, 100, 900.0),
                         NSMakeRect(-1920.0, 1000.0, 300.0, 100.0));
+
+    /* 2x HiDPI scaling divides X11 pixel coords/sizes by backing scale */
+    XQuartzBackingScale = 2;
+    assert_cgrect_equal(cdpX11RectToCocoa(240, 400, 1280, 960, 900.0),
+                        NSMakeRect(120.0, 220.0, 640.0, 480.0));
+    XQuartzBackingScale = 1;
 }
 
 static void

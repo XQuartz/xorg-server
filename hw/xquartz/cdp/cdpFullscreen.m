@@ -74,10 +74,11 @@ CGRect
 cdpFullscreenSurfaceFrame(int x, int y, unsigned int w, unsigned int h,
                           CGFloat hostHeight)
 {
-    return CGRectMake((CGFloat)x,
-                      hostHeight - (CGFloat)y - (CGFloat)h,
-                      (CGFloat)w,
-                      (CGFloat)h);
+    CGFloat s = cdpGetBackingScale();
+    return CGRectMake((CGFloat)x / s,
+                      hostHeight - ((CGFloat)y + (CGFloat)h) / s,
+                      (CGFloat)w / s,
+                      (CGFloat)h / s);
 }
 
 CGRect

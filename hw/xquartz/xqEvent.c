@@ -58,7 +58,7 @@
 #include "quartzAccessibility.h"
 
 Bool
-QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
+xqEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
 {
     switch (e->subtype) {
     case kXquartzWindowState:

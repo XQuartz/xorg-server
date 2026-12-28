@@ -34,7 +34,7 @@
 #include "windowstr.h"
 
 Bool
-QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
+xqEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
 
 WindowPtr
 xqGetXWindow(xp_window_id wid);

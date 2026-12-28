@@ -310,8 +310,14 @@ X11Application *X11App;
     [self update_accessibility_focus];
 }
 
-- (void) became_key:(NSWindow *)win
+- (void) became_key:(NSNotification *)notification
 {
+    NSWindow *win = [notification object];
+    if (win && quartzProcs && quartzProcs->IsX11Window &&
+        quartzProcs->IsX11Window((int)win.windowNumber)) {
+        [self activateX:YES];
+        return;
+    }
     [self activateX:NO];
 }
 
@@ -416,41 +422,53 @@ window_cycle_hotkey(NSEvent *e, int *request)
     case NSRightMouseUp:
     case NSOtherMouseUp:
     case NSScrollWheel:
+    {
+        NSWindow *ewin = [e window];
+        BOOL isX11Win = (ewin != nil && quartzProcs && quartzProcs->IsX11Window &&
+                         quartzProcs->IsX11Window((int)ewin.windowNumber));
+        BOOL inX11Content = NO;
+        if (isX11Win && ewin.contentView) {
+            NSPoint pt = [ewin.contentView convertPoint:[e locationInWindow] fromView:nil];
+            inX11Content = NSPointInRect(pt, ewin.contentView.bounds);
+        }
 
-        if ([e window] != nil) {
-            /* Pointer event has an (AppKit) window. Probably something for the kit. */
+        if (ewin != nil && !inX11Content) {
+            /* Pointer event is on an AppKit window (or native X11 window chrome). */
             for_x = NO;
-            if (x_active) {
+            if (!isX11Win && x_active) {
                 /* Only a click on the alert may lead to the restore in end_force_quit. */
                 self.force_quit_x_was_active = self.force_quit_alert != nil &&
-                                               [e window] == self.force_quit_alert.window;
+                                               ewin == self.force_quit_alert.window;
                 [self activateX:NO];
             }
         }
         else if ([self modalWindow] == nil) {
-            /* Must be an X window. Tell appkit windows to resign main/key */
-            for_appkit = NO;
+            /* Must be an X window (raw CGWindow in xpr, or content view in cdp). */
+            if (!isX11Win)
+                for_appkit = NO;
 
             if (!x_active && quartzProcs->IsX11Window([e windowNumber])) {
-                if ([self respondsToSelector:@selector(_setKeyWindow:)] && [self respondsToSelector:@selector(_setMainWindow:)]) {
-                    NSWindow *keyWindow = [self keyWindow];
-                    if (keyWindow) {
-                        [self _setKeyWindow:nil];
-                        [keyWindow resignKeyWindow];
-                    }
+                if (!isX11Win) {
+                    if ([self respondsToSelector:@selector(_setKeyWindow:)] && [self respondsToSelector:@selector(_setMainWindow:)]) {
+                        NSWindow *keyWindow = [self keyWindow];
+                        if (keyWindow) {
+                            [self _setKeyWindow:nil];
+                            [keyWindow resignKeyWindow];
+                        }
 
-                    NSWindow *mainWindow = [self mainWindow];
-                    if (mainWindow) {
-                        [self _setMainWindow:nil];
-                        [mainWindow resignMainWindow];
-                   }
-                 } else {
-                    /* This has a side effect of causing background apps to steal focus from XQuartz.
-                     * Unfortunately, there is no public and stable API to do what we want, but this
-                     * is a decent fallback in the off chance that the above selectors get dropped
-                     * in the future.
-                     */
-                    [self deactivate];
+                        NSWindow *mainWindow = [self mainWindow];
+                        if (mainWindow) {
+                            [self _setMainWindow:nil];
+                            [mainWindow resignMainWindow];
+                        }
+                    } else {
+                        /* This has a side effect of causing background apps to steal focus from XQuartz.
+                         * Unfortunately, there is no public and stable API to do what we want, but this
+                         * is a decent fallback in the off chance that the above selectors get dropped
+                         * in the future.
+                         */
+                        [self deactivate];
+                    }
                 }
 
                 [self activateX:YES];
@@ -488,6 +506,7 @@ window_cycle_hotkey(NSEvent *e, int *request)
         }
 
         break;
+    }
 
     case NSKeyDown:
     case NSKeyUp:

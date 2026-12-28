@@ -56,6 +56,7 @@
 #include <X11/extensions/applewmproto.h>
 #include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"
+#include <Xplugin.h>
 #include "rootless.h"
 #include "rootlessCommon.h"
 #include "x-hash.h"
@@ -75,8 +76,6 @@
 
 DEFINE_ATOM_HELPER(xa_native_screen_origin, "_NATIVE_SCREEN_ORIGIN")
 DEFINE_ATOM_HELPER(xa_apple_no_order_in, "_APPLE_NO_ORDER_IN")
-
-static AppleWMProcsPtr appleWMProcs;
 
 static int WMErrorBase;
 
@@ -339,554 +338,6 @@ AppleWMSelectedEvents(void)
     return eventMask;
 }
 
-/* general utility functions */
-
-static int
-ProcAppleWMDisableUpdate(register ClientPtr client)
-{
-    REQUEST_SIZE_MATCH(xAppleWMDisableUpdateReq);
-
-    appleWMProcs->DisableUpdate();
-
-    return Success;
-}
-
-static int
-ProcAppleWMReenableUpdate(register ClientPtr client)
-{
-    REQUEST_SIZE_MATCH(xAppleWMReenableUpdateReq);
-
-    appleWMProcs->EnableUpdate();
-
-    return Success;
-}
-
-/* window functions */
-
-static int
-ProcAppleWMSetWindowMenu(register ClientPtr client)
-{
-    const char *bytes, **items;
-    char *shortcuts;
-    int max_len, nitems, i, j;
-    REQUEST(xAppleWMSetWindowMenuReq);
-
-    REQUEST_AT_LEAST_SIZE(xAppleWMSetWindowMenuReq);
-
-    nitems = stuff->nitems;
-    items = malloc(sizeof(char *) * nitems);
-    shortcuts = malloc(sizeof(char) * nitems);
-
-    if (!items || !shortcuts) {
-        free(items);
-        free(shortcuts);
-
-        return BadAlloc;
-    }
-
-    max_len = (client->req_len << 2) - sizeof(xAppleWMSetWindowMenuReq);
-    bytes = (char *)&stuff[1];
-
-    for (i = j = 0; i < max_len && j < nitems;) {
-        shortcuts[j] = bytes[i++];
-        items[j++] = bytes + i;
-
-        while (i < max_len)
-        {
-            if (bytes[i++] == 0)
-                break;
-        }
-    }
-
-    /* Check if we bailed out of the above loop due to a request that was too long */
-    if (j < nitems) {
-        free(items);
-        free(shortcuts);
-
-        return BadRequest;
-    }
-
-    X11ApplicationSetWindowMenu(nitems, items, shortcuts);
-    free(items);
-    free(shortcuts);
-
-    return Success;
-}
-
-static int
-ProcAppleWMSetWindowMenuCheck(register ClientPtr client)
-{
-    REQUEST(xAppleWMSetWindowMenuCheckReq);
-
-    REQUEST_SIZE_MATCH(xAppleWMSetWindowMenuCheckReq);
-    X11ApplicationSetWindowMenuCheck(stuff->index);
-    return Success;
-}
-
-static int
-ProcAppleWMSetFrontProcess(register ClientPtr client)
-{
-    REQUEST_SIZE_MATCH(xAppleWMSetFrontProcessReq);
-
-    X11ApplicationSetFrontProcess();
-    return Success;
-}
-
-static int
-ProcAppleWMSetWindowLevel(register ClientPtr client)
-{
-    REQUEST(xAppleWMSetWindowLevelReq);
-    WindowPtr pWin;
-    int err;
-
-    REQUEST_SIZE_MATCH(xAppleWMSetWindowLevelReq);
-
-    if (Success != dixLookupWindow(&pWin, stuff->window, client,
-                                   DixReadAccess))
-        return BadValue;
-
-    if (stuff->level >= AppleWMNumWindowLevels) {
-        return BadValue;
-    }
-
-    err = appleWMProcs->SetWindowLevel(pWin, stuff->level);
-    if (err != Success) {
-        return err;
-    }
-
-    return Success;
-}
-
-static int
-ProcAppleWMSendPSN(register ClientPtr client)
-{
-    REQUEST(xAppleWMSendPSNReq);
-    int err;
-
-    REQUEST_SIZE_MATCH(xAppleWMSendPSNReq);
-
-    if (!appleWMProcs->SendPSN)
-        return BadRequest;
-
-    err = appleWMProcs->SendPSN(stuff->psn_hi, stuff->psn_lo);
-    if (err != Success) {
-        return err;
-    }
-
-    return Success;
-}
-
-static int
-ProcAppleWMAttachTransient(register ClientPtr client)
-{
-    WindowPtr pWinChild, pWinParent;
-    REQUEST(xAppleWMAttachTransientReq);
-    int err;
-
-    REQUEST_SIZE_MATCH(xAppleWMAttachTransientReq);
-
-    if (!appleWMProcs->AttachTransient)
-        return BadRequest;
-
-    if (Success !=
-        dixLookupWindow(&pWinChild, stuff->child, client, DixReadAccess))
-        return BadValue;
-
-    if (stuff->parent) {
-        if (Success !=
-            dixLookupWindow(&pWinParent, stuff->parent, client, DixReadAccess))
-            return BadValue;
-    }
-    else {
-        pWinParent = NULL;
-    }
-
-    err = appleWMProcs->AttachTransient(pWinChild, pWinParent);
-    if (err != Success) {
-        return err;
-    }
-
-    return Success;
-}
-
-static int
-ProcAppleWMSetCanQuit(register ClientPtr client)
-{
-    REQUEST(xAppleWMSetCanQuitReq);
-
-    REQUEST_SIZE_MATCH(xAppleWMSetCanQuitReq);
-
-    X11ApplicationSetCanQuit(stuff->state);
-    return Success;
-}
-
-/* The index of the client that sent the last level above 0, or -1. A client that exits cannot end its own request. */
-static int attention_client = -1;
-
-static int
-ProcAppleWMSetUserAttention(register ClientPtr client)
-{
-    REQUEST(xAppleWMSetUserAttentionReq);
-
-    REQUEST_SIZE_MATCH(xAppleWMSetUserAttentionReq);
-
-    if (stuff->level > AppleWMAttentionCritical) {
-        client->errorValue = stuff->level;
-        return BadValue;
-    }
-
-    attention_client = stuff->level != AppleWMAttentionNone ? client->index : -1;
-    X11ApplicationSetUserAttention(stuff->level);
-    return Success;
-}
-
-static void
-attention_client_state(CallbackListPtr *pcbl, void *unused, void *calldata)
-{
-    ClientPtr client = ((NewClientInfoRec *)calldata)->client;
-
-    if (client->clientState != ClientStateGone || client->index != attention_client)
-        return;
-    attention_client = -1;
-    X11ApplicationSetUserAttention(AppleWMAttentionNone);
-}
-
-static int
-ProcAppleWMOfferForceQuit(register ClientPtr client)
-{
-    REQUEST(xAppleWMOfferForceQuitReq);
-    WindowPtr pWin;
-    int err;
-
-    REQUEST_AT_LEAST_SIZE(xAppleWMOfferForceQuitReq);
-
-    if (stuff->flags & ~(CARD32)AppleWMForceQuitLocal) {
-        client->errorValue = stuff->flags;
-        return BadValue;
-    }
-    if (stuff->title_length > AppleWMForceQuitTitleMaxLength) {
-        client->errorValue = stuff->title_length;
-        return BadValue;
-    }
-    /* The cap above bounds title_length, so the sum cannot overflow. */
-    if (client->req_len != bytes_to_int32(sizeof(xAppleWMOfferForceQuitReq) + stuff->title_length))
-        return BadLength;
-
-    err = dixLookupWindow(&pWin, stuff->window, client, DixGetAttrAccess);
-    if (err != Success)
-        return err;
-
-    X11ApplicationOfferForceQuit(stuff->window, stuff->flags, (const char *)&stuff[1], stuff->title_length,
-                                 client->index);
-    return Success;
-}
-
-static int
-ProcAppleWMCancelForceQuit(register ClientPtr client)
-{
-    REQUEST(xAppleWMCancelForceQuitReq);
-
-    REQUEST_SIZE_MATCH(xAppleWMCancelForceQuitReq);
-
-    X11ApplicationCancelForceQuit(stuff->window, client->index);
-    return Success;
-}
-
-static void
-force_quit_client_state(CallbackListPtr *pcbl, void *unused, void *calldata)
-{
-    ClientPtr client = ((NewClientInfoRec *)calldata)->client;
-
-    if (client->clientState != ClientStateGone)
-        return;
-    X11ApplicationCancelForceQuit(0, client->index);
-}
-
-/* frame functions */
-
-static int
-ProcAppleWMFrameGetRect(register ClientPtr client)
-{
-    xAppleWMFrameGetRectReply rep;
-    BoxRec ir, or, rr;
-    REQUEST(xAppleWMFrameGetRectReq);
-
-    REQUEST_SIZE_MATCH(xAppleWMFrameGetRectReq);
-    rep.type = X_Reply;
-    rep.length = 0;
-    rep.sequenceNumber = client->sequence;
-
-    ir = make_box(stuff->ix, stuff->iy, stuff->iw, stuff->ih);
-    or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
-
-    if (appleWMProcs->FrameGetRect(stuff->frame_rect,
-                                   stuff->frame_class,
-                                   &or, &ir, &rr) != Success) {
-        return BadValue;
-    }
-
-    rep.x = rr.x1;
-    rep.y = rr.y1;
-    rep.w = rr.x2 - rr.x1;
-    rep.h = rr.y2 - rr.y1;
-
-    WriteToClient(client, sizeof(xAppleWMFrameGetRectReply),&rep);
-    return Success;
-}
-
-static int
-ProcAppleWMFrameHitTest(register ClientPtr client)
-{
-    xAppleWMFrameHitTestReply rep;
-    BoxRec ir, or;
-    int ret;
-    REQUEST(xAppleWMFrameHitTestReq);
-
-    REQUEST_SIZE_MATCH(xAppleWMFrameHitTestReq);
-    rep.type = X_Reply;
-    rep.length = 0;
-    rep.sequenceNumber = client->sequence;
-
-    ir = make_box(stuff->ix, stuff->iy, stuff->iw, stuff->ih);
-    or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
-
-    if (appleWMProcs->FrameHitTest(stuff->frame_class, stuff->px,
-                                   stuff->py, &or, &ir, &ret) != Success) {
-        return BadValue;
-    }
-
-    rep.ret = ret;
-
-    WriteToClient(client, sizeof(xAppleWMFrameHitTestReply),&rep);
-    return Success;
-}
-
-static int
-ProcAppleWMFrameDraw(register ClientPtr client)
-{
-    BoxRec ir, or;
-    unsigned int title_length, title_max;
-    unsigned char *title_bytes;
-    REQUEST(xAppleWMFrameDrawReq);
-    WindowPtr pWin;
-
-    REQUEST_AT_LEAST_SIZE(xAppleWMFrameDrawReq);
-
-    if (Success != dixLookupWindow(&pWin, stuff->window, client,
-                                   DixReadAccess))
-        return BadValue;
-
-    ir = make_box(stuff->ix, stuff->iy, stuff->iw, stuff->ih);
-    or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
-
-    title_length = stuff->title_length;
-    title_max = (client->req_len << 2) - sizeof(xAppleWMFrameDrawReq);
-
-    if (title_max < title_length)
-        return BadValue;
-
-    title_bytes = (unsigned char *)&stuff[1];
-
-    errno = appleWMProcs->FrameDraw(pWin, stuff->frame_class,
-                                    stuff->frame_attr, &or, &ir,
-                                    title_length, title_bytes,
-                                    FALSE, 0, 0, NULL);
-    if (errno != Success) {
-        return errno;
-    }
-
-    return Success;
-}
-
-static int
-ProcAppleWMFrameDrawWithIcon(register ClientPtr client)
-{
-    BoxRec ir, or;
-    unsigned int icon_bytes;
-    const uint32_t *icon_argb = NULL;
-    unsigned char *title_bytes;
-    int err;
-    REQUEST(xAppleWMFrameDrawWithIconReq);
-    WindowPtr pWin;
-
-    REQUEST_AT_LEAST_SIZE(xAppleWMFrameDrawWithIconReq);
-
-    if (Success != dixLookupWindow(&pWin, stuff->window, client,
-                                   DixReadAccess))
-        return BadValue;
-
-    if (stuff->icon_width > AppleWMFrameIconMaxSize ||
-        stuff->icon_height > AppleWMFrameIconMaxSize ||
-        (stuff->icon_width == 0) != (stuff->icon_height == 0)) {
-        client->errorValue = stuff->icon_width;
-        return BadValue;
-    }
-    if (stuff->title_length > AppleWMFrameTitleMaxLength) {
-        client->errorValue = stuff->title_length;
-        return BadValue;
-    }
-
-    /* The caps above bound both terms, so the sum cannot overflow. */
-    icon_bytes = stuff->icon_width * stuff->icon_height * 4;
-    if (client->req_len != bytes_to_int32(sizeof(xAppleWMFrameDrawWithIconReq) +
-                                          icon_bytes + stuff->title_length))
-        return BadLength;
-
-    if (icon_bytes != 0)
-        icon_argb = (const uint32_t *)&stuff[1];
-    title_bytes = (unsigned char *)&stuff[1] + icon_bytes;
-
-    ir = make_box(stuff->ix, stuff->iy, stuff->iw, stuff->ih);
-    or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
-
-    err = appleWMProcs->FrameDraw(pWin, stuff->frame_class,
-                                  stuff->frame_attr, &or, &ir,
-                                  stuff->title_length, title_bytes,
-                                  TRUE, stuff->icon_width, stuff->icon_height,
-                                  icon_argb);
-    return err;
-}
-
-/* dispatch */
-
-static int
-ProcAppleWMDispatch(register ClientPtr client)
-{
-    REQUEST(xReq);
-
-    switch (stuff->data) {
-    case X_AppleWMQueryVersion:
-        return ProcAppleWMQueryVersion(client);
-    }
-
-    if (!client->local)
-        return WMErrorBase + AppleWMClientNotLocal;
-
-    switch (stuff->data) {
-    case X_AppleWMSelectInput:
-        return ProcAppleWMSelectInput(client);
-
-    case X_AppleWMDisableUpdate:
-        return ProcAppleWMDisableUpdate(client);
-
-    case X_AppleWMReenableUpdate:
-        return ProcAppleWMReenableUpdate(client);
-
-    case X_AppleWMSetWindowMenu:
-        return ProcAppleWMSetWindowMenu(client);
-
-    case X_AppleWMSetWindowMenuCheck:
-        return ProcAppleWMSetWindowMenuCheck(client);
-
-    case X_AppleWMSetFrontProcess:
-        return ProcAppleWMSetFrontProcess(client);
-
-    case X_AppleWMSetWindowLevel:
-        return ProcAppleWMSetWindowLevel(client);
-
-    case X_AppleWMSetCanQuit:
-        return ProcAppleWMSetCanQuit(client);
-
-    case X_AppleWMSetUserAttention:
-        return ProcAppleWMSetUserAttention(client);
-
-    case X_AppleWMOfferForceQuit:
-        return ProcAppleWMOfferForceQuit(client);
-
-    case X_AppleWMCancelForceQuit:
-        return ProcAppleWMCancelForceQuit(client);
-
-    case X_AppleWMFrameGetRect:
-        return ProcAppleWMFrameGetRect(client);
-
-    case X_AppleWMFrameHitTest:
-        return ProcAppleWMFrameHitTest(client);
-
-    case X_AppleWMFrameDraw:
-        return ProcAppleWMFrameDraw(client);
-
-    case X_AppleWMFrameDrawWithIcon:
-        return ProcAppleWMFrameDrawWithIcon(client);
-
-    case X_AppleWMSendPSN:
-        return ProcAppleWMSendPSN(client);
-
-    case X_AppleWMAttachTransient:
-        return ProcAppleWMAttachTransient(client);
-
-    default:
-        return BadRequest;
-    }
-}
-
-static void
-SNotifyEvent(xAppleWMNotifyEvent *from, xAppleWMNotifyEvent *to)
-{
-    to->type = from->type;
-    to->kind = from->kind;
-    cpswaps(from->sequenceNumber, to->sequenceNumber);
-    cpswapl(from->time, to->time);
-    cpswapl(from->arg, to->arg);
-}
-
-static int
-SProcAppleWMQueryVersion(register ClientPtr client)
-{
-    REQUEST(xAppleWMQueryVersionReq);
-    return ProcAppleWMQueryVersion(client);
-}
-
-static int
-SProcAppleWMDispatch(register ClientPtr client)
-{
-    REQUEST(xReq);
-
-    /* It is bound to be non-local when there is byte swapping */
-    if (!client->local)
-        return WMErrorBase + AppleWMClientNotLocal;
-
-    /* only local clients are allowed WM access */
-    switch (stuff->data) {
-    case X_AppleWMQueryVersion:
-        return SProcAppleWMQueryVersion(client);
-
-    default:
-        return BadRequest;
-    }
-}
-
-void
-AppleWMExtensionInit(AppleWMProcsPtr procsPtr)
-{
-    ExtensionEntry* extEntry;
-
-    /* dix frees the callback lists at each server reset, and the reset closes the owner of the request. */
-    AddCallback(&ClientStateCallback, attention_client_state, NULL);
-    attention_client = -1;
-    AddCallback(&ClientStateCallback, force_quit_client_state, NULL);
-
-    ClientType = CreateNewResourceType(WMFreeClient, "WMClient");
-    EventType = CreateNewResourceType(WMFreeEvents, "WMEvent");
-    eventResource = FakeClientID(0);
-
-    if (ClientType && EventType &&
-        (extEntry = AddExtension(APPLEWMNAME,
-                                 AppleWMNumberEvents,
-                                 AppleWMNumberErrors,
-                                 ProcAppleWMDispatch,
-                                 SProcAppleWMDispatch,
-                                 NULL,
-                                 StandardMinorOpcode))) {
-        size_t i;
-        WMReqCode = (unsigned char)extEntry->base;
-        WMErrorBase = extEntry->errorBase;
-        WMEventBase = extEntry->eventBase;
-        for (i = 0; i < AppleWMNumberEvents; i++)
-            EventSwapVector[WMEventBase + i] = (EventSwapPtr)SNotifyEvent;
-        appleWMProcs = procsPtr;
-    }
-}
-
 static int
 xprSetWindowLevel(WindowPtr pWin, int level)
 {
@@ -1022,19 +473,543 @@ xprFrameDraw(WindowPtr pWin,
     return Success;
 }
 
-static AppleWMProcsRec xprAppleWMProcs = {
-    xp_disable_update,
-    xp_reenable_update,
-    xprSetWindowLevel,
-    xp_frame_get_rect,
-    xp_frame_hit_test,
-    xprFrameDraw,
-    xp_set_dock_proxy,
-    xprAttachTransient
-};
+/* general utility functions */
+
+static int
+ProcAppleWMDisableUpdate(register ClientPtr client)
+{
+    REQUEST_SIZE_MATCH(xAppleWMDisableUpdateReq);
+
+    xp_disable_update();
+
+    return Success;
+}
+
+static int
+ProcAppleWMReenableUpdate(register ClientPtr client)
+{
+    REQUEST_SIZE_MATCH(xAppleWMReenableUpdateReq);
+
+    xp_reenable_update();
+
+    return Success;
+}
+
+/* window functions */
+
+static int
+ProcAppleWMSetWindowMenu(register ClientPtr client)
+{
+    const char *bytes, **items;
+    char *shortcuts;
+    int max_len, nitems, i, j;
+    REQUEST(xAppleWMSetWindowMenuReq);
+
+    REQUEST_AT_LEAST_SIZE(xAppleWMSetWindowMenuReq);
+
+    nitems = stuff->nitems;
+    items = malloc(sizeof(char *) * nitems);
+    shortcuts = malloc(sizeof(char) * nitems);
+
+    if (!items || !shortcuts) {
+        free(items);
+        free(shortcuts);
+
+        return BadAlloc;
+    }
+
+    max_len = (client->req_len << 2) - sizeof(xAppleWMSetWindowMenuReq);
+    bytes = (char *)&stuff[1];
+
+    for (i = j = 0; i < max_len && j < nitems;) {
+        shortcuts[j] = bytes[i++];
+        items[j++] = bytes + i;
+
+        while (i < max_len)
+        {
+            if (bytes[i++] == 0)
+                break;
+        }
+    }
+
+    /* Check if we bailed out of the above loop due to a request that was too long */
+    if (j < nitems) {
+        free(items);
+        free(shortcuts);
+
+        return BadRequest;
+    }
+
+    X11ApplicationSetWindowMenu(nitems, items, shortcuts);
+    free(items);
+    free(shortcuts);
+
+    return Success;
+}
+
+static int
+ProcAppleWMSetWindowMenuCheck(register ClientPtr client)
+{
+    REQUEST(xAppleWMSetWindowMenuCheckReq);
+
+    REQUEST_SIZE_MATCH(xAppleWMSetWindowMenuCheckReq);
+    X11ApplicationSetWindowMenuCheck(stuff->index);
+    return Success;
+}
+
+static int
+ProcAppleWMSetFrontProcess(register ClientPtr client)
+{
+    REQUEST_SIZE_MATCH(xAppleWMSetFrontProcessReq);
+
+    X11ApplicationSetFrontProcess();
+    return Success;
+}
+
+static int
+ProcAppleWMSetWindowLevel(register ClientPtr client)
+{
+    REQUEST(xAppleWMSetWindowLevelReq);
+    WindowPtr pWin;
+    int err;
+
+    REQUEST_SIZE_MATCH(xAppleWMSetWindowLevelReq);
+
+    if (Success != dixLookupWindow(&pWin, stuff->window, client,
+                                   DixReadAccess))
+        return BadValue;
+
+    if (stuff->level >= AppleWMNumWindowLevels) {
+        return BadValue;
+    }
+
+    err = xprSetWindowLevel(pWin, stuff->level);
+    if (err != Success) {
+        return err;
+    }
+
+    return Success;
+}
+
+static int
+ProcAppleWMSendPSN(register ClientPtr client)
+{
+    REQUEST(xAppleWMSendPSNReq);
+    int err;
+
+    REQUEST_SIZE_MATCH(xAppleWMSendPSNReq);
+
+    err = xp_set_dock_proxy(stuff->psn_hi, stuff->psn_lo);
+    if (err != Success) {
+        return err;
+    }
+
+    return Success;
+}
+
+static int
+ProcAppleWMAttachTransient(register ClientPtr client)
+{
+    WindowPtr pWinChild, pWinParent;
+    REQUEST(xAppleWMAttachTransientReq);
+    int err;
+
+    REQUEST_SIZE_MATCH(xAppleWMAttachTransientReq);
+
+    if (Success !=
+        dixLookupWindow(&pWinChild, stuff->child, client, DixReadAccess))
+        return BadValue;
+
+    if (stuff->parent) {
+        if (Success !=
+            dixLookupWindow(&pWinParent, stuff->parent, client, DixReadAccess))
+            return BadValue;
+    }
+    else {
+        pWinParent = NULL;
+    }
+
+    err = xprAttachTransient(pWinChild, pWinParent);
+    if (err != Success) {
+        return err;
+    }
+
+    return Success;
+}
+
+static int
+ProcAppleWMSetCanQuit(register ClientPtr client)
+{
+    REQUEST(xAppleWMSetCanQuitReq);
+
+    REQUEST_SIZE_MATCH(xAppleWMSetCanQuitReq);
+
+    X11ApplicationSetCanQuit(stuff->state);
+    return Success;
+}
+
+/* The index of the client that sent the last level above 0, or -1. A client that exits cannot end its own request. */
+static int attention_client = -1;
+
+static int
+ProcAppleWMSetUserAttention(register ClientPtr client)
+{
+    REQUEST(xAppleWMSetUserAttentionReq);
+
+    REQUEST_SIZE_MATCH(xAppleWMSetUserAttentionReq);
+
+    if (stuff->level > AppleWMAttentionCritical) {
+        client->errorValue = stuff->level;
+        return BadValue;
+    }
+
+    attention_client = stuff->level != AppleWMAttentionNone ? client->index : -1;
+    X11ApplicationSetUserAttention(stuff->level);
+    return Success;
+}
+
+static void
+attention_client_state(CallbackListPtr *pcbl, void *unused, void *calldata)
+{
+    ClientPtr client = ((NewClientInfoRec *)calldata)->client;
+
+    if (client->clientState != ClientStateGone || client->index != attention_client)
+        return;
+    attention_client = -1;
+    X11ApplicationSetUserAttention(AppleWMAttentionNone);
+}
+
+static int
+ProcAppleWMOfferForceQuit(register ClientPtr client)
+{
+    REQUEST(xAppleWMOfferForceQuitReq);
+    WindowPtr pWin;
+    int err;
+
+    REQUEST_AT_LEAST_SIZE(xAppleWMOfferForceQuitReq);
+
+    if (stuff->flags & ~(CARD32)AppleWMForceQuitLocal) {
+        client->errorValue = stuff->flags;
+        return BadValue;
+    }
+    if (stuff->title_length > AppleWMForceQuitTitleMaxLength) {
+        client->errorValue = stuff->title_length;
+        return BadValue;
+    }
+    /* The cap above bounds title_length, so the sum cannot overflow. */
+    if (client->req_len != bytes_to_int32(sizeof(xAppleWMOfferForceQuitReq) + stuff->title_length))
+        return BadLength;
+
+    err = dixLookupWindow(&pWin, stuff->window, client, DixGetAttrAccess);
+    if (err != Success)
+        return err;
+
+    X11ApplicationOfferForceQuit(stuff->window, stuff->flags, (const char *)&stuff[1], stuff->title_length,
+                                 client->index);
+    return Success;
+}
+
+static int
+ProcAppleWMCancelForceQuit(register ClientPtr client)
+{
+    REQUEST(xAppleWMCancelForceQuitReq);
+
+    REQUEST_SIZE_MATCH(xAppleWMCancelForceQuitReq);
+
+    X11ApplicationCancelForceQuit(stuff->window, client->index);
+    return Success;
+}
+
+static void
+force_quit_client_state(CallbackListPtr *pcbl, void *unused, void *calldata)
+{
+    ClientPtr client = ((NewClientInfoRec *)calldata)->client;
+
+    if (client->clientState != ClientStateGone)
+        return;
+    X11ApplicationCancelForceQuit(0, client->index);
+}
+
+/* frame functions */
+
+static int
+ProcAppleWMFrameGetRect(register ClientPtr client)
+{
+    xAppleWMFrameGetRectReply rep;
+    BoxRec ir, or, rr;
+    REQUEST(xAppleWMFrameGetRectReq);
+
+    REQUEST_SIZE_MATCH(xAppleWMFrameGetRectReq);
+    rep.type = X_Reply;
+    rep.length = 0;
+    rep.sequenceNumber = client->sequence;
+
+    ir = make_box(stuff->ix, stuff->iy, stuff->iw, stuff->ih);
+    or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
+
+    if (xp_frame_get_rect(stuff->frame_rect,
+                          stuff->frame_class,
+                          &or, &ir, &rr) != Success) {
+        return BadValue;
+    }
+
+    rep.x = rr.x1;
+    rep.y = rr.y1;
+    rep.w = rr.x2 - rr.x1;
+    rep.h = rr.y2 - rr.y1;
+
+    WriteToClient(client, sizeof(xAppleWMFrameGetRectReply),&rep);
+    return Success;
+}
+
+static int
+ProcAppleWMFrameHitTest(register ClientPtr client)
+{
+    xAppleWMFrameHitTestReply rep;
+    BoxRec ir, or;
+    int ret;
+    REQUEST(xAppleWMFrameHitTestReq);
+
+    REQUEST_SIZE_MATCH(xAppleWMFrameHitTestReq);
+    rep.type = X_Reply;
+    rep.length = 0;
+    rep.sequenceNumber = client->sequence;
+
+    ir = make_box(stuff->ix, stuff->iy, stuff->iw, stuff->ih);
+    or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
+
+    if (xp_frame_hit_test(stuff->frame_class, stuff->px,
+                          stuff->py, &or, &ir, &ret) != Success) {
+        return BadValue;
+    }
+
+    rep.ret = ret;
+
+    WriteToClient(client, sizeof(xAppleWMFrameHitTestReply),&rep);
+    return Success;
+}
+
+static int
+ProcAppleWMFrameDraw(register ClientPtr client)
+{
+    BoxRec ir, or;
+    unsigned int title_length, title_max;
+    unsigned char *title_bytes;
+    REQUEST(xAppleWMFrameDrawReq);
+    WindowPtr pWin;
+
+    REQUEST_AT_LEAST_SIZE(xAppleWMFrameDrawReq);
+
+    if (Success != dixLookupWindow(&pWin, stuff->window, client,
+                                   DixReadAccess))
+        return BadValue;
+
+    ir = make_box(stuff->ix, stuff->iy, stuff->iw, stuff->ih);
+    or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
+
+    title_length = stuff->title_length;
+    title_max = (client->req_len << 2) - sizeof(xAppleWMFrameDrawReq);
+
+    if (title_max < title_length)
+        return BadValue;
+
+    title_bytes = (unsigned char *)&stuff[1];
+
+    errno = xprFrameDraw(pWin, stuff->frame_class,
+                         stuff->frame_attr, &or, &ir,
+                         title_length, title_bytes,
+                         FALSE, 0, 0, NULL);
+    if (errno != Success) {
+        return errno;
+    }
+
+    return Success;
+}
+
+static int
+ProcAppleWMFrameDrawWithIcon(register ClientPtr client)
+{
+    BoxRec ir, or;
+    unsigned int icon_bytes;
+    const uint32_t *icon_argb = NULL;
+    unsigned char *title_bytes;
+    int err;
+    REQUEST(xAppleWMFrameDrawWithIconReq);
+    WindowPtr pWin;
+
+    REQUEST_AT_LEAST_SIZE(xAppleWMFrameDrawWithIconReq);
+
+    if (Success != dixLookupWindow(&pWin, stuff->window, client,
+                                   DixReadAccess))
+        return BadValue;
+
+    if (stuff->icon_width > AppleWMFrameIconMaxSize ||
+        stuff->icon_height > AppleWMFrameIconMaxSize ||
+        (stuff->icon_width == 0) != (stuff->icon_height == 0)) {
+        client->errorValue = stuff->icon_width;
+        return BadValue;
+    }
+    if (stuff->title_length > AppleWMFrameTitleMaxLength) {
+        client->errorValue = stuff->title_length;
+        return BadValue;
+    }
+
+    /* The caps above bound both terms, so the sum cannot overflow. */
+    icon_bytes = stuff->icon_width * stuff->icon_height * 4;
+    if (client->req_len != bytes_to_int32(sizeof(xAppleWMFrameDrawWithIconReq) +
+                                          icon_bytes + stuff->title_length))
+        return BadLength;
+
+    if (icon_bytes != 0)
+        icon_argb = (const uint32_t *)&stuff[1];
+    title_bytes = (unsigned char *)&stuff[1] + icon_bytes;
+
+    ir = make_box(stuff->ix, stuff->iy, stuff->iw, stuff->ih);
+    or = make_box(stuff->ox, stuff->oy, stuff->ow, stuff->oh);
+
+    err = xprFrameDraw(pWin, stuff->frame_class,
+                       stuff->frame_attr, &or, &ir,
+                       stuff->title_length, title_bytes,
+                       TRUE, stuff->icon_width, stuff->icon_height,
+                       icon_argb);
+    return err;
+}
+
+/* dispatch */
+
+static int
+ProcAppleWMDispatch(register ClientPtr client)
+{
+    REQUEST(xReq);
+
+    switch (stuff->data) {
+    case X_AppleWMQueryVersion:
+        return ProcAppleWMQueryVersion(client);
+    }
+
+    if (!client->local)
+        return WMErrorBase + AppleWMClientNotLocal;
+
+    switch (stuff->data) {
+    case X_AppleWMSelectInput:
+        return ProcAppleWMSelectInput(client);
+
+    case X_AppleWMDisableUpdate:
+        return ProcAppleWMDisableUpdate(client);
+
+    case X_AppleWMReenableUpdate:
+        return ProcAppleWMReenableUpdate(client);
+
+    case X_AppleWMSetWindowMenu:
+        return ProcAppleWMSetWindowMenu(client);
+
+    case X_AppleWMSetWindowMenuCheck:
+        return ProcAppleWMSetWindowMenuCheck(client);
+
+    case X_AppleWMSetFrontProcess:
+        return ProcAppleWMSetFrontProcess(client);
+
+    case X_AppleWMSetWindowLevel:
+        return ProcAppleWMSetWindowLevel(client);
+
+    case X_AppleWMSetCanQuit:
+        return ProcAppleWMSetCanQuit(client);
+
+    case X_AppleWMSetUserAttention:
+        return ProcAppleWMSetUserAttention(client);
+
+    case X_AppleWMOfferForceQuit:
+        return ProcAppleWMOfferForceQuit(client);
+
+    case X_AppleWMCancelForceQuit:
+        return ProcAppleWMCancelForceQuit(client);
+
+    case X_AppleWMFrameGetRect:
+        return ProcAppleWMFrameGetRect(client);
+
+    case X_AppleWMFrameHitTest:
+        return ProcAppleWMFrameHitTest(client);
+
+    case X_AppleWMFrameDraw:
+        return ProcAppleWMFrameDraw(client);
+
+    case X_AppleWMFrameDrawWithIcon:
+        return ProcAppleWMFrameDrawWithIcon(client);
+
+    case X_AppleWMSendPSN:
+        return ProcAppleWMSendPSN(client);
+
+    case X_AppleWMAttachTransient:
+        return ProcAppleWMAttachTransient(client);
+
+    default:
+        return BadRequest;
+    }
+}
+
+static void
+SNotifyEvent(xAppleWMNotifyEvent *from, xAppleWMNotifyEvent *to)
+{
+    to->type = from->type;
+    to->kind = from->kind;
+    cpswaps(from->sequenceNumber, to->sequenceNumber);
+    cpswapl(from->time, to->time);
+    cpswapl(from->arg, to->arg);
+}
+
+static int
+SProcAppleWMQueryVersion(register ClientPtr client)
+{
+    REQUEST(xAppleWMQueryVersionReq);
+    return ProcAppleWMQueryVersion(client);
+}
+
+static int
+SProcAppleWMDispatch(register ClientPtr client)
+{
+    REQUEST(xReq);
+
+    /* It is bound to be non-local when there is byte swapping */
+    if (!client->local)
+        return WMErrorBase + AppleWMClientNotLocal;
+
+    /* only local clients are allowed WM access */
+    switch (stuff->data) {
+    case X_AppleWMQueryVersion:
+        return SProcAppleWMQueryVersion(client);
+
+    default:
+        return BadRequest;
+    }
+}
 
 void
-xprAppleWMInit(void)
+AppleWMExtensionInit(void)
 {
-    AppleWMExtensionInit(&xprAppleWMProcs);
+    ExtensionEntry* extEntry;
+
+    /* dix frees the callback lists at each server reset, and the reset closes the owner of the request. */
+    AddCallback(&ClientStateCallback, attention_client_state, NULL);
+    attention_client = -1;
+    AddCallback(&ClientStateCallback, force_quit_client_state, NULL);
+
+    ClientType = CreateNewResourceType(WMFreeClient, "WMClient");
+    EventType = CreateNewResourceType(WMFreeEvents, "WMEvent");
+    eventResource = FakeClientID(0);
+
+    if (ClientType && EventType &&
+        (extEntry = AddExtension(APPLEWMNAME,
+                                 AppleWMNumberEvents,
+                                 AppleWMNumberErrors,
+                                 ProcAppleWMDispatch,
+                                 SProcAppleWMDispatch,
+                                 NULL,
+                                 StandardMinorOpcode))) {
+        size_t i;
+        WMReqCode = (unsigned char)extEntry->base;
+        WMErrorBase = extEntry->errorBase;
+        WMEventBase = extEntry->eventBase;
+        for (i = 0; i < AppleWMNumberEvents; i++)
+            EventSwapVector[WMEventBase + i] = (EventSwapPtr)SNotifyEvent;
+    }
 }

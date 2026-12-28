@@ -809,7 +809,7 @@ xprDisplayInit(void)
                      eventHandler, NULL);
 
     AppleDRIExtensionInit();
-    xprAppleWMInit();
+    AppleWMExtensionInit();
 
     XQuartzIsRootless = XQuartzRootlessDefault;
     if (!XQuartzIsRootless)

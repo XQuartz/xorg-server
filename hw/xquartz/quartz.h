@@ -73,8 +73,6 @@ QuartzResumeXCursor(ScreenPtr pScreen);
  */
 void
 AppleDRIExtensionInit(void);
-void
-xprAppleWMInit(void);
 Bool
 xprInit(ScreenPtr pScreen);
 

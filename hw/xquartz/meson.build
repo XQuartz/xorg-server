@@ -102,3 +102,14 @@ install_man(xquartz_man)
 install_data('defaults.plist',
     install_dir: xquartz_data_dir,
     install_mode: 'rw-r--r--')
+
+if get_option('tests')
+    darwin_args_test = executable('xquartz-darwin-args-test',
+        ['tests/darwin-args-test.c', 'darwin.c'],
+        include_directories: [inc, '../../pseudoramiX', top_dir_inc],
+        c_args: libxquartz_defs,
+        dependencies: [xproto_dep, pixman_dep],
+        link_with: [libxserver_fb, libxserver, libxserver_xkb_stubs],
+    )
+    test('xquartz-darwin-args', darwin_args_test, suite: 'xquartz')
+endif

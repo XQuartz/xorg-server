@@ -400,6 +400,15 @@ void
 QuartzInitInput(int argc,
                 char **argv)
 {
+    if (screenInfo.numScreens != 1)
+        FatalError("XQuartz requires exactly one unified screen (got %d).\n",
+                   screenInfo.numScreens);
+
+#if defined(RANDR)
+    if (noRRExtension)
+        FatalError("XQuartz requires the RANDR extension.\n");
+#endif
+
     X11ApplicationSetCanQuit(0);
     X11ApplicationServerReady();
     // Do final display mode specific initialization before handling events
@@ -417,15 +426,6 @@ QuartzUpdateScreens(void)
 
     /* The global coordinates of every window change with the screen origins. */
     quartzProcs->AccessibilityWindowsChanged();
-
-    if (noPseudoramiXExtension || screenInfo.numScreens != 1) {
-        /* FIXME: if not using Xinerama, we have multiple screens, and
-           to do this properly may need to add or remove screens. Which
-           isn't possible. So don't do anything. Another reason why
-           we default to running with Xinerama. */
-
-        return;
-    }
 
     pScreen = screenInfo.screens[0];
 
@@ -486,8 +486,9 @@ QuartzUpdateScreens(void)
     /* PaintWindow needs to be called after UpdateScreen updates the screen pixmap */
     pScreen->PaintWindow(pRoot, &pRoot->borderClip, PW_BACKGROUND);
 
-    /* Tell RandR about the new size, so new connections get the correct info */
+    /* Tell RandR about the new size and emit change events even if the bounding box is unchanged. */
     RRScreenSizeNotify(pScreen);
+    RRTellChanged(pScreen);
 }
 
 static void

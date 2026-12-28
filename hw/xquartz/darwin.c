@@ -792,6 +792,18 @@ ddxProcessArgument(int argc, char *argv[], int i)
         exit(0);
     }
 
+    if (!strcmp(argv[i], "+xinerama") || !strcmp(argv[i], "-xinerama")) {
+        ErrorF("Ignoring %s: XQuartz uses a single unified screen\n", argv[i]);
+        return 1;
+    }
+
+    if (!strcmp(argv[i], "-extension") && i + 1 < argc &&
+        !strcasecmp(argv[i + 1], "RANDR")) {
+        ErrorF("Ignoring -extension %s: RANDR is required by XQuartz\n",
+               argv[i + 1]);
+        return 2;
+    }
+
     return 0;
 }
 

@@ -32,8 +32,8 @@
 #include <dix-config.h>
 #endif
 
-#ifndef _ROOTLESS_H
-#define _ROOTLESS_H
+#ifndef _XQ_ROOTLESS_H
+#define _XQ_ROOTLESS_H
 
 #include <stdint.h>
 
@@ -46,15 +46,15 @@
 #include "picturestr.h"
 #include "scrnintstr.h"
 
-/*# define ROOTLESSDEBUG*/
+/*# define XQ_DEBUG*/
 
-#define ROOTLESS_PROTECT_ALPHA TRUE
-#define ROOTLESS_REDISPLAY_DELAY 10
+#define XQ_PROTECT_ALPHA TRUE
+#define XQ_REDISPLAY_DELAY 10
 
 /* Bit mask for alpha channel with a particular number of bits per
    pixel. Note that we only care for 32bpp data. Mac OS X uses planar
    alpha for 16bpp. */
-#define RootlessAlphaMask(bpp) ((bpp) == 32 ? 0xFF000000 : 0)
+#define xqAlphaMask(bpp) ((bpp) == 32 ? 0xFF000000 : 0)
 
 /*
    Each top-level rootless window has a one-to-one correspondence to a physical
@@ -62,11 +62,11 @@
  */
 
 /*
- * RootlessWindowRec
+ * xqWindowRec
  *  This structure stores the per-frame data used by the rootless code.
- *  Each top-level X window has one RootlessWindowRec associated with it.
+ *  Each top-level X window has one xqWindowRec associated with it.
  */
-typedef struct _RootlessWindowRec {
+typedef struct _xqWindowRec {
     // Position and size includes the window border
     // Position is in per-screen coordinates
     int x, y;
@@ -86,18 +86,18 @@ typedef struct _RootlessWindowRec {
     unsigned int is_drawing:1;  // Currently drawing?
     unsigned int is_reorder_pending:1;
     /* The frame size is not yet width and height. Rootless sets this only for a window that is neither realized nor
-       drawing. Call RootlessFlushPendingResize before any use of wid that depends on the frame size. */
+       drawing. Call xqFlushPendingResize before any use of wid that depends on the frame size. */
     unsigned int is_resize_pending:1;
     unsigned int is_offscreen:1;
     unsigned int is_obscured:1;
-} RootlessWindowRec, *RootlessWindowPtr;
+} xqWindowRec, *xqWindowPtr;
 
 /* Offset for screen-local to global coordinate transforms */
-extern int rootlessGlobalOffsetX;
-extern int rootlessGlobalOffsetY;
+extern int xqGlobalOffsetX;
+extern int xqGlobalOffsetY;
 
 /* The minimum number of pixels for which to use the accelerated CopyWindow. */
-extern unsigned int rootless_CopyWindow_threshold;
+extern unsigned int xqCopyWindowThreshold;
 
 /* Gravity for window contents during resizing */
 enum rl_gravity_enum {
@@ -116,7 +116,7 @@ enum rl_gravity_enum {
  * Create a new frame.
  *  The frame is created unmapped.
  *
- *  pFrame      RootlessWindowPtr for this frame should be completely
+ *  pFrame      xqWindowPtr for this frame should be completely
  *              initialized before calling except for pFrame->wid, which
  *              is set by this function.
  *  pScreen     Screen on which to place the new frame
@@ -125,7 +125,7 @@ enum rl_gravity_enum {
  *              unshaped frames.
  */
 Bool
-xqFrameCreate(RootlessWindowPtr pFrame, ScreenPtr pScreen, int newX, int newY, RegionPtr pNewShape);
+xqFrameCreate(xqWindowPtr pFrame, ScreenPtr pScreen, int newX, int newY, RegionPtr pNewShape);
 
 /*
  * Destroy a frame.
@@ -252,7 +252,7 @@ xqFrameDamageRects(xp_window_id wid, int nrects, const BoxRec * rects, int shift
  *  oldWin      Previous window wrapped by this frame
  */
 void
-xqFrameSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin);
+xqFrameSwitchWindow(xqWindowPtr pFrame, WindowPtr oldWin);
 
 /*
  * Check if window should be reordered.
@@ -265,7 +265,7 @@ xqFrameSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin);
  *  pFrame      Frame to reorder
  */
 Bool
-xqFrameDoReorderWindow(RootlessWindowPtr pFrame);
+xqFrameDoReorderWindow(xqWindowPtr pFrame);
 
 /*
  * Copy area in frame to another part of frame.
@@ -287,14 +287,14 @@ xqFrameUpdateColormap(xp_window_id wid, ScreenPtr pScreen);
 /*
  * Initialize rootless mode on the given screen.
  */
-Bool RootlessInit(ScreenPtr pScreen);
+Bool xqRootlessInit(ScreenPtr pScreen);
 
 /*
  * Return the frame ID for the physical window displaying the given window.
  *
  *  create      If true and the window has no frame, attempt to create one
  */
-xp_window_id RootlessFrameForWindow(WindowPtr pWin, Bool create);
+xp_window_id xqFrameForWindow(WindowPtr pWin, Bool create);
 
 /*
  * Return the top-level parent of a window.
@@ -306,69 +306,69 @@ WindowPtr TopLevelParent(WindowPtr pWindow);
 /*
  * Prepare a window for direct access to its backing buffer.
  */
-void RootlessStartDrawing(WindowPtr pWindow);
+void xqStartDrawing(WindowPtr pWindow);
 
 /*
  * Finish drawing to a window's backing buffer.
  *
  *  flush       If true, damaged areas are flushed to the screen.
  */
-void RootlessStopDrawing(WindowPtr pWindow, Bool flush);
+void xqStopDrawing(WindowPtr pWindow, Bool flush);
 
 /*
  * Allocate a new screen pixmap.
  *  miCreateScreenResources does not do this properly with a null
  *  framebuffer pointer.
  */
-void RootlessUpdateScreenPixmap(ScreenPtr pScreen);
+void xqUpdateScreenPixmap(ScreenPtr pScreen);
 
 /*
  * Reposition all windows on a screen to their correct positions.
  */
-void RootlessRepositionWindows(ScreenPtr pScreen);
+void xqRepositionWindows(ScreenPtr pScreen);
 
 /*
  * Move all windows on a screen to their correct positions, and keep their stacking order.
  */
-void RootlessMoveWindows(ScreenPtr pScreen);
+void xqMoveWindows(ScreenPtr pScreen);
 
 /*
  * Bring all windows to the front of the native stack
  */
-void RootlessOrderAllWindows(Bool include_unhitable);
+void xqOrderAllWindows(Bool include_unhitable);
 
 // Debug output, or not.
-#ifdef ROOTLESSDEBUG
+#ifdef XQ_DEBUG
 #define RL_DEBUG_MSG ErrorF
 #else
 #define RL_DEBUG_MSG(a, ...)
 #endif
 
 // Global variables
-extern DevPrivateKeyRec rootlessGCPrivateKeyRec;
+extern DevPrivateKeyRec xqGCPrivateKeyRec;
 
-#define rootlessGCPrivateKey (&rootlessGCPrivateKeyRec)
+#define xqGCPrivateKey (&xqGCPrivateKeyRec)
 
-extern DevPrivateKeyRec rootlessScreenPrivateKeyRec;
+extern DevPrivateKeyRec xqScreenPrivateKeyRec;
 
-#define rootlessScreenPrivateKey (&rootlessScreenPrivateKeyRec)
+#define xqScreenPrivateKey (&xqScreenPrivateKeyRec)
 
-extern DevPrivateKeyRec rootlessWindowPrivateKeyRec;
+extern DevPrivateKeyRec xqWindowPrivateKeyRec;
 
-#define rootlessWindowPrivateKey (&rootlessWindowPrivateKeyRec)
+#define xqWindowPrivateKey (&xqWindowPrivateKeyRec)
 
-extern DevPrivateKeyRec rootlessWindowOldPixmapPrivateKeyRec;
+extern DevPrivateKeyRec xqWindowOldPixmapPrivateKeyRec;
 
-#define rootlessWindowOldPixmapPrivateKey (&rootlessWindowOldPixmapPrivateKeyRec)
+#define xqWindowOldPixmapPrivateKey (&xqWindowOldPixmapPrivateKeyRec)
 
-// RootlessGCRec: private per-gc data
+// xqGCRec: private per-gc data
 typedef struct {
     const GCFuncs *originalFuncs;
     const GCOps *originalOps;
-} RootlessGCRec;
+} xqGCRec;
 
-// RootlessScreenRec: per-screen private data
-typedef struct _RootlessScreenRec {
+// xqScreenRec: per-screen private data
+typedef struct _xqScreenRec {
     // Wrapped screen functions
     CreateScreenResourcesProcPtr CreateScreenResources;
     CloseScreenProcPtr CloseScreen;
@@ -416,7 +416,7 @@ typedef struct _RootlessScreenRec {
     unsigned int redisplay_queued:1;
     unsigned int redisplay_expired:1;
     unsigned int colormap_changed:1;
-} RootlessScreenRec, *RootlessScreenPtr;
+} xqScreenRec, *xqScreenPtr;
 
 // "Definition of the Porting Layer for the X11 Sample Server" says
 // unwrap and rewrap of screen functions is unnecessary, but
@@ -427,21 +427,21 @@ typedef struct _RootlessScreenRec {
 
 #define SCREEN_WRAP(screen, fn) \
     SCREENREC(screen)->fn = screen->fn; \
-    screen->fn = Rootless##fn
+    screen->fn = xq##fn
 
 // Accessors for screen and window privates
 
-#define SCREENREC(pScreen) ((RootlessScreenRec *) \
-    dixLookupPrivate(&(pScreen)->devPrivates, rootlessScreenPrivateKey))
+#define SCREENREC(pScreen) ((xqScreenRec *) \
+    dixLookupPrivate(&(pScreen)->devPrivates, xqScreenPrivateKey))
 
 #define SETSCREENREC(pScreen, v) \
-    dixSetPrivate(&(pScreen)->devPrivates, rootlessScreenPrivateKey, v)
+    dixSetPrivate(&(pScreen)->devPrivates, xqScreenPrivateKey, v)
 
-#define WINREC(pWin) ((RootlessWindowRec *) \
-    dixLookupPrivate(&(pWin)->devPrivates, rootlessWindowPrivateKey))
+#define WINREC(pWin) ((xqWindowRec *) \
+    dixLookupPrivate(&(pWin)->devPrivates, xqWindowPrivateKey))
 
 #define SETWINREC(pWin, v) \
-    dixSetPrivate(&(pWin)->devPrivates, rootlessWindowPrivateKey, v)
+    dixSetPrivate(&(pWin)->devPrivates, xqWindowPrivateKey, v)
 
 // Call a rootless implementation function.
 // Many rootless implementation functions are allowed to be NULL.
@@ -484,7 +484,7 @@ typedef struct _RootlessScreenRec {
 // SetWinSize or SetBorderSize which clip a window against its
 // parents, including the root.
 
-extern RegionRec rootlessHugeRoot;
+extern RegionRec xqHugeRoot;
 
 #define HUGE_ROOT(pWin)                         \
     do {                                        \
@@ -492,7 +492,7 @@ extern RegionRec rootlessHugeRoot;
         while (_w->parent)                       \
             _w = _w->parent;                      \
         saveRoot = _w->winSize;                  \
-        _w->winSize = rootlessHugeRoot;          \
+        _w->winSize = xqHugeRoot;          \
     } while (0)
 
 #define NORMAL_ROOT(pWin)                       \
@@ -529,90 +529,90 @@ extern RegionRec rootlessHugeRoot;
 Bool IsFramedWindow(WindowPtr pWin);
 
 // TRUE if this window draws into the screen pixmap rather than into a frame.
-Bool RootlessWindowIsScreenBacked(WindowPtr pWin);
+Bool xqWindowIsScreenBacked(WindowPtr pWin);
 
 // Store the screen pixmap's extent.  FALSE if there is none, or it is empty.
-Bool RootlessGetScreenPixmapBox(ScreenPtr pScreen, BoxPtr pBox);
+Bool xqGetScreenPixmapBox(ScreenPtr pScreen, BoxPtr pBox);
 
 // Restrict a region to the screen pixmap if the window draws into it.
-void RootlessBoundRegionToScreenPixmap(WindowPtr pWin, RegionPtr pRegion);
+void xqBoundRegionToScreenPixmap(WindowPtr pWin, RegionPtr pRegion);
 
 // Bound the root's clips to the screen pixmap if the root has no frame.
-void RootlessBoundRootClips(ScreenPtr pScreen);
+void xqBoundRootClips(ScreenPtr pScreen);
 
 // Routines that cause regions to get redrawn.
 // DamageRegion and DamageRect are in global coordinates.
 // DamageBox is in window-local coordinates.
-void RootlessDamageRegion(WindowPtr pWindow, RegionPtr pRegion);
-void RootlessDamageRect(WindowPtr pWindow, int x, int y, int w, int h);
-void RootlessDamageBox(WindowPtr pWindow, BoxPtr pBox);
-void RootlessRedisplay(WindowPtr pWindow);
-void RootlessRedisplayScreen(ScreenPtr pScreen);
-void RootlessFlushPendingResize(RootlessWindowRec *winRec);
+void xqDamageRegion(WindowPtr pWindow, RegionPtr pRegion);
+void xqDamageRect(WindowPtr pWindow, int x, int y, int w, int h);
+void xqDamageBox(WindowPtr pWindow, BoxPtr pBox);
+void xqRedisplay(WindowPtr pWindow);
+void xqRedisplayScreen(ScreenPtr pScreen);
+void xqFlushPendingResize(xqWindowRec *winRec);
 
-// As RootlessStopDrawing, but for a frame named directly. Does not process is_reorder_pending. winRec must not be NULL.
-void RootlessStopDrawingFrame(RootlessWindowPtr winRec, Bool flush);
+// As xqStopDrawing, but for a frame named directly. Does not process is_reorder_pending. winRec must not be NULL.
+void xqStopDrawingFrame(xqWindowPtr winRec, Bool flush);
 
 // Give pWin and its descendants back the pixmaps they had before winRec's frame started drawing.
 // For a subtree that left the frame's window tree while the frame was drawing.
-void RootlessRestoreSubtreePixmaps(WindowPtr pWin, RootlessWindowPtr winRec);
+void xqRestoreSubtreePixmaps(WindowPtr pWin, xqWindowPtr winRec);
 
-void RootlessQueueRedisplay(ScreenPtr pScreen);
+void xqQueueRedisplay(ScreenPtr pScreen);
 
 /* Return the colormap currently installed on the given screen. */
-ColormapPtr RootlessGetColormap(ScreenPtr pScreen);
+ColormapPtr xqGetColormap(ScreenPtr pScreen);
 
 /* Convert colormap to ARGB. */
-Bool RootlessResolveColormap(ScreenPtr pScreen, int first_color,
-                             int n_colors, uint32_t * colors);
+Bool xqResolveColormap(ScreenPtr pScreen, int first_color,
+                       int n_colors, uint32_t * colors);
 
-void RootlessFlushWindowColormap(WindowPtr pWin);
-void RootlessFlushScreenColormaps(ScreenPtr pScreen);
+void xqFlushWindowColormap(WindowPtr pWin);
+void xqFlushScreenColormaps(ScreenPtr pScreen);
 
 // Move a window to its proper location on the screen.
-void RootlessRepositionWindow(WindowPtr pWin);
+void xqRepositionWindow(WindowPtr pWin);
 
 // Move the frame of a window to its proper location on the screen, without restacking it.
-void RootlessMoveWindowFrame(WindowPtr pWin);
+void xqMoveWindowFrame(WindowPtr pWin);
 
 // Move the window to its correct place in the physical stacking order.
-void RootlessReorderWindow(WindowPtr pWin);
+void xqReorderWindow(WindowPtr pWin);
 
-void RootlessScreenExpose(ScreenPtr pScreen);
-void RootlessHideAllWindows(void);
-void RootlessShowAllWindows(void);
-void RootlessUpdateRooted(Bool state);
+void xqScreenExpose(ScreenPtr pScreen);
+void xqHideAllWindows(void);
+void xqShowAllWindows(void);
+void xqUpdateRooted(Bool state);
 
-void RootlessEnableRoot(ScreenPtr pScreen);
-void RootlessDisableRoot(ScreenPtr pScreen);
+void xqEnableRoot(ScreenPtr pScreen);
+void xqDisableRoot(ScreenPtr pScreen);
 
-void RootlessSetPixmapOfAncestors(WindowPtr pWin);
+void xqSetPixmapOfAncestors(WindowPtr pWin);
 
-unsigned long RootlessWID(WindowPtr pWindow);
+unsigned long xqWindowID(WindowPtr pWindow);
 
-Bool RootlessCreateWindow(WindowPtr pWin);
-Bool RootlessDestroyWindow(WindowPtr pWin);
+Bool xqCreateWindow(WindowPtr pWin);
+Bool xqDestroyWindow(WindowPtr pWin);
 
-void RootlessSetShape(WindowPtr pWin, int kind);
+void xqSetShape(WindowPtr pWin, int kind);
 
-Bool RootlessChangeWindowAttributes(WindowPtr pWin, unsigned long vmask);
-Bool RootlessPositionWindow(WindowPtr pWin, int x, int y);
-Bool RootlessRealizeWindow(WindowPtr pWin);
-Bool RootlessUnrealizeWindow(WindowPtr pWin);
-void RootlessRestackWindow(WindowPtr pWin, WindowPtr pOldNextSib);
-void RootlessCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg,
-                        RegionPtr prgnSrc);
-void RootlessPaintWindow(WindowPtr pWin, RegionPtr prgn, int what);
-void RootlessMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib,
-                        VTKind kind);
-void RootlessResizeWindow(WindowPtr pWin, int x, int y, unsigned int w,
-                          unsigned int h, WindowPtr pSib);
-void RootlessReparentWindow(WindowPtr pWin, WindowPtr pPriorParent);
-void RootlessChangeBorderWidth(WindowPtr pWin, unsigned int width);
+Bool xqChangeWindowAttributes(WindowPtr pWin, unsigned long vmask);
+Bool xqPositionWindow(WindowPtr pWin, int x, int y);
+Bool xqRealizeWindow(WindowPtr pWin);
+Bool xqUnrealizeWindow(WindowPtr pWin);
+void xqRestackWindow(WindowPtr pWin, WindowPtr pOldNextSib);
+void xqCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg,
+                  RegionPtr prgnSrc);
+void xqPaintWindow(WindowPtr pWin, RegionPtr prgn, int what);
+void xqMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib,
+                  VTKind kind);
+void xqResizeWindow(WindowPtr pWin, int x, int y, unsigned int w,
+                    unsigned int h, WindowPtr pSib);
+void xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent);
+void xqChangeBorderWidth(WindowPtr pWin, unsigned int width);
 
 #ifdef __APPLE__
-void RootlessNativeWindowMoved(WindowPtr pWin);
-void RootlessNativeWindowStateChanged(WindowPtr pWin, unsigned int state);
+void xqNativeWindowMoved(WindowPtr pWin);
+void xqNativeWindowStateChanged(WindowPtr pWin, unsigned int state);
 #endif
 
-#endif                          /* _ROOTLESS_H */
+#endif                          /* _XQ_ROOTLESS_H */

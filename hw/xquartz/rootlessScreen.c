@@ -57,10 +57,10 @@
  * padding it may freely zero.  The compositor needs this byte to be 0xFF
  * (opaque).  Temporarily upgrading the destination format from 'x' to 'a'
  * prevents pixman from optimizing away the alpha channel, paralleling how
- * ROOTLESS_PROTECT_ALPHA prevents fb from doing the same for GC ops.
+ * XQ_PROTECT_ALPHA prevents fb from doing the same for GC ops.
  */
 
-#if ROOTLESS_PROTECT_ALPHA
+#if XQ_PROTECT_ALPHA
 #define RL_RENDER_SAVE_FORMAT(pict)                              \
     CARD32 _saved_format = (pict)->format;                       \
     if ((pict)->pDrawable->type == DRAWABLE_WINDOW &&            \
@@ -75,18 +75,18 @@
 #define RL_RENDER_RESTORE_FORMAT(pict)
 #endif
 
-extern int RootlessMiValidateTree(WindowPtr pRoot, WindowPtr pChild,
-                                  VTKind kind);
-extern Bool RootlessCreateGC(GCPtr pGC);
+extern int xqMiValidateTree(WindowPtr pRoot, WindowPtr pChild,
+                            VTKind kind);
+extern Bool xqCreateGC(GCPtr pGC);
 
 // Initialize globals
-DevPrivateKeyRec rootlessGCPrivateKeyRec;
-DevPrivateKeyRec rootlessScreenPrivateKeyRec;
-DevPrivateKeyRec rootlessWindowPrivateKeyRec;
-DevPrivateKeyRec rootlessWindowOldPixmapPrivateKeyRec;
+DevPrivateKeyRec xqGCPrivateKeyRec;
+DevPrivateKeyRec xqScreenPrivateKeyRec;
+DevPrivateKeyRec xqWindowPrivateKeyRec;
+DevPrivateKeyRec xqWindowOldPixmapPrivateKeyRec;
 
 /*
- * RootlessUpdateScreenPixmap
+ * xqUpdateScreenPixmap
  *  miCreateScreenResources does not like a null framebuffer pointer,
  *  it leaves the screen pixmap with an uninitialized data pointer.
  *  Thus, rootless implementations typically set the framebuffer width
@@ -95,9 +95,9 @@ DevPrivateKeyRec rootlessWindowOldPixmapPrivateKeyRec;
  *  the screen pixmap to be valid (e.g. CopyArea from the root window).
  */
 void
-RootlessUpdateScreenPixmap(ScreenPtr pScreen)
+xqUpdateScreenPixmap(ScreenPtr pScreen)
 {
-    RootlessScreenRec *s = SCREENREC(pScreen);
+    xqScreenRec *s = SCREENREC(pScreen);
     PixmapPtr pPix;
     unsigned int rowbytes;
 
@@ -120,7 +120,7 @@ RootlessUpdateScreenPixmap(ScreenPtr pScreen)
         void *data = malloc(rowbytes);
 
         if (data == NULL) {
-            RootlessBoundRootClips(pScreen);
+            xqBoundRootClips(pScreen);
             return;
         }
 
@@ -132,7 +132,7 @@ RootlessUpdateScreenPixmap(ScreenPtr pScreen)
     }
 
     if (s->pixmap_data == NULL) {
-        RootlessBoundRootClips(pScreen);
+        xqBoundRootClips(pScreen);
         return;
     }
 
@@ -156,12 +156,12 @@ RootlessUpdateScreenPixmap(ScreenPtr pScreen)
 }
 
 /*
- * RootlessCreateScreenResources
+ * xqCreateScreenResources
  *  Rootless implementations typically set a null framebuffer pointer, which
  *  causes problems with miCreateScreenResources. We fix things up here.
  */
 static Bool
-RootlessCreateScreenResources(ScreenPtr pScreen)
+xqCreateScreenResources(ScreenPtr pScreen)
 {
     Bool ret = TRUE;
 
@@ -177,15 +177,15 @@ RootlessCreateScreenResources(ScreenPtr pScreen)
 
     /* Make sure we have a valid screen pixmap. */
 
-    RootlessUpdateScreenPixmap(pScreen);
+    xqUpdateScreenPixmap(pScreen);
 
     return ret;
 }
 
 static Bool
-RootlessCloseScreen(ScreenPtr pScreen)
+xqCloseScreen(ScreenPtr pScreen)
 {
-    RootlessScreenRec *s;
+    xqScreenRec *s;
 
     s = SCREENREC(pScreen);
 
@@ -203,15 +203,15 @@ RootlessCloseScreen(ScreenPtr pScreen)
 }
 
 /*
- * RootlessGetRootImage
+ * xqGetRootImage
  *  The root window has no backing store of its own, so its pixmap holds no
  *  screen contents.  Build the image from the top-level frames, bottom to top.
  *  Call with the screen's GetImage unwrapped.
  */
 static void
-RootlessGetRootImage(ScreenPtr pScreen, int sx, int sy, int w, int h,
-                     unsigned int format, unsigned long planeMask,
-                     char *pdstLine)
+xqGetRootImage(ScreenPtr pScreen, int sx, int sy, int w, int h,
+               unsigned int format, unsigned long planeMask,
+               char *pdstLine)
 {
     WindowPtr root = pScreen->root;
     WindowPtr win;
@@ -244,7 +244,7 @@ RootlessGetRootImage(ScreenPtr pScreen, int sx, int sy, int w, int h,
     }
 
     for (win = root->lastChild; win != NULL; win = win->prevSib) {
-        RootlessWindowRec *winRec = WINREC(win);
+        xqWindowRec *winRec = WINREC(win);
         int x0, y0, x1, y1;
 
         if (winRec == NULL || !win->mapped)
@@ -257,7 +257,7 @@ RootlessGetRootImage(ScreenPtr pScreen, int sx, int sy, int w, int h,
         if (x0 >= x1 || y0 >= y1)
             continue;
 
-        RootlessStartDrawing(win);
+        xqStartDrawing(win);
         (*gc->ops->CopyArea) (&win->drawable, &scratch->drawable, gc,
                               x0 - win->drawable.x, y0 - win->drawable.y,
                               x1 - x0, y1 - y0, x0 - sx, y0 - sy);
@@ -271,8 +271,8 @@ RootlessGetRootImage(ScreenPtr pScreen, int sx, int sy, int w, int h,
 }
 
 static void
-RootlessGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
-                 unsigned int format, unsigned long planeMask, char *pdstLine)
+xqGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
+           unsigned int format, unsigned long planeMask, char *pdstLine)
 {
     ScreenPtr pScreen = pDrawable->pScreen;
 
@@ -280,22 +280,22 @@ RootlessGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
 
     if (pDrawable->type == DRAWABLE_WINDOW &&
         pDrawable == &pScreen->root->drawable) {
-        RootlessRedisplayScreen(pScreen);
-        RootlessGetRootImage(pScreen, sx, sy, w, h, format, planeMask,
-                             pdstLine);
+        xqRedisplayScreen(pScreen);
+        xqGetRootImage(pScreen, sx, sy, w, h, format, planeMask,
+                       pdstLine);
         goto out;
     }
 
     if (pDrawable->type == DRAWABLE_WINDOW) {
         int x0, y0, x1, y1;
-        RootlessWindowRec *winRec;
+        xqWindowRec *winRec;
 
         // Many apps use GetImage to sync with the visible frame buffer
         // FIXME: entire screen or just window or all screens?
-        RootlessRedisplayScreen(pScreen);
+        xqRedisplayScreen(pScreen);
 
         // RedisplayScreen stops drawing, so we need to start it again
-        RootlessStartDrawing((WindowPtr) pDrawable);
+        xqStartDrawing((WindowPtr) pDrawable);
 
         /* Check that we have some place to read from. */
         winRec = WINREC(TopLevelParent((WindowPtr) pDrawable));
@@ -333,21 +333,21 @@ RootlessGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
 }
 
 /*
- * RootlessSourceValidate
+ * xqSourceValidate
  *  CopyArea and CopyPlane use a GC tied to the destination drawable.
  *  StartDrawing/StopDrawing wrappers won't be called if source is
  *  a visible window but the destination isn't. So, we call StartDrawing
  *  here and leave StopDrawing for the block handler.
  */
 static void
-RootlessSourceValidate(DrawablePtr pDrawable, int x, int y, int w, int h,
-                       unsigned int subWindowMode)
+xqSourceValidate(DrawablePtr pDrawable, int x, int y, int w, int h,
+                 unsigned int subWindowMode)
 {
     SCREEN_UNWRAP(pDrawable->pScreen, SourceValidate);
     if (pDrawable->type == DRAWABLE_WINDOW) {
         WindowPtr pWin = (WindowPtr) pDrawable;
 
-        RootlessStartDrawing(pWin);
+        xqStartDrawing(pWin);
     }
     pDrawable->pScreen->SourceValidate(pDrawable, x, y, w, h,
                                        subWindowMode);
@@ -355,9 +355,9 @@ RootlessSourceValidate(DrawablePtr pDrawable, int x, int y, int w, int h,
 }
 
 static void
-RootlessComposite(CARD8 op, PicturePtr pSrc, PicturePtr pMask, PicturePtr pDst,
-                  INT16 xSrc, INT16 ySrc, INT16 xMask, INT16 yMask,
-                  INT16 xDst, INT16 yDst, CARD16 width, CARD16 height)
+xqComposite(CARD8 op, PicturePtr pSrc, PicturePtr pMask, PicturePtr pDst,
+            INT16 xSrc, INT16 ySrc, INT16 xMask, INT16 yMask,
+            INT16 xDst, INT16 yDst, CARD16 width, CARD16 height)
 {
     ScreenPtr pScreen = pDst->pDrawable->pScreen;
     PictureScreenPtr ps = GetPictureScreen(pScreen);
@@ -377,11 +377,11 @@ RootlessComposite(CARD8 op, PicturePtr pSrc, PicturePtr pMask, PicturePtr pDst,
     ps->Composite = SCREENREC(pScreen)->Composite;
 
     if (srcWin && IsFramedWindow(srcWin))
-        RootlessStartDrawing(srcWin);
+        xqStartDrawing(srcWin);
     if (maskWin && IsFramedWindow(maskWin))
-        RootlessStartDrawing(maskWin);
+        xqStartDrawing(maskWin);
     if (dstWin && IsFramedWindow(dstWin))
-        RootlessStartDrawing(dstWin);
+        xqStartDrawing(dstWin);
 
     RL_RENDER_SAVE_FORMAT(pDst);
     ps->Composite(op, pSrc, pMask, pDst,
@@ -389,17 +389,17 @@ RootlessComposite(CARD8 op, PicturePtr pSrc, PicturePtr pMask, PicturePtr pDst,
     RL_RENDER_RESTORE_FORMAT(pDst);
 
     if (dstWin && IsFramedWindow(dstWin)) {
-        RootlessDamageRect(dstWin, xDst, yDst, width, height);
+        xqDamageRect(dstWin, xDst, yDst, width, height);
     }
 
-    ps->Composite = RootlessComposite;
+    ps->Composite = xqComposite;
     // SCREEN_WRAP(ps, Composite);
 }
 
 static void
-RootlessGlyphs(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
-               PictFormatPtr maskFormat, INT16 xSrc, INT16 ySrc,
-               int nlist, GlyphListPtr list, GlyphPtr * glyphs)
+xqGlyphs(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
+         PictFormatPtr maskFormat, INT16 xSrc, INT16 ySrc,
+         int nlist, GlyphListPtr list, GlyphPtr * glyphs)
 {
     ScreenPtr pScreen = pDst->pDrawable->pScreen;
     PictureScreenPtr ps = GetPictureScreen(pScreen);
@@ -414,16 +414,16 @@ RootlessGlyphs(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
         (WindowPtr) pDst->pDrawable : NULL;
 
     if (srcWin && IsFramedWindow(srcWin))
-        RootlessStartDrawing(srcWin);
+        xqStartDrawing(srcWin);
     if (dstWin && IsFramedWindow(dstWin))
-        RootlessStartDrawing(dstWin);
+        xqStartDrawing(dstWin);
 
     //SCREEN_UNWRAP(ps, Glyphs);
     ps->Glyphs = SCREENREC(pScreen)->Glyphs;
     RL_RENDER_SAVE_FORMAT(pDst);
     ps->Glyphs(op, pSrc, pDst, maskFormat, xSrc, ySrc, nlist, list, glyphs);
     RL_RENDER_RESTORE_FORMAT(pDst);
-    ps->Glyphs = RootlessGlyphs;
+    ps->Glyphs = xqGlyphs;
     //SCREEN_WRAP(ps, Glyphs);
 
     if (dstWin && IsFramedWindow(dstWin)) {
@@ -471,12 +471,12 @@ RootlessGlyphs(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
                     y += glyph->info.yOff;
                 }
 
-                /* RootlessDamageBox expects global (screen) coordinates */
+                /* xqDamageBox expects global (screen) coordinates */
                 box.x1 += dstWin->drawable.x;
                 box.y1 += dstWin->drawable.y;
                 box.x2 += dstWin->drawable.x;
                 box.y2 += dstWin->drawable.y;
-                RootlessDamageBox(dstWin, &box);
+                xqDamageBox(dstWin, &box);
             }
             list++;
         }
@@ -484,9 +484,9 @@ RootlessGlyphs(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
 }
 
 static void
-RootlessTrapezoids(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
-                   PictFormatPtr maskFormat, INT16 xSrc, INT16 ySrc,
-                   int ntrap, xTrapezoid *traps)
+xqTrapezoids(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
+             PictFormatPtr maskFormat, INT16 xSrc, INT16 ySrc,
+             int ntrap, xTrapezoid *traps)
 {
     ScreenPtr pScreen = pDst->pDrawable->pScreen;
     PictureScreenPtr ps = GetPictureScreen(pScreen);
@@ -500,9 +500,9 @@ RootlessTrapezoids(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
     ps->Trapezoids = SCREENREC(pScreen)->Trapezoids;
 
     if (srcWin && IsFramedWindow(srcWin))
-        RootlessStartDrawing(srcWin);
+        xqStartDrawing(srcWin);
     if (dstWin && IsFramedWindow(dstWin))
-        RootlessStartDrawing(dstWin);
+        xqStartDrawing(dstWin);
 
     RL_RENDER_SAVE_FORMAT(pDst);
     ps->Trapezoids(op, pSrc, pDst, maskFormat, xSrc, ySrc, ntrap, traps);
@@ -518,17 +518,17 @@ RootlessTrapezoids(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
             box.y1 += dstWin->drawable.y;
             box.x2 += dstWin->drawable.x;
             box.y2 += dstWin->drawable.y;
-            RootlessDamageBox(dstWin, &box);
+            xqDamageBox(dstWin, &box);
         }
     }
 
-    ps->Trapezoids = RootlessTrapezoids;
+    ps->Trapezoids = xqTrapezoids;
 }
 
 static void
-RootlessTriangles(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
-                  PictFormatPtr maskFormat, INT16 xSrc, INT16 ySrc,
-                  int ntri, xTriangle *tris)
+xqTriangles(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
+            PictFormatPtr maskFormat, INT16 xSrc, INT16 ySrc,
+            int ntri, xTriangle *tris)
 {
     ScreenPtr pScreen = pDst->pDrawable->pScreen;
     PictureScreenPtr ps = GetPictureScreen(pScreen);
@@ -542,9 +542,9 @@ RootlessTriangles(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
     ps->Triangles = SCREENREC(pScreen)->Triangles;
 
     if (srcWin && IsFramedWindow(srcWin))
-        RootlessStartDrawing(srcWin);
+        xqStartDrawing(srcWin);
     if (dstWin && IsFramedWindow(dstWin))
-        RootlessStartDrawing(dstWin);
+        xqStartDrawing(dstWin);
 
     RL_RENDER_SAVE_FORMAT(pDst);
     ps->Triangles(op, pSrc, pDst, maskFormat, xSrc, ySrc, ntri, tris);
@@ -560,16 +560,16 @@ RootlessTriangles(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
             box.y1 += dstWin->drawable.y;
             box.x2 += dstWin->drawable.x;
             box.y2 += dstWin->drawable.y;
-            RootlessDamageBox(dstWin, &box);
+            xqDamageBox(dstWin, &box);
         }
     }
 
-    ps->Triangles = RootlessTriangles;
+    ps->Triangles = xqTriangles;
 }
 
 static void
-RootlessCompositeRects(CARD8 op, PicturePtr pDst, xRenderColor *color,
-                       int nRect, xRectangle *rects)
+xqCompositeRects(CARD8 op, PicturePtr pDst, xRenderColor *color,
+                 int nRect, xRectangle *rects)
 {
     ScreenPtr pScreen = pDst->pDrawable->pScreen;
     PictureScreenPtr ps = GetPictureScreen(pScreen);
@@ -581,7 +581,7 @@ RootlessCompositeRects(CARD8 op, PicturePtr pDst, xRenderColor *color,
     ps->CompositeRects = SCREENREC(pScreen)->CompositeRects;
 
     if (dstWin && IsFramedWindow(dstWin))
-        RootlessStartDrawing(dstWin);
+        xqStartDrawing(dstWin);
 
     RL_RENDER_SAVE_FORMAT(pDst);
     ps->CompositeRects(op, pDst, color, nRect, rects);
@@ -609,24 +609,24 @@ RootlessCompositeRects(CARD8 op, PicturePtr pDst, xRenderColor *color,
         }
 
         if (box.x1 < box.x2 && box.y1 < box.y2) {
-            RootlessDamageRect(dstWin,
-                               box.x1, box.y1,
-                               box.x2 - box.x1, box.y2 - box.y1);
+            xqDamageRect(dstWin,
+                         box.x1, box.y1,
+                         box.x2 - box.x1, box.y2 - box.y1);
         }
     }
 
-    ps->CompositeRects = RootlessCompositeRects;
+    ps->CompositeRects = xqCompositeRects;
 }
 
 /*
- * RootlessValidateTree
+ * xqValidateTree
  *  ValidateTree is modified in two ways:
  *   - top-level windows don't clip each other
  *   - windows aren't clipped against root.
  *  These only matter when validating from the root.
  */
 static int
-RootlessValidateTree(WindowPtr pParent, WindowPtr pChild, VTKind kind)
+xqValidateTree(WindowPtr pParent, WindowPtr pChild, VTKind kind)
 {
     int result;
     RegionRec saveRoot;
@@ -638,7 +638,7 @@ RootlessValidateTree(WindowPtr pParent, WindowPtr pChild, VTKind kind)
     // Use our custom version to validate from root
     if (IsRoot(pParent)) {
         RL_DEBUG_MSG("custom ");
-        result = RootlessMiValidateTree(pParent, pChild, kind);
+        result = xqMiValidateTree(pParent, pChild, kind);
     }
     else {
         HUGE_ROOT(pParent);
@@ -653,13 +653,13 @@ RootlessValidateTree(WindowPtr pParent, WindowPtr pChild, VTKind kind)
 }
 
 /*
- * RootlessMarkOverlappedWindows
+ * xqMarkOverlappedWindows
  *  MarkOverlappedWindows is modified to ignore overlapping
  *  top-level windows.
  */
 static Bool
-RootlessMarkOverlappedWindows(WindowPtr pWin, WindowPtr pFirst,
-                              WindowPtr *ppLayerWin)
+xqMarkOverlappedWindows(WindowPtr pWin, WindowPtr pFirst,
+                        WindowPtr *ppLayerWin)
 {
     RegionRec saveRoot;
     Bool result;
@@ -750,31 +750,31 @@ expose_1(WindowPtr pWin)
 }
 
 void
-RootlessScreenExpose(ScreenPtr pScreen)
+xqScreenExpose(ScreenPtr pScreen)
 {
     expose_1(pScreen->root);
 }
 
 ColormapPtr
-RootlessGetColormap(ScreenPtr pScreen)
+xqGetColormap(ScreenPtr pScreen)
 {
-    RootlessScreenRec *s = SCREENREC(pScreen);
+    xqScreenRec *s = SCREENREC(pScreen);
 
     return s->colormap;
 }
 
 static void
-RootlessInstallColormap(ColormapPtr pMap)
+xqInstallColormap(ColormapPtr pMap)
 {
     ScreenPtr pScreen = pMap->pScreen;
-    RootlessScreenRec *s = SCREENREC(pScreen);
+    xqScreenRec *s = SCREENREC(pScreen);
 
     SCREEN_UNWRAP(pScreen, InstallColormap);
 
     if (s->colormap != pMap) {
         s->colormap = pMap;
         s->colormap_changed = TRUE;
-        RootlessQueueRedisplay(pScreen);
+        xqQueueRedisplay(pScreen);
     }
 
     pScreen->InstallColormap(pMap);
@@ -783,10 +783,10 @@ RootlessInstallColormap(ColormapPtr pMap)
 }
 
 static void
-RootlessUninstallColormap(ColormapPtr pMap)
+xqUninstallColormap(ColormapPtr pMap)
 {
     ScreenPtr pScreen = pMap->pScreen;
-    RootlessScreenRec *s = SCREENREC(pScreen);
+    xqScreenRec *s = SCREENREC(pScreen);
 
     SCREEN_UNWRAP(pScreen, UninstallColormap);
 
@@ -799,16 +799,16 @@ RootlessUninstallColormap(ColormapPtr pMap)
 }
 
 static void
-RootlessStoreColors(ColormapPtr pMap, int ndef, xColorItem * pdef)
+xqStoreColors(ColormapPtr pMap, int ndef, xColorItem * pdef)
 {
     ScreenPtr pScreen = pMap->pScreen;
-    RootlessScreenRec *s = SCREENREC(pScreen);
+    xqScreenRec *s = SCREENREC(pScreen);
 
     SCREEN_UNWRAP(pScreen, StoreColors);
 
     if (s->colormap == pMap && ndef > 0) {
         s->colormap_changed = TRUE;
-        RootlessQueueRedisplay(pScreen);
+        xqQueueRedisplay(pScreen);
     }
 
     pScreen->StoreColors(pMap, ndef, pdef);
@@ -817,9 +817,9 @@ RootlessStoreColors(ColormapPtr pMap, int ndef, xColorItem * pdef)
 }
 
 static CARD32
-RootlessRedisplayCallback(OsTimerPtr timer, CARD32 time, void *arg)
+xqRedisplayCallback(OsTimerPtr timer, CARD32 time, void *arg)
 {
-    RootlessScreenRec *screenRec = arg;
+    xqScreenRec *screenRec = arg;
 
     if (!screenRec->redisplay_queued) {
         /* No update needed. Stop the timer. */
@@ -836,18 +836,18 @@ RootlessRedisplayCallback(OsTimerPtr timer, CARD32 time, void *arg)
     /* Reinstall the timer immediately, so we get as close to our
        redisplay interval as possible. */
 
-    return ROOTLESS_REDISPLAY_DELAY;
+    return XQ_REDISPLAY_DELAY;
 }
 
 /*
- * RootlessQueueRedisplay
+ * xqQueueRedisplay
  *  Queue a redisplay after a timer delay to ensure we do not redisplay
  *  too frequently.
  */
 void
-RootlessQueueRedisplay(ScreenPtr pScreen)
+xqQueueRedisplay(ScreenPtr pScreen)
 {
-    RootlessScreenRec *screenRec = SCREENREC(pScreen);
+    xqScreenRec *screenRec = SCREENREC(pScreen);
 
     screenRec->redisplay_queued = TRUE;
 
@@ -855,52 +855,52 @@ RootlessQueueRedisplay(ScreenPtr pScreen)
         return;
 
     screenRec->redisplay_timer = TimerSet(screenRec->redisplay_timer,
-                                          0, ROOTLESS_REDISPLAY_DELAY,
-                                          RootlessRedisplayCallback, screenRec);
+                                          0, XQ_REDISPLAY_DELAY,
+                                          xqRedisplayCallback, screenRec);
     screenRec->redisplay_timer_set = TRUE;
 }
 
 /*
- * RootlessBlockHandler
+ * xqBlockHandler
  *  If the redisplay timer has expired, flush drawing before blocking
  *  on select().
  */
 static void
-RootlessBlockHandler(void *pbdata, void *ptimeout)
+xqBlockHandler(void *pbdata, void *ptimeout)
 {
     ScreenPtr pScreen = pbdata;
-    RootlessScreenRec *screenRec = SCREENREC(pScreen);
+    xqScreenRec *screenRec = SCREENREC(pScreen);
 
     if (screenRec->redisplay_expired) {
         screenRec->redisplay_expired = FALSE;
 
-        RootlessRedisplayScreen(pScreen);
+        xqRedisplayScreen(pScreen);
     }
 }
 
 static void
-RootlessWakeupHandler(void *data, int result)
+xqWakeupHandler(void *data, int result)
 {
     // nothing here
 }
 
 static Bool
-RootlessAllocatePrivates(ScreenPtr pScreen)
+xqAllocatePrivates(ScreenPtr pScreen)
 {
-    RootlessScreenRec *s;
+    xqScreenRec *s;
 
     if (!dixRegisterPrivateKey
-        (&rootlessGCPrivateKeyRec, PRIVATE_GC, sizeof(RootlessGCRec)))
+        (&xqGCPrivateKeyRec, PRIVATE_GC, sizeof(xqGCRec)))
         return FALSE;
-    if (!dixRegisterPrivateKey(&rootlessScreenPrivateKeyRec, PRIVATE_SCREEN, 0))
+    if (!dixRegisterPrivateKey(&xqScreenPrivateKeyRec, PRIVATE_SCREEN, 0))
         return FALSE;
-    if (!dixRegisterPrivateKey(&rootlessWindowPrivateKeyRec, PRIVATE_WINDOW, 0))
+    if (!dixRegisterPrivateKey(&xqWindowPrivateKeyRec, PRIVATE_WINDOW, 0))
         return FALSE;
     if (!dixRegisterPrivateKey
-        (&rootlessWindowOldPixmapPrivateKeyRec, PRIVATE_WINDOW, 0))
+        (&xqWindowOldPixmapPrivateKeyRec, PRIVATE_WINDOW, 0))
         return FALSE;
 
-    s = malloc(sizeof(RootlessScreenRec));
+    s = malloc(sizeof(xqScreenRec));
     if (!s)
         return FALSE;
     SETSCREENREC(pScreen, s);
@@ -915,9 +915,9 @@ RootlessAllocatePrivates(ScreenPtr pScreen)
 }
 
 static void
-RootlessWrap(ScreenPtr pScreen)
+xqWrapScreen(ScreenPtr pScreen)
 {
-    RootlessScreenRec *s = SCREENREC(pScreen);
+    xqScreenRec *s = SCREENREC(pScreen);
 
 #define WRAP(a) \
     if (pScreen->a) { \
@@ -926,7 +926,7 @@ RootlessWrap(ScreenPtr pScreen)
         RL_DEBUG_MSG("null screen fn " #a "\n"); \
         s->a = NULL; \
     } \
-    pScreen->a = Rootless##a
+    pScreen->a = xq##a
 
     WRAP(CreateScreenResources);
     WRAP(CloseScreen);
@@ -959,15 +959,15 @@ RootlessWrap(ScreenPtr pScreen)
         PictureScreenPtr ps = GetPictureScreen(pScreen);
 
         s->Composite = ps->Composite;
-        ps->Composite = RootlessComposite;
+        ps->Composite = xqComposite;
         s->Glyphs = ps->Glyphs;
-        ps->Glyphs = RootlessGlyphs;
+        ps->Glyphs = xqGlyphs;
         s->Trapezoids = ps->Trapezoids;
-        ps->Trapezoids = RootlessTrapezoids;
+        ps->Trapezoids = xqTrapezoids;
         s->Triangles = ps->Triangles;
-        ps->Triangles = RootlessTriangles;
+        ps->Triangles = xqTriangles;
         s->CompositeRects = ps->CompositeRects;
-        ps->CompositeRects = RootlessCompositeRects;
+        ps->CompositeRects = xqCompositeRects;
     }
 
     // WRAP(ClearToBackground); fixme put this back? useful for shaped wins?
@@ -976,16 +976,16 @@ RootlessWrap(ScreenPtr pScreen)
 }
 
 /*
- * RootlessInit
+ * xqRootlessInit
  *  Called by the rootless implementation to initialize the rootless layer.
  *  Rootless wraps lots of stuff and needs a bunch of devPrivates.
  */
 Bool
-RootlessInit(ScreenPtr pScreen)
+xqRootlessInit(ScreenPtr pScreen)
 {
-    RootlessScreenRec *s;
+    xqScreenRec *s;
 
-    if (!RootlessAllocatePrivates(pScreen))
+    if (!xqAllocatePrivates(pScreen))
         return FALSE;
 
     s = SCREENREC(pScreen);
@@ -993,10 +993,10 @@ RootlessInit(ScreenPtr pScreen)
     s->colormap = NULL;
     s->redisplay_expired = FALSE;
 
-    RootlessWrap(pScreen);
+    xqWrapScreen(pScreen);
 
-    if (!RegisterBlockAndWakeupHandlers(RootlessBlockHandler,
-                                        RootlessWakeupHandler,
+    if (!RegisterBlockAndWakeupHandlers(xqBlockHandler,
+                                        xqWakeupHandler,
                                         (void *) pScreen)) {
         return FALSE;
     }
@@ -1005,16 +1005,16 @@ RootlessInit(ScreenPtr pScreen)
 }
 
 void
-RootlessUpdateRooted(Bool state)
+xqUpdateRooted(Bool state)
 {
     int i;
 
     if (!state) {
         for (i = 0; i < screenInfo.numScreens; i++)
-            RootlessDisableRoot(screenInfo.screens[i]);
+            xqDisableRoot(screenInfo.screens[i]);
     }
     else {
         for (i = 0; i < screenInfo.numScreens; i++)
-            RootlessEnableRoot(screenInfo.screens[i]);
+            xqEnableRoot(screenInfo.screens[i]);
     }
 }

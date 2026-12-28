@@ -342,7 +342,7 @@ xqSetWindowLevel(WindowPtr pWin, int level)
 {
     xp_window_id wid;
     xp_window_changes wc;
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
 
     // AppleWMNumWindowLevels is allowed, but is only set by the server
     // for the root window.
@@ -350,11 +350,11 @@ xqSetWindowLevel(WindowPtr pWin, int level)
         return BadValue;
     }
 
-    wid = RootlessFrameForWindow(pWin, TRUE);
+    wid = xqFrameForWindow(pWin, TRUE);
     if (wid == 0)
         return BadWindow;
 
-    RootlessStopDrawing(pWin, FALSE);
+    xqStopDrawing(pWin, FALSE);
     winRec = WINREC(pWin);
 
     if (!winRec)
@@ -382,13 +382,13 @@ xqAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
     xp_window_id child_wid, parent_wid;
     xp_window_changes wc;
 
-    child_wid = RootlessFrameForWindow(pWinChild, TRUE);
+    child_wid = xqFrameForWindow(pWinChild, TRUE);
     if (child_wid == 0)
         return BadWindow;
 
     if (pWinParent) {
         parent_wid =
-            RootlessFrameForWindow(pWinParent, TRUE);
+            xqFrameForWindow(pWinParent, TRUE);
         if (parent_wid == 0)
             return BadWindow;
     }
@@ -398,7 +398,7 @@ xqAttachTransient(WindowPtr pWinChild, WindowPtr pWinParent)
 
     wc.transient_for = parent_wid;
 
-    RootlessStopDrawing(pWinChild, FALSE);
+    xqStopDrawing(pWinChild, FALSE);
 
     if (xp_configure_window(child_wid, XP_ATTACH_TRANSIENT,
                             &wc) != Success) {
@@ -437,7 +437,7 @@ xqFrameDraw(WindowPtr pWin,
     xp_window_id wid;
     xp_error err;
 
-    wid = RootlessFrameForWindow(pWin, FALSE);
+    wid = xqFrameForWindow(pWin, FALSE);
     if (wid == 0)
         return BadWindow;
 
@@ -445,7 +445,7 @@ xqFrameDraw(WindowPtr pWin,
      * our own drawing when it runs.  Otherwise Xplugin re-enters the backing lock on an already-locked window, which
      * remaps the backing store out from under whichever of the two writers loses the race.
      */
-    RootlessStopDrawing(pWin, FALSE);
+    xqStopDrawing(pWin, FALSE);
 
     /* Without WITH_ICON, or when libXplugin cannot draw an icon, draw the X11 logo. A NULL ICON_ARGB draws no icon. */
 #if XPLUGIN_VERSION >= 8

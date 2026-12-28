@@ -50,101 +50,101 @@
 #include "rootless.h"
 
 // GC functions
-static void RootlessValidateGC(GCPtr pGC, unsigned long changes,
-                               DrawablePtr pDrawable);
-static void RootlessChangeGC(GCPtr pGC, unsigned long mask);
-static void RootlessCopyGC(GCPtr pGCSrc, unsigned long mask, GCPtr pGCDst);
-static void RootlessDestroyGC(GCPtr pGC);
-static void RootlessChangeClip(GCPtr pGC, int type, void *pvalue, int nrects);
-static void RootlessDestroyClip(GCPtr pGC);
-static void RootlessCopyClip(GCPtr pgcDst, GCPtr pgcSrc);
+static void xqValidateGC(GCPtr pGC, unsigned long changes,
+                         DrawablePtr pDrawable);
+static void xqChangeGC(GCPtr pGC, unsigned long mask);
+static void xqCopyGC(GCPtr pGCSrc, unsigned long mask, GCPtr pGCDst);
+static void xqDestroyGC(GCPtr pGC);
+static void xqChangeClip(GCPtr pGC, int type, void *pvalue, int nrects);
+static void xqDestroyClip(GCPtr pGC);
+static void xqCopyClip(GCPtr pgcDst, GCPtr pgcSrc);
 
-Bool RootlessCreateGC(GCPtr pGC);
+Bool xqCreateGC(GCPtr pGC);
 
-GCFuncs rootlessGCFuncs = {
-    RootlessValidateGC,
-    RootlessChangeGC,
-    RootlessCopyGC,
-    RootlessDestroyGC,
-    RootlessChangeClip,
-    RootlessDestroyClip,
-    RootlessCopyClip,
+GCFuncs xqGCFuncs = {
+    xqValidateGC,
+    xqChangeGC,
+    xqCopyGC,
+    xqDestroyGC,
+    xqChangeClip,
+    xqDestroyClip,
+    xqCopyClip,
 };
 
 // GC operations
-static void RootlessFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
-                              DDXPointPtr pptInit, int *pwidthInit, int sorted);
-static void RootlessSetSpans(DrawablePtr dst, GCPtr pGC, char *pSrc,
-                             DDXPointPtr pptInit, int *pwidthInit,
-                             int nspans, int sorted);
-static void RootlessPutImage(DrawablePtr dst, GCPtr pGC,
-                             int depth, int x, int y, int w, int h,
-                             int leftPad, int format, char *pBits);
-static RegionPtr RootlessCopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
-                                  int srcx, int srcy, int w, int h,
-                                  int dstx, int dsty);
-static RegionPtr RootlessCopyPlane(DrawablePtr pSrc, DrawablePtr dst,
-                                   GCPtr pGC, int srcx, int srcy,
-                                   int w, int h, int dstx, int dsty,
-                                   unsigned long plane);
-static void RootlessPolyPoint(DrawablePtr dst, GCPtr pGC,
-                              int mode, int npt, DDXPointPtr pptInit);
-static void RootlessPolylines(DrawablePtr dst, GCPtr pGC,
-                              int mode, int npt, DDXPointPtr pptInit);
-static void RootlessPolySegment(DrawablePtr dst, GCPtr pGC,
-                                int nseg, xSegment * pSeg);
-static void RootlessPolyRectangle(DrawablePtr dst, GCPtr pGC,
-                                  int nRects, xRectangle *pRects);
-static void RootlessPolyArc(DrawablePtr dst, GCPtr pGC, int narcs,
-                            xArc * parcs);
-static void RootlessFillPolygon(DrawablePtr dst, GCPtr pGC, int shape, int mode,
-                                int count, DDXPointPtr pptInit);
-static void RootlessPolyFillRect(DrawablePtr dst, GCPtr pGC, int nRectsInit,
-                                 xRectangle *pRectsInit);
-static void RootlessPolyFillArc(DrawablePtr dst, GCPtr pGC, int narcsInit,
-                                xArc * parcsInit);
-static int RootlessPolyText8(DrawablePtr dst, GCPtr pGC, int x, int y,
-                             int count, char *chars);
-static int RootlessPolyText16(DrawablePtr dst, GCPtr pGC, int x, int y,
-                              int count, unsigned short *chars);
-static void RootlessImageText8(DrawablePtr dst, GCPtr pGC, int x, int y,
-                               int count, char *chars);
-static void RootlessImageText16(DrawablePtr dst, GCPtr pGC, int x, int y,
-                                int count, unsigned short *chars);
-static void RootlessImageGlyphBlt(DrawablePtr dst, GCPtr pGC, int x, int y,
-                                  unsigned int nglyphInit,
-                                  CharInfoPtr * ppciInit, void *unused);
-static void RootlessPolyGlyphBlt(DrawablePtr dst, GCPtr pGC, int x, int y,
-                                 unsigned int nglyph, CharInfoPtr * ppci,
-                                 void *pglyphBase);
-static void RootlessPushPixels(GCPtr pGC, PixmapPtr pBitMap, DrawablePtr dst,
-                               int dx, int dy, int xOrg, int yOrg);
+static void xqFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
+                        DDXPointPtr pptInit, int *pwidthInit, int sorted);
+static void xqSetSpans(DrawablePtr dst, GCPtr pGC, char *pSrc,
+                       DDXPointPtr pptInit, int *pwidthInit,
+                       int nspans, int sorted);
+static void xqPutImage(DrawablePtr dst, GCPtr pGC,
+                       int depth, int x, int y, int w, int h,
+                       int leftPad, int format, char *pBits);
+static RegionPtr xqCopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
+                            int srcx, int srcy, int w, int h,
+                            int dstx, int dsty);
+static RegionPtr xqCopyPlane(DrawablePtr pSrc, DrawablePtr dst,
+                             GCPtr pGC, int srcx, int srcy,
+                             int w, int h, int dstx, int dsty,
+                             unsigned long plane);
+static void xqPolyPoint(DrawablePtr dst, GCPtr pGC,
+                        int mode, int npt, DDXPointPtr pptInit);
+static void xqPolylines(DrawablePtr dst, GCPtr pGC,
+                        int mode, int npt, DDXPointPtr pptInit);
+static void xqPolySegment(DrawablePtr dst, GCPtr pGC,
+                          int nseg, xSegment * pSeg);
+static void xqPolyRectangle(DrawablePtr dst, GCPtr pGC,
+                            int nRects, xRectangle *pRects);
+static void xqPolyArc(DrawablePtr dst, GCPtr pGC, int narcs,
+                      xArc * parcs);
+static void xqFillPolygon(DrawablePtr dst, GCPtr pGC, int shape, int mode,
+                          int count, DDXPointPtr pptInit);
+static void xqPolyFillRect(DrawablePtr dst, GCPtr pGC, int nRectsInit,
+                           xRectangle *pRectsInit);
+static void xqPolyFillArc(DrawablePtr dst, GCPtr pGC, int narcsInit,
+                          xArc * parcsInit);
+static int xqPolyText8(DrawablePtr dst, GCPtr pGC, int x, int y,
+                       int count, char *chars);
+static int xqPolyText16(DrawablePtr dst, GCPtr pGC, int x, int y,
+                        int count, unsigned short *chars);
+static void xqImageText8(DrawablePtr dst, GCPtr pGC, int x, int y,
+                         int count, char *chars);
+static void xqImageText16(DrawablePtr dst, GCPtr pGC, int x, int y,
+                          int count, unsigned short *chars);
+static void xqImageGlyphBlt(DrawablePtr dst, GCPtr pGC, int x, int y,
+                            unsigned int nglyphInit,
+                            CharInfoPtr * ppciInit, void *unused);
+static void xqPolyGlyphBlt(DrawablePtr dst, GCPtr pGC, int x, int y,
+                           unsigned int nglyph, CharInfoPtr * ppci,
+                           void *pglyphBase);
+static void xqPushPixels(GCPtr pGC, PixmapPtr pBitMap, DrawablePtr dst,
+                         int dx, int dy, int xOrg, int yOrg);
 
-static GCOps rootlessGCOps = {
-    RootlessFillSpans,
-    RootlessSetSpans,
-    RootlessPutImage,
-    RootlessCopyArea,
-    RootlessCopyPlane,
-    RootlessPolyPoint,
-    RootlessPolylines,
-    RootlessPolySegment,
-    RootlessPolyRectangle,
-    RootlessPolyArc,
-    RootlessFillPolygon,
-    RootlessPolyFillRect,
-    RootlessPolyFillArc,
-    RootlessPolyText8,
-    RootlessPolyText16,
-    RootlessImageText8,
-    RootlessImageText16,
-    RootlessImageGlyphBlt,
-    RootlessPolyGlyphBlt,
-    RootlessPushPixels
+static GCOps xqGCOps = {
+    xqFillSpans,
+    xqSetSpans,
+    xqPutImage,
+    xqCopyArea,
+    xqCopyPlane,
+    xqPolyPoint,
+    xqPolylines,
+    xqPolySegment,
+    xqPolyRectangle,
+    xqPolyArc,
+    xqFillPolygon,
+    xqPolyFillRect,
+    xqPolyFillArc,
+    xqPolyText8,
+    xqPolyText16,
+    xqImageText8,
+    xqImageText16,
+    xqImageGlyphBlt,
+    xqPolyGlyphBlt,
+    xqPushPixels
 };
 
 /*
-   If ROOTLESS_PROTECT_ALPHA is set, we have to make sure that the alpha
+   If XQ_PROTECT_ALPHA is set, we have to make sure that the alpha
    channel of the on screen windows is always opaque. fb makes this harder
    than it would otherwise be by noticing that a planemask of 0x00ffffff
    includes all bits when depth==24, and so it "optimizes" the planemask to
@@ -206,7 +206,7 @@ static GCOps rootlessGCOps = {
 
 #define GC_UNSET_PM(pGC, pDraw)						\
     do {								\
-        unsigned int mask = RootlessAlphaMask ((pDraw)->bitsPerPixel);	\
+        unsigned int mask = xqAlphaMask ((pDraw)->bitsPerPixel);	\
         if (((pGC)->planemask & mask) != mask) {			\
             unsigned int depth = (pDraw)->depth;			\
             (pGC)->fgPixel |= mask;					\
@@ -228,11 +228,11 @@ static GCOps rootlessGCOps = {
         }								\
     } while(0)
 
-static RootlessWindowRec *
+static xqWindowRec *
 canAccelBlit(DrawablePtr pDraw, GCPtr pGC)
 {
     WindowPtr pTop;
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
     unsigned int pm;
 
     if (pGC->alu != GXcopy)
@@ -241,7 +241,7 @@ canAccelBlit(DrawablePtr pDraw, GCPtr pGC)
     if (pDraw->type != DRAWABLE_WINDOW)
         return NULL;
 
-    pm = ~RootlessAlphaMask(pDraw->bitsPerPixel);
+    pm = ~xqAlphaMask(pDraw->bitsPerPixel);
     if ((pGC->planemask & pm) != pm)
         return NULL;
 
@@ -256,7 +256,7 @@ canAccelBlit(DrawablePtr pDraw, GCPtr pGC)
     return winRec;
 }
 
-static inline RootlessWindowRec *
+static inline xqWindowRec *
 canAccelFill(DrawablePtr pDraw, GCPtr pGC)
 {
     if (pGC->fillStyle != FillSolid)
@@ -269,21 +269,21 @@ canAccelFill(DrawablePtr pDraw, GCPtr pGC)
  * Screen function to create a graphics context
  */
 Bool
-RootlessCreateGC(GCPtr pGC)
+xqCreateGC(GCPtr pGC)
 {
-    RootlessGCRec *gcrec;
-    RootlessScreenRec *s;
+    xqGCRec *gcrec;
+    xqScreenRec *s;
     Bool result;
 
     SCREEN_UNWRAP(pGC->pScreen, CreateGC);
     s = SCREENREC(pGC->pScreen);
     result = s->CreateGC(pGC);
 
-    gcrec = (RootlessGCRec *)
-        dixLookupPrivate(&pGC->devPrivates, rootlessGCPrivateKey);
+    gcrec = (xqGCRec *)
+        dixLookupPrivate(&pGC->devPrivates, xqGCPrivateKey);
     gcrec->originalOps = NULL;  // don't wrap ops yet
     gcrec->originalFuncs = pGC->funcs;
-    pGC->funcs = &rootlessGCFuncs;
+    pGC->funcs = &xqGCFuncs;
 
     SCREEN_WRAP(pGC->pScreen, CreateGC);
     return result;
@@ -300,8 +300,8 @@ RootlessCreateGC(GCPtr pGC)
 // GCFUNC_UNRAP assumes funcs have been wrapped and
 // does not assume ops have been wrapped
 #define GCFUNC_UNWRAP(pGC) \
-    RootlessGCRec *gcrec = (RootlessGCRec *) \
-	dixLookupPrivate(&(pGC)->devPrivates, rootlessGCPrivateKey); \
+    xqGCRec *gcrec = (xqGCRec *) \
+	dixLookupPrivate(&(pGC)->devPrivates, xqGCPrivateKey); \
     (pGC)->funcs = gcrec->originalFuncs; \
     if (gcrec->originalOps) { \
         (pGC)->ops = gcrec->originalOps; \
@@ -309,25 +309,25 @@ RootlessCreateGC(GCPtr pGC)
 
 #define GCFUNC_WRAP(pGC) \
     gcrec->originalFuncs = (pGC)->funcs; \
-    (pGC)->funcs = &rootlessGCFuncs; \
+    (pGC)->funcs = &xqGCFuncs; \
     if (gcrec->originalOps) { \
         gcrec->originalOps = (pGC)->ops; \
-        (pGC)->ops = &rootlessGCOps; \
+        (pGC)->ops = &xqGCOps; \
 }
 
 /*
  * Empty clip for the paths that must draw nothing and cannot allocate. With freeCompClip FALSE, mi replaces it and does
  * not write through it or free it.
  */
-static RegionRec rootlessEmptyClip = { {0, 0, 0, 0}, &RegionEmptyData };
+static RegionRec xqEmptyClip = { {0, 0, 0, 0}, &RegionEmptyData };
 
 /*
- * RootlessInstallCompositeClip
+ * xqInstallCompositeClip
  *  Give pGC a composite clip that it owns. Do not modify the old one in place: with no client clip, it is the window's
  *  own clipList.
  */
 static void
-RootlessInstallCompositeClip(GCPtr pGC, RegionPtr pNewClip)
+xqInstallCompositeClip(GCPtr pGC, RegionPtr pNewClip)
 {
     if (pGC->freeCompClip)
         RegionDestroy(pGC->pCompositeClip);
@@ -337,42 +337,42 @@ RootlessInstallCompositeClip(GCPtr pGC, RegionPtr pNewClip)
 }
 
 /*
- * RootlessCloseCompositeClip
+ * xqCloseCompositeClip
  *  Reduce pGC's composite clip to nothing, without allocating.
  */
 static void
-RootlessCloseCompositeClip(GCPtr pGC)
+xqCloseCompositeClip(GCPtr pGC)
 {
     if (pGC->freeCompClip)
         RegionDestroy(pGC->pCompositeClip);
 
-    pGC->pCompositeClip = &rootlessEmptyClip;
+    pGC->pCompositeClip = &xqEmptyClip;
     pGC->freeCompClip = FALSE;
 }
 
 /*
- * RootlessClampCompositeClip
- *  Bound the composite clip of a window that draws into the screen pixmap. RootlessMiValidateTree() and
- *  RootlessBoundRootClips() bound the window clips. This clamp is a second guard on each ValidateGC through rootless.
+ * xqClampCompositeClip
+ *  Bound the composite clip of a window that draws into the screen pixmap. xqMiValidateTree() and
+ *  xqBoundRootClips() bound the window clips. This clamp is a second guard on each ValidateGC through rootless.
  */
 static void
-RootlessClampCompositeClip(GCPtr pGC, WindowPtr pWin)
+xqClampCompositeClip(GCPtr pGC, WindowPtr pWin)
 {
     RegionPtr pClip = pGC->pCompositeClip;
     RegionPtr pNewClip;
     BoxPtr pExtents;
     BoxRec box;
 
-    if (pClip == NULL || !RootlessWindowIsScreenBacked(pWin))
+    if (pClip == NULL || !xqWindowIsScreenBacked(pWin))
         return;
 
     /* A nil region's extents say nothing about what it covers. */
     if (RegionNil(pClip))
         return;
 
-    if (!RootlessGetScreenPixmapBox(pWin->drawable.pScreen, &box)) {
+    if (!xqGetScreenPixmapBox(pWin->drawable.pScreen, &box)) {
         /* Nothing to bound against, so draw nothing. */
-        RootlessCloseCompositeClip(pGC);
+        xqCloseCompositeClip(pGC);
         return;
     }
 
@@ -390,35 +390,35 @@ RootlessClampCompositeClip(GCPtr pGC, WindowPtr pWin)
     pNewClip = RegionCreate(&box, 1);
     if (RegionNar(pNewClip)) {
         RegionDestroy(pNewClip);
-        RootlessCloseCompositeClip(pGC);
+        xqCloseCompositeClip(pGC);
         return;
     }
 
     RegionIntersect(pNewClip, pNewClip, pClip);
-    RootlessInstallCompositeClip(pGC, pNewClip);
+    xqInstallCompositeClip(pGC, pNewClip);
 }
 
 static void
-RootlessValidateGC(GCPtr pGC, unsigned long changes, DrawablePtr pDrawable)
+xqValidateGC(GCPtr pGC, unsigned long changes, DrawablePtr pDrawable)
 {
     GCFUNC_UNWRAP(pGC);
 
     gcrec->originalOps = NULL;
 
     if (pDrawable->type == DRAWABLE_WINDOW) {
-#ifdef ROOTLESS_PROTECT_ALPHA
+#ifdef XQ_PROTECT_ALPHA
         unsigned int depth = pDrawable->depth;
 
         // We force a planemask so fb doesn't overwrite the alpha channel.
         // Left to its own devices, fb will optimize away the planemask.
         pDrawable->depth = pDrawable->bitsPerPixel;
-        pGC->planemask &= ~RootlessAlphaMask(pDrawable->bitsPerPixel);
+        pGC->planemask &= ~xqAlphaMask(pDrawable->bitsPerPixel);
         VALIDATE_GC(pGC, changes | GCPlaneMask, pDrawable);
         pDrawable->depth = depth;
 #else
         VALIDATE_GC(pGC, changes, pDrawable);
 #endif
-        RootlessClampCompositeClip(pGC, (WindowPtr) pDrawable);
+        xqClampCompositeClip(pGC, (WindowPtr) pDrawable);
     }
     else {
         pGC->funcs->ValidateGC(pGC, changes, pDrawable);
@@ -428,7 +428,7 @@ RootlessValidateGC(GCPtr pGC, unsigned long changes, DrawablePtr pDrawable)
 }
 
 static void
-RootlessChangeGC(GCPtr pGC, unsigned long mask)
+xqChangeGC(GCPtr pGC, unsigned long mask)
 {
     GCFUNC_UNWRAP(pGC);
     pGC->funcs->ChangeGC(pGC, mask);
@@ -436,7 +436,7 @@ RootlessChangeGC(GCPtr pGC, unsigned long mask)
 }
 
 static void
-RootlessCopyGC(GCPtr pGCSrc, unsigned long mask, GCPtr pGCDst)
+xqCopyGC(GCPtr pGCSrc, unsigned long mask, GCPtr pGCDst)
 {
     GCFUNC_UNWRAP(pGCDst);
     pGCDst->funcs->CopyGC(pGCSrc, mask, pGCDst);
@@ -444,7 +444,7 @@ RootlessCopyGC(GCPtr pGCSrc, unsigned long mask, GCPtr pGCDst)
 }
 
 static void
-RootlessDestroyGC(GCPtr pGC)
+xqDestroyGC(GCPtr pGC)
 {
     GCFUNC_UNWRAP(pGC);
     pGC->funcs->DestroyGC(pGC);
@@ -452,7 +452,7 @@ RootlessDestroyGC(GCPtr pGC)
 }
 
 static void
-RootlessChangeClip(GCPtr pGC, int type, void *pvalue, int nrects)
+xqChangeClip(GCPtr pGC, int type, void *pvalue, int nrects)
 {
     GCFUNC_UNWRAP(pGC);
     pGC->funcs->ChangeClip(pGC, type, pvalue, nrects);
@@ -460,7 +460,7 @@ RootlessChangeClip(GCPtr pGC, int type, void *pvalue, int nrects)
 }
 
 static void
-RootlessDestroyClip(GCPtr pGC)
+xqDestroyClip(GCPtr pGC)
 {
     GCFUNC_UNWRAP(pGC);
     pGC->funcs->DestroyClip(pGC);
@@ -468,7 +468,7 @@ RootlessDestroyClip(GCPtr pGC)
 }
 
 static void
-RootlessCopyClip(GCPtr pgcDst, GCPtr pgcSrc)
+xqCopyClip(GCPtr pgcDst, GCPtr pgcSrc)
 {
     GCFUNC_UNWRAP(pgcDst);
     pgcDst->funcs->CopyClip(pgcDst, pgcSrc);
@@ -485,8 +485,8 @@ RootlessCopyClip(GCPtr pgcDst, GCPtr pgcSrc)
 
 // assumes both funcs and ops are wrapped
 #define GCOP_UNWRAP(pGC) \
-    RootlessGCRec *gcrec = (RootlessGCRec *) \
-        dixLookupPrivate(&(pGC)->devPrivates, rootlessGCPrivateKey); \
+    xqGCRec *gcrec = (xqGCRec *) \
+        dixLookupPrivate(&(pGC)->devPrivates, xqGCPrivateKey); \
     const GCFuncs *saveFuncs = pGC->funcs; \
     (pGC)->funcs = gcrec->originalFuncs; \
     (pGC)->ops = gcrec->originalOps;
@@ -494,11 +494,11 @@ RootlessCopyClip(GCPtr pgcDst, GCPtr pgcSrc)
 #define GCOP_WRAP(pGC) \
     gcrec->originalOps = (pGC)->ops; \
     (pGC)->funcs = saveFuncs; \
-    (pGC)->ops = &rootlessGCOps;
+    (pGC)->ops = &xqGCOps;
 
 static void
-RootlessFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
-                  DDXPointPtr pptInit, int *pwidthInit, int sorted)
+xqFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
+            DDXPointPtr pptInit, int *pwidthInit, int sorted)
 {
     GC_SAVE(pGC);
     GCOP_UNWRAP(pGC);
@@ -532,7 +532,7 @@ RootlessFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
 
         box.y2++;
 
-        RootlessStartDrawing((WindowPtr) dst);
+        xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
             GC_UNSET_PM(pGC, dst);
@@ -542,7 +542,7 @@ RootlessFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
 
         TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
 
     GC_RESTORE(pGC, dst);
@@ -551,8 +551,8 @@ RootlessFillSpans(DrawablePtr dst, GCPtr pGC, int nInit,
 }
 
 static void
-RootlessSetSpans(DrawablePtr dst, GCPtr pGC, char *pSrc,
-                 DDXPointPtr pptInit, int *pwidthInit, int nspans, int sorted)
+xqSetSpans(DrawablePtr dst, GCPtr pGC, char *pSrc,
+           DDXPointPtr pptInit, int *pwidthInit, int nspans, int sorted)
 {
     GCOP_UNWRAP(pGC);
     RL_DEBUG_MSG("set spans start ");
@@ -585,28 +585,28 @@ RootlessSetSpans(DrawablePtr dst, GCPtr pGC, char *pSrc,
 
         box.y2++;
 
-        RootlessStartDrawing((WindowPtr) dst);
+        xqStartDrawing((WindowPtr) dst);
         pGC->ops->SetSpans(dst, pGC, pSrc, pptInit, pwidthInit, nspans, sorted);
 
         TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
     GCOP_WRAP(pGC);
     RL_DEBUG_MSG("set spans end\n");
 }
 
 static void
-RootlessPutImage(DrawablePtr dst, GCPtr pGC,
-                 int depth, int x, int y, int w, int h,
-                 int leftPad, int format, char *pBits)
+xqPutImage(DrawablePtr dst, GCPtr pGC,
+           int depth, int x, int y, int w, int h,
+           int leftPad, int format, char *pBits)
 {
     BoxRec box;
 
     GCOP_UNWRAP(pGC);
     RL_DEBUG_MSG("put image start ");
 
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     pGC->ops->PutImage(dst, pGC, depth, x, y, w, h, leftPad, format, pBits);
 
     box.x1 = x + dst->x;
@@ -616,7 +616,7 @@ RootlessPutImage(DrawablePtr dst, GCPtr pGC,
 
     TRIM_BOX(box, pGC);
     if (BOX_NOT_EMPTY(box))
-        RootlessDamageBox((WindowPtr) dst, &box);
+        xqDamageBox((WindowPtr) dst, &box);
 
     GCOP_WRAP(pGC);
     RL_DEBUG_MSG("put image end\n");
@@ -624,8 +624,8 @@ RootlessPutImage(DrawablePtr dst, GCPtr pGC,
 
 /* changed area is *dest* rect */
 static RegionPtr
-RootlessCopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
-                 int srcx, int srcy, int w, int h, int dstx, int dsty)
+xqCopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
+           int srcx, int srcy, int w, int h, int dstx, int dsty)
 {
     RegionPtr result;
     BoxRec box;
@@ -644,9 +644,9 @@ RootlessCopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
             GC_UNSET_PM(pGC, dst);
         }
 
-        RootlessStartDrawing((WindowPtr) pSrc);
+        xqStartDrawing((WindowPtr) pSrc);
     }
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     result = pGC->ops->CopyArea(pSrc, dst, pGC, srcx, srcy, w, h, dstx, dsty);
 
     box.x1 = dstx + dst->x;
@@ -656,7 +656,7 @@ RootlessCopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
 
     TRIM_BOX(box, pGC);
     if (BOX_NOT_EMPTY(box))
-        RootlessDamageBox((WindowPtr) dst, &box);
+        xqDamageBox((WindowPtr) dst, &box);
 
     GC_RESTORE(pGC, dst);
     GCOP_WRAP(pGC);
@@ -666,9 +666,9 @@ RootlessCopyArea(DrawablePtr pSrc, DrawablePtr dst, GCPtr pGC,
 
 /* changed area is *dest* rect */
 static RegionPtr
-RootlessCopyPlane(DrawablePtr pSrc, DrawablePtr dst,
-                  GCPtr pGC, int srcx, int srcy,
-                  int w, int h, int dstx, int dsty, unsigned long plane)
+xqCopyPlane(DrawablePtr pSrc, DrawablePtr dst,
+            GCPtr pGC, int srcx, int srcy,
+            int w, int h, int dstx, int dsty, unsigned long plane)
 {
     RegionPtr result;
     BoxRec box;
@@ -678,9 +678,9 @@ RootlessCopyPlane(DrawablePtr pSrc, DrawablePtr dst,
     RL_DEBUG_MSG("copy plane start ");
 
     if (pSrc->type == DRAWABLE_WINDOW && IsFramedWindow((WindowPtr) pSrc)) {
-        RootlessStartDrawing((WindowPtr) pSrc);
+        xqStartDrawing((WindowPtr) pSrc);
     }
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     result = pGC->ops->CopyPlane(pSrc, dst, pGC, srcx, srcy, w, h,
                                  dstx, dsty, plane);
 
@@ -691,7 +691,7 @@ RootlessCopyPlane(DrawablePtr pSrc, DrawablePtr dst,
 
     TRIM_BOX(box, pGC);
     if (BOX_NOT_EMPTY(box))
-        RootlessDamageBox((WindowPtr) dst, &box);
+        xqDamageBox((WindowPtr) dst, &box);
 
     GCOP_WRAP(pGC);
     RL_DEBUG_MSG("copy plane end\n");
@@ -702,22 +702,22 @@ RootlessCopyPlane(DrawablePtr pSrc, DrawablePtr dst,
 //  0 = box per point
 //  1 = big box around all points
 //  2 = accumulate point in 20 pixel radius
-#define ROOTLESS_CHANGED_AREA 1
+#define XQ_CHANGED_AREA 1
 #define abs(a) ((a) > 0 ? (a) : -(a))
 
 /* changed area is box around all points */
 static void
-RootlessPolyPoint(DrawablePtr dst, GCPtr pGC,
-                  int mode, int npt, DDXPointPtr pptInit)
+xqPolyPoint(DrawablePtr dst, GCPtr pGC,
+            int mode, int npt, DDXPointPtr pptInit)
 {
     GCOP_UNWRAP(pGC);
     RL_DEBUG_MSG("polypoint start ");
 
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     pGC->ops->PolyPoint(dst, pGC, mode, npt, pptInit);
 
     if (npt > 0) {
-#if ROOTLESS_CHANGED_AREA==0
+#if XQ_CHANGED_AREA==0
         // box per point
         BoxRec box;
 
@@ -729,13 +729,13 @@ RootlessPolyPoint(DrawablePtr dst, GCPtr pGC,
 
             TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
             if (BOX_NOT_EMPTY(box))
-                RootlessDamageBox((WindowPtr) dst, &box);
+                xqDamageBox((WindowPtr) dst, &box);
 
             npt--;
             pptInit++;
         }
 
-#elif ROOTLESS_CHANGED_AREA==1
+#elif XQ_CHANGED_AREA==1
         // one big box
         BoxRec box;
 
@@ -758,9 +758,9 @@ RootlessPolyPoint(DrawablePtr dst, GCPtr pGC,
 
         TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
 
-#elif ROOTLESS_CHANGED_AREA==2
+#elif XQ_CHANGED_AREA==2
         // clever(?) method: accumulate point in 20-pixel radius
         BoxRec box;
         int firstx, firsty;
@@ -774,7 +774,7 @@ RootlessPolyPoint(DrawablePtr dst, GCPtr pGC,
                 box.y2++;
                 TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
                 if (BOX_NOT_EMPTY(box))
-                    RootlessDamageBox((WindowPtr) dst, &box);
+                    xqDamageBox((WindowPtr) dst, &box);
                 box.x2 = box.x1 = firstx = pptInit->x;
                 box.y2 = box.y1 = firsty = pptInit->y;
             }
@@ -793,25 +793,25 @@ RootlessPolyPoint(DrawablePtr dst, GCPtr pGC,
         box.y2++;
         TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
-#endif                          /* ROOTLESS_CHANGED_AREA */
+            xqDamageBox((WindowPtr) dst, &box);
+#endif                          /* XQ_CHANGED_AREA */
     }
 
     GCOP_WRAP(pGC);
     RL_DEBUG_MSG("polypoint end\n");
 }
 
-#undef ROOTLESS_CHANGED_AREA
+#undef XQ_CHANGED_AREA
 
 /* changed area is box around each line */
 static void
-RootlessPolylines(DrawablePtr dst, GCPtr pGC,
-                  int mode, int npt, DDXPointPtr pptInit)
+xqPolylines(DrawablePtr dst, GCPtr pGC,
+            int mode, int npt, DDXPointPtr pptInit)
 {
     GCOP_UNWRAP(pGC);
     RL_DEBUG_MSG("poly lines start ");
 
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     pGC->ops->Polylines(dst, pGC, mode, npt, pptInit);
 
     if (npt > 0) {
@@ -872,7 +872,7 @@ RootlessPolylines(DrawablePtr dst, GCPtr pGC,
 
         TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
 
     GCOP_WRAP(pGC);
@@ -881,12 +881,12 @@ RootlessPolylines(DrawablePtr dst, GCPtr pGC,
 
 /* changed area is box around each line segment */
 static void
-RootlessPolySegment(DrawablePtr dst, GCPtr pGC, int nseg, xSegment * pSeg)
+xqPolySegment(DrawablePtr dst, GCPtr pGC, int nseg, xSegment * pSeg)
 {
     GCOP_UNWRAP(pGC);
     RL_DEBUG_MSG("poly segment start (dst %p)", dst);
 
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     pGC->ops->PolySegment(dst, pGC, nseg, pSeg);
 
     if (nseg > 0) {
@@ -954,7 +954,7 @@ RootlessPolySegment(DrawablePtr dst, GCPtr pGC, int nseg, xSegment * pSeg)
 
         TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
 
     GCOP_WRAP(pGC);
@@ -963,13 +963,13 @@ RootlessPolySegment(DrawablePtr dst, GCPtr pGC, int nseg, xSegment * pSeg)
 
 /* changed area is box around each line (not entire rects) */
 static void
-RootlessPolyRectangle(DrawablePtr dst, GCPtr pGC,
-                      int nRects, xRectangle *pRects)
+xqPolyRectangle(DrawablePtr dst, GCPtr pGC,
+                int nRects, xRectangle *pRects)
 {
     GCOP_UNWRAP(pGC);
     RL_DEBUG_MSG("poly rectangle start ");
 
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     pGC->ops->PolyRectangle(dst, pGC, nRects, pRects);
 
     if (nRects > 0) {
@@ -989,7 +989,7 @@ RootlessPolyRectangle(DrawablePtr dst, GCPtr pGC,
             box.y2 = box.y1 + offset2;
             TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
             if (BOX_NOT_EMPTY(box))
-                RootlessDamageBox((WindowPtr) dst, &box);
+                xqDamageBox((WindowPtr) dst, &box);
 
             box.x1 = pRects->x - offset1;
             box.y1 = pRects->y + offset3;
@@ -997,7 +997,7 @@ RootlessPolyRectangle(DrawablePtr dst, GCPtr pGC,
             box.y2 = box.y1 + pRects->height - offset2;
             TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
             if (BOX_NOT_EMPTY(box))
-                RootlessDamageBox((WindowPtr) dst, &box);
+                xqDamageBox((WindowPtr) dst, &box);
 
             box.x1 = pRects->x + pRects->width - offset1;
             box.y1 = pRects->y + offset3;
@@ -1005,7 +1005,7 @@ RootlessPolyRectangle(DrawablePtr dst, GCPtr pGC,
             box.y2 = box.y1 + pRects->height - offset2;
             TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
             if (BOX_NOT_EMPTY(box))
-                RootlessDamageBox((WindowPtr) dst, &box);
+                xqDamageBox((WindowPtr) dst, &box);
 
             box.x1 = pRects->x - offset1;
             box.y1 = pRects->y + pRects->height - offset1;
@@ -1013,7 +1013,7 @@ RootlessPolyRectangle(DrawablePtr dst, GCPtr pGC,
             box.y2 = box.y1 + offset2;
             TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
             if (BOX_NOT_EMPTY(box))
-                RootlessDamageBox((WindowPtr) dst, &box);
+                xqDamageBox((WindowPtr) dst, &box);
 
             pRects++;
         }
@@ -1025,12 +1025,12 @@ RootlessPolyRectangle(DrawablePtr dst, GCPtr pGC,
 
 /* changed area is box around each arc (assumes all arcs are 360 degrees) */
 static void
-RootlessPolyArc(DrawablePtr dst, GCPtr pGC, int narcs, xArc * parcs)
+xqPolyArc(DrawablePtr dst, GCPtr pGC, int narcs, xArc * parcs)
 {
     GCOP_UNWRAP(pGC);
     RL_DEBUG_MSG("poly arc start ");
 
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     pGC->ops->PolyArc(dst, pGC, narcs, parcs);
 
     if (narcs > 0) {
@@ -1068,7 +1068,7 @@ RootlessPolyArc(DrawablePtr dst, GCPtr pGC, int narcs, xArc * parcs)
 
         TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
 
     GCOP_WRAP(pGC);
@@ -1077,8 +1077,8 @@ RootlessPolyArc(DrawablePtr dst, GCPtr pGC, int narcs, xArc * parcs)
 
 /* changed area is box around each poly */
 static void
-RootlessFillPolygon(DrawablePtr dst, GCPtr pGC,
-                    int shape, int mode, int count, DDXPointPtr pptInit)
+xqFillPolygon(DrawablePtr dst, GCPtr pGC,
+              int shape, int mode, int count, DDXPointPtr pptInit)
 {
     GC_SAVE(pGC);
     GCOP_UNWRAP(pGC);
@@ -1131,7 +1131,7 @@ RootlessFillPolygon(DrawablePtr dst, GCPtr pGC,
         box.x2++;
         box.y2++;
 
-        RootlessStartDrawing((WindowPtr) dst);
+        xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
             GC_UNSET_PM(pGC, dst);
@@ -1141,7 +1141,7 @@ RootlessFillPolygon(DrawablePtr dst, GCPtr pGC,
 
         TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
 
     GC_RESTORE(pGC, dst);
@@ -1151,8 +1151,8 @@ RootlessFillPolygon(DrawablePtr dst, GCPtr pGC,
 
 /* changed area is the rects */
 static void
-RootlessPolyFillRect(DrawablePtr dst, GCPtr pGC,
-                     int nRectsInit, xRectangle *pRectsInit)
+xqPolyFillRect(DrawablePtr dst, GCPtr pGC,
+               int nRectsInit, xRectangle *pRectsInit)
 {
     GC_SAVE(pGC);
     GCOP_UNWRAP(pGC);
@@ -1184,7 +1184,7 @@ RootlessPolyFillRect(DrawablePtr dst, GCPtr pGC,
                 box.y2 = pRects->y + pRects->height;
         }
 
-        RootlessStartDrawing((WindowPtr) dst);
+        xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
             GC_UNSET_PM(pGC, dst);
@@ -1194,7 +1194,7 @@ RootlessPolyFillRect(DrawablePtr dst, GCPtr pGC,
 
         TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
 
     GC_RESTORE(pGC, dst);
@@ -1204,7 +1204,7 @@ RootlessPolyFillRect(DrawablePtr dst, GCPtr pGC,
 
 /* changed area is box around each arc (assuming arcs are all 360 degrees) */
 static void
-RootlessPolyFillArc(DrawablePtr dst, GCPtr pGC, int narcsInit, xArc * parcsInit)
+xqPolyFillArc(DrawablePtr dst, GCPtr pGC, int narcsInit, xArc * parcsInit)
 {
     GC_SAVE(pGC);
     GCOP_UNWRAP(pGC);
@@ -1234,7 +1234,7 @@ RootlessPolyFillArc(DrawablePtr dst, GCPtr pGC, int narcsInit, xArc * parcsInit)
                 box.y2 = parcs->y + parcs->height;
         }
 
-        RootlessStartDrawing((WindowPtr) dst);
+        xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
             GC_UNSET_PM(pGC, dst);
@@ -1244,7 +1244,7 @@ RootlessPolyFillArc(DrawablePtr dst, GCPtr pGC, int narcsInit, xArc * parcsInit)
 
         TRIM_AND_TRANSLATE_BOX(box, dst, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
     else {
         pGC->ops->PolyFillArc(dst, pGC, narcsInit, parcsInit);
@@ -1256,8 +1256,8 @@ RootlessPolyFillArc(DrawablePtr dst, GCPtr pGC, int narcsInit, xArc * parcsInit)
 }
 
 static void
-RootlessImageText8(DrawablePtr dst, GCPtr pGC,
-                   int x, int y, int count, char *chars)
+xqImageText8(DrawablePtr dst, GCPtr pGC,
+             int x, int y, int count, char *chars)
 {
     GC_SAVE(pGC);
     GCOP_UNWRAP(pGC);
@@ -1284,7 +1284,7 @@ RootlessImageText8(DrawablePtr dst, GCPtr pGC,
         box.y1 = dst->y + y - top;
         box.y2 = dst->y + y + bot;
 
-        RootlessStartDrawing((WindowPtr) dst);
+        xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
             GC_UNSET_PM(pGC, dst);
@@ -1294,7 +1294,7 @@ RootlessImageText8(DrawablePtr dst, GCPtr pGC,
 
         TRIM_BOX(box, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
     else {
         pGC->ops->ImageText8(dst, pGC, x, y, count, chars);
@@ -1306,8 +1306,8 @@ RootlessImageText8(DrawablePtr dst, GCPtr pGC,
 }
 
 static int
-RootlessPolyText8(DrawablePtr dst, GCPtr pGC,
-                  int x, int y, int count, char *chars)
+xqPolyText8(DrawablePtr dst, GCPtr pGC,
+            int x, int y, int count, char *chars)
 {
     int width;                  // the result, sorta
 
@@ -1315,7 +1315,7 @@ RootlessPolyText8(DrawablePtr dst, GCPtr pGC,
 
     RL_DEBUG_MSG("polytext8 start ");
 
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     width = pGC->ops->PolyText8(dst, pGC, x, y, count, chars);
     width -= x;
 
@@ -1335,7 +1335,7 @@ RootlessPolyText8(DrawablePtr dst, GCPtr pGC,
 
         TRIM_BOX(box, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
 
     GCOP_WRAP(pGC);
@@ -1344,8 +1344,8 @@ RootlessPolyText8(DrawablePtr dst, GCPtr pGC,
 }
 
 static void
-RootlessImageText16(DrawablePtr dst, GCPtr pGC,
-                    int x, int y, int count, unsigned short *chars)
+xqImageText16(DrawablePtr dst, GCPtr pGC,
+              int x, int y, int count, unsigned short *chars)
 {
     GC_SAVE(pGC);
     GCOP_UNWRAP(pGC);
@@ -1372,7 +1372,7 @@ RootlessImageText16(DrawablePtr dst, GCPtr pGC,
         box.y1 = dst->y + y - top;
         box.y2 = dst->y + y + bot;
 
-        RootlessStartDrawing((WindowPtr) dst);
+        xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
             GC_UNSET_PM(pGC, dst);
@@ -1382,7 +1382,7 @@ RootlessImageText16(DrawablePtr dst, GCPtr pGC,
 
         TRIM_BOX(box, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
     else {
         pGC->ops->ImageText16(dst, pGC, x, y, count, chars);
@@ -1394,8 +1394,8 @@ RootlessImageText16(DrawablePtr dst, GCPtr pGC,
 }
 
 static int
-RootlessPolyText16(DrawablePtr dst, GCPtr pGC,
-                   int x, int y, int count, unsigned short *chars)
+xqPolyText16(DrawablePtr dst, GCPtr pGC,
+             int x, int y, int count, unsigned short *chars)
 {
     int width;                  // the result, sorta
 
@@ -1403,7 +1403,7 @@ RootlessPolyText16(DrawablePtr dst, GCPtr pGC,
 
     RL_DEBUG_MSG("polytext16 start ");
 
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     width = pGC->ops->PolyText16(dst, pGC, x, y, count, chars);
     width -= x;
 
@@ -1423,7 +1423,7 @@ RootlessPolyText16(DrawablePtr dst, GCPtr pGC,
 
         TRIM_BOX(box, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
 
     GCOP_WRAP(pGC);
@@ -1432,9 +1432,9 @@ RootlessPolyText16(DrawablePtr dst, GCPtr pGC,
 }
 
 static void
-RootlessImageGlyphBlt(DrawablePtr dst, GCPtr pGC,
-                      int x, int y, unsigned int nglyphInit,
-                      CharInfoPtr * ppciInit, void *unused)
+xqImageGlyphBlt(DrawablePtr dst, GCPtr pGC,
+                int x, int y, unsigned int nglyphInit,
+                CharInfoPtr * ppciInit, void *unused)
 {
     GC_SAVE(pGC);
     GCOP_UNWRAP(pGC);
@@ -1473,7 +1473,7 @@ RootlessImageGlyphBlt(DrawablePtr dst, GCPtr pGC,
         box.y1 = dst->y + y - top;
         box.y2 = dst->y + y + bot;
 
-        RootlessStartDrawing((WindowPtr) dst);
+        xqStartDrawing((WindowPtr) dst);
 
         if (canAccelFill(dst, pGC)) {
             GC_UNSET_PM(pGC, dst);
@@ -1483,7 +1483,7 @@ RootlessImageGlyphBlt(DrawablePtr dst, GCPtr pGC,
 
         TRIM_BOX(box, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
     else {
         pGC->ops->ImageGlyphBlt(dst, pGC, x, y, nglyphInit, ppciInit, unused);
@@ -1495,14 +1495,14 @@ RootlessImageGlyphBlt(DrawablePtr dst, GCPtr pGC,
 }
 
 static void
-RootlessPolyGlyphBlt(DrawablePtr dst, GCPtr pGC,
-                     int x, int y, unsigned int nglyph,
-                     CharInfoPtr * ppci, void *pglyphBase)
+xqPolyGlyphBlt(DrawablePtr dst, GCPtr pGC,
+               int x, int y, unsigned int nglyph,
+               CharInfoPtr * ppci, void *pglyphBase)
 {
     GCOP_UNWRAP(pGC);
     RL_DEBUG_MSG("polyglyph start ");
 
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     pGC->ops->PolyGlyphBlt(dst, pGC, x, y, nglyph, ppci, pglyphBase);
 
     if (nglyph > 0) {
@@ -1531,7 +1531,7 @@ RootlessPolyGlyphBlt(DrawablePtr dst, GCPtr pGC,
 
         TRIM_BOX(box, pGC);
         if (BOX_NOT_EMPTY(box))
-            RootlessDamageBox((WindowPtr) dst, &box);
+            xqDamageBox((WindowPtr) dst, &box);
     }
 
     GCOP_WRAP(pGC);
@@ -1540,15 +1540,15 @@ RootlessPolyGlyphBlt(DrawablePtr dst, GCPtr pGC,
 
 /* changed area is in dest */
 static void
-RootlessPushPixels(GCPtr pGC, PixmapPtr pBitMap, DrawablePtr dst,
-                   int dx, int dy, int xOrg, int yOrg)
+xqPushPixels(GCPtr pGC, PixmapPtr pBitMap, DrawablePtr dst,
+             int dx, int dy, int xOrg, int yOrg)
 {
     BoxRec box;
 
     GCOP_UNWRAP(pGC);
     RL_DEBUG_MSG("push pixels start ");
 
-    RootlessStartDrawing((WindowPtr) dst);
+    xqStartDrawing((WindowPtr) dst);
     pGC->ops->PushPixels(pGC, pBitMap, dst, dx, dy, xOrg, yOrg);
 
     box.x1 = xOrg + dst->x;
@@ -1558,7 +1558,7 @@ RootlessPushPixels(GCPtr pGC, PixmapPtr pBitMap, DrawablePtr dst,
 
     TRIM_BOX(box, pGC);
     if (BOX_NOT_EMPTY(box))
-        RootlessDamageBox((WindowPtr) dst, &box);
+        xqDamageBox((WindowPtr) dst, &box);
 
     GCOP_WRAP(pGC);
     RL_DEBUG_MSG("push pixels end\n");

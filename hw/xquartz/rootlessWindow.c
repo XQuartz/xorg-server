@@ -51,9 +51,9 @@ extern Bool no_configure_window;
 #include "rootless.h"
 
 #define SCREEN_TO_GLOBAL_X \
-    (pScreen->x + rootlessGlobalOffsetX)
+    (pScreen->x + xqGlobalOffsetX)
 #define SCREEN_TO_GLOBAL_Y \
-    (pScreen->y + rootlessGlobalOffsetY)
+    (pScreen->y + xqGlobalOffsetY)
 
 #define DEFINE_ATOM_HELPER(func,atom_name)                      \
   static Atom func (void) {                                       \
@@ -75,9 +75,9 @@ static Bool windows_hidden;
 #ifdef __APPLE__
 
 void
-RootlessNativeWindowStateChanged(WindowPtr pWin, unsigned int state)
+xqNativeWindowStateChanged(WindowPtr pWin, unsigned int state)
 {
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
 
     if (pWin == NULL)
         return;
@@ -92,14 +92,14 @@ RootlessNativeWindowStateChanged(WindowPtr pWin, unsigned int state)
 }
 
 void
-RootlessNativeWindowMoved(WindowPtr pWin)
+xqNativeWindowMoved(WindowPtr pWin)
 {
     xp_box bounds;
     int sx, sy, err;
     XID vlist[2];
     Mask mask;
     ClientPtr pClient;
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
 
     if (pWin == NULL)
         return;
@@ -109,7 +109,7 @@ RootlessNativeWindowMoved(WindowPtr pWin)
         return;
 
     // The bounds below are the frame position, which a pending resize has not applied.
-    RootlessFlushPendingResize(winRec);
+    xqFlushPendingResize(winRec);
 
     if (xp_get_window_bounds(winRec->wid, &bounds) != Success)
         return;
@@ -127,7 +127,7 @@ RootlessNativeWindowMoved(WindowPtr pWin)
         dixLookupClient(&pClient, pWin->drawable.id, serverClient,
                         DixUnknownAccess);
     if (err != Success) {
-        ErrorF("RootlessNativeWindowMoved(): Failed to lookup window: 0x%x\n",
+        ErrorF("xqNativeWindowMoved(): Failed to lookup window: 0x%x\n",
                (unsigned int) pWin->drawable.id);
         return;
     }
@@ -143,19 +143,19 @@ RootlessNativeWindowMoved(WindowPtr pWin)
 #endif                          /* __APPLE__ */
 
 /*
- * RootlessCreateWindow
+ * xqCreateWindow
  *  For now, don't create a physical window until either the window is
  *  realized, or we really need it (e.g. to attach VRAM surfaces to).
  *  Do reset the window size so it's not clipped by the root window.
  */
 Bool
-RootlessCreateWindow(WindowPtr pWin)
+xqCreateWindow(WindowPtr pWin)
 {
     Bool result;
     RegionRec saveRoot;
 
     SETWINREC(pWin, NULL);
-    dixSetPrivate(&pWin->devPrivates, rootlessWindowOldPixmapPrivateKey, NULL);
+    dixSetPrivate(&pWin->devPrivates, xqWindowOldPixmapPrivateKey, NULL);
 
     SCREEN_UNWRAP(pWin->drawable.pScreen, CreateWindow);
 
@@ -180,17 +180,17 @@ RootlessCreateWindow(WindowPtr pWin)
 }
 
 /*
- * RootlessDestroyFrame
+ * xqDestroyFrame
  *  Destroy the physical window associated with the given window.
  */
 static void
-RootlessDestroyFrame(WindowPtr pWin, RootlessWindowPtr winRec)
+xqDestroyFrame(WindowPtr pWin, xqWindowPtr winRec)
 {
     /* The implementation cannot destroy a frame that is locked for drawing. The block handler releases the lock only
-     * after damage arms a redisplay, and a frame locked after its window was unrealized (see RootlessSourceValidate())
+     * after damage arms a redisplay, and a frame locked after its window was unrealized (see xqSourceValidate())
      * queues no damage.
      */
-    RootlessStopDrawingFrame(winRec, FALSE);
+    xqStopDrawingFrame(winRec, FALSE);
 
     xqFrameDestroy(winRec->wid);
     free(winRec);
@@ -198,17 +198,17 @@ RootlessDestroyFrame(WindowPtr pWin, RootlessWindowPtr winRec)
 }
 
 /*
- * RootlessDestroyWindow
+ * xqDestroyWindow
  *  Destroy the physical window associated with the given window.
  */
 Bool
-RootlessDestroyWindow(WindowPtr pWin)
+xqDestroyWindow(WindowPtr pWin)
 {
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
     Bool result;
 
     if (winRec != NULL) {
-        RootlessDestroyFrame(pWin, winRec);
+        xqDestroyFrame(pWin, winRec);
     }
 
     SCREEN_UNWRAP(pWin->drawable.pScreen, DestroyWindow);
@@ -219,7 +219,7 @@ RootlessDestroyWindow(WindowPtr pWin)
 }
 
 static Bool
-RootlessGetShape(WindowPtr pWin, RegionPtr pShape)
+xqGetShape(WindowPtr pWin, RegionPtr pShape)
 {
     if (wBoundingShape(pWin) == NULL)
         return FALSE;
@@ -235,13 +235,13 @@ RootlessGetShape(WindowPtr pWin, RegionPtr pShape)
 }
 
 /*
- * RootlessReshapeFrame
+ * xqReshapeFrame
  *  Set the frame shape.
  */
 static void
-RootlessReshapeFrame(WindowPtr pWin)
+xqReshapeFrame(WindowPtr pWin)
 {
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
     RegionRec newShape;
     RegionPtr pShape;
 
@@ -252,12 +252,12 @@ RootlessReshapeFrame(WindowPtr pWin)
     if (IsRoot(pWin))
         return;
 
-    RootlessStopDrawing(pWin, FALSE);
-    RootlessFlushPendingResize(winRec);
+    xqStopDrawing(pWin, FALSE);
+    xqFlushPendingResize(winRec);
 
-    pShape = RootlessGetShape(pWin, &newShape) ? &newShape : NULL;
+    pShape = xqGetShape(pWin, &newShape) ? &newShape : NULL;
 
-#ifdef ROOTLESSDEBUG
+#ifdef XQ_DEBUG
     RL_DEBUG_MSG("reshaping...");
     if (pShape != NULL) {
         RL_DEBUG_MSG("numrects %d, extents %d %d %d %d ",
@@ -277,13 +277,13 @@ RootlessReshapeFrame(WindowPtr pWin)
 }
 
 /*
- * RootlessSetShape
+ * xqSetShape
  *  Shape is usually set before a window is mapped and the window will
  *  not have a frame associated with it. In this case, the frame will be
  *  shaped when the window is framed.
  */
 void
-RootlessSetShape(WindowPtr pWin, int kind)
+xqSetShape(WindowPtr pWin, int kind)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
@@ -291,14 +291,14 @@ RootlessSetShape(WindowPtr pWin, int kind)
     pScreen->SetShape(pWin, kind);
     SCREEN_WRAP(pScreen, SetShape);
 
-    RootlessReshapeFrame(pWin);
+    xqReshapeFrame(pWin);
 }
 
 /* Disallow ParentRelative background on top-level windows
    because the root window doesn't really have the right background.
  */
 Bool
-RootlessChangeWindowAttributes(WindowPtr pWin, unsigned long vmask)
+xqChangeWindowAttributes(WindowPtr pWin, unsigned long vmask)
 {
     Bool result;
     ScreenPtr pScreen = pWin->drawable.pScreen;
@@ -323,20 +323,20 @@ RootlessChangeWindowAttributes(WindowPtr pWin, unsigned long vmask)
 }
 
 /*
- * RootlessPositionWindow
+ * xqPositionWindow
  *  This is a hook for when DIX moves or resizes a window.
  *  Update the frame position now although the physical window is moved
- *  in RootlessMoveWindow. (x, y) are *inside* position. After this,
+ *  in xqMoveWindow. (x, y) are *inside* position. After this,
  *  mi and fb are expecting the pixmap to be at the new location.
  */
 Bool
-RootlessPositionWindow(WindowPtr pWin, int x, int y)
+xqPositionWindow(WindowPtr pWin, int x, int y)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
     Bool result;
 
-    RL_DEBUG_MSG("positionwindow start (win %p (%lu) @ %i, %i)\n", pWin, RootlessWID(pWin), x, y);
+    RL_DEBUG_MSG("positionwindow start (win %p (%lu) @ %i, %i)\n", pWin, xqWindowID(pWin), x, y);
 
     if (winRec) {
         if (winRec->is_drawing) {
@@ -357,13 +357,13 @@ RootlessPositionWindow(WindowPtr pWin, int x, int y)
 }
 
 /*
- * RootlessInitializeFrame
+ * xqInitializeFrame
  *  Initialize some basic attributes of the frame. Note that winRec
  *  may already have valid data in it, so don't overwrite anything
  *  valuable.
  */
 static void
-RootlessInitializeFrame(WindowPtr pWin, RootlessWindowRec * winRec)
+xqInitializeFrame(WindowPtr pWin, xqWindowRec * winRec)
 {
     DrawablePtr d = &pWin->drawable;
     int bw = wBorderWidth(pWin);
@@ -378,16 +378,16 @@ RootlessInitializeFrame(WindowPtr pWin, RootlessWindowRec * winRec)
 }
 
 /*
- * RootlessEnsureFrame
+ * xqEnsureFrame
  *  Make sure the given window is framed. If the window doesn't have a
  *  physical window associated with it, attempt to create one. If that
  *  is unsuccessful, return NULL.
  */
-static RootlessWindowRec *
-RootlessEnsureFrame(WindowPtr pWin)
+static xqWindowRec *
+xqEnsureFrame(WindowPtr pWin)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
     RegionRec shape;
     RegionPtr pShape = NULL;
 
@@ -400,12 +400,12 @@ RootlessEnsureFrame(WindowPtr pWin)
     if (pWin->drawable.class != InputOutput)
         return NULL;
 
-    winRec = malloc(sizeof(RootlessWindowRec));
+    winRec = malloc(sizeof(xqWindowRec));
 
     if (!winRec)
         return NULL;
 
-    RootlessInitializeFrame(pWin, winRec);
+    xqInitializeFrame(pWin, winRec);
 
     winRec->is_drawing = FALSE;
     winRec->is_reorder_pending = FALSE;
@@ -417,7 +417,7 @@ RootlessEnsureFrame(WindowPtr pWin)
     SETWINREC(pWin, winRec);
 
     // Set the frame's shape if the window is shaped
-    if (RootlessGetShape(pWin, &shape))
+    if (xqGetShape(pWin, &shape))
         pShape = &shape;
 
     RL_DEBUG_MSG("creating frame ");
@@ -435,7 +435,7 @@ RootlessEnsureFrame(WindowPtr pWin)
     }
 
     if (pWin->drawable.depth == 8)
-        RootlessFlushWindowColormap(pWin);
+        xqFlushWindowColormap(pWin);
 
     if (pShape != NULL)
         RegionUninit(&shape);
@@ -444,23 +444,23 @@ RootlessEnsureFrame(WindowPtr pWin)
 }
 
 /*
- * RootlessRealizeWindow
+ * xqRealizeWindow
  *  The frame is usually created here and not in CreateWindow so that
  *  windows do not eat memory until they are realized.
  */
 Bool
-RootlessRealizeWindow(WindowPtr pWin)
+xqRealizeWindow(WindowPtr pWin)
 {
     Bool result;
     RegionRec saveRoot;
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
-    RL_DEBUG_MSG("realizewindow start (win %p (%lu)) ", pWin, RootlessWID(pWin));
+    RL_DEBUG_MSG("realizewindow start (win %p (%lu)) ", pWin, xqWindowID(pWin));
 
     if ((IsTopLevel(pWin) && pWin->drawable.class == InputOutput)) {
-        RootlessWindowRec *winRec;
+        xqWindowRec *winRec;
 
-        winRec = RootlessEnsureFrame(pWin);
+        winRec = xqEnsureFrame(pWin);
         if (winRec == NULL) {
             /*
              * RealizeTree marks the window viewable and ignores this return value. The window then draws into the
@@ -472,7 +472,7 @@ RootlessRealizeWindow(WindowPtr pWin)
         }
 
         winRec->is_reorder_pending = TRUE;
-        RootlessFlushPendingResize(winRec);
+        xqFlushPendingResize(winRec);
 
         RL_DEBUG_MSG("Top level window ");
 
@@ -498,15 +498,15 @@ RootlessRealizeWindow(WindowPtr pWin)
 }
 
 /*
- * RootlessFrameForWindow
+ * xqFrameForWindow
  *  Returns the frame ID for the physical window displaying the given window.
  *  If CREATE is true and the window has no frame, attempt to create one.
  */
 xp_window_id
-RootlessFrameForWindow(WindowPtr pWin, Bool create)
+xqFrameForWindow(WindowPtr pWin, Bool create)
 {
     WindowPtr pTopWin;
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
 
     pTopWin = TopLevelParent(pWin);
     if (pTopWin == NULL)
@@ -515,33 +515,33 @@ RootlessFrameForWindow(WindowPtr pWin, Bool create)
     winRec = WINREC(pTopWin);
 
     if (winRec == NULL && create && pWin->drawable.class == InputOutput) {
-        winRec = RootlessEnsureFrame(pTopWin);
+        winRec = xqEnsureFrame(pTopWin);
     }
 
     if (winRec == NULL)
         return 0;
 
     // Callers pass the frame to Xplugin, so it needs its real size.
-    RootlessFlushPendingResize(winRec);
+    xqFlushPendingResize(winRec);
 
     return winRec->wid;
 }
 
 /*
- * RootlessUnrealizeWindow
+ * xqUnrealizeWindow
  *  Unmap the physical window.
  */
 Bool
-RootlessUnrealizeWindow(WindowPtr pWin)
+xqUnrealizeWindow(WindowPtr pWin)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
     Bool result;
 
     RL_DEBUG_MSG("unrealizewindow start ");
 
     if (winRec) {
-        RootlessStopDrawing(pWin, FALSE);
+        xqStopDrawing(pWin, FALSE);
 
         xqFrameUnmap(winRec->wid);
 
@@ -557,19 +557,19 @@ RootlessUnrealizeWindow(WindowPtr pWin)
 }
 
 /*
- * RootlessReorderWindow
+ * xqReorderWindow
  *  Reorder the frame associated with the given window so that it's
  *  physically above the window below it in the X stacking order.
  */
 void
-RootlessReorderWindow(WindowPtr pWin)
+xqReorderWindow(WindowPtr pWin)
 {
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
 
     if (pWin->realized && winRec != NULL && !winRec->is_reorder_pending &&
         !windows_hidden) {
         WindowPtr newPrevW;
-        RootlessWindowRec *newPrev;
+        xqWindowRec *newPrev;
         xp_window_id newPrevID;
 
         /* Check if the frame code wants the frame to not be reordered
@@ -579,7 +579,7 @@ RootlessReorderWindow(WindowPtr pWin)
         if (!xqFrameDoReorderWindow(winRec))
             return;
 
-        RootlessStopDrawing(pWin, FALSE);
+        xqStopDrawing(pWin, FALSE);
 
         /* Find the next window above this one that has a mapped frame.
          * Only include cases where the windows are in the same category of
@@ -601,7 +601,7 @@ RootlessReorderWindow(WindowPtr pWin)
 
         if (newPrev && newPrev->is_reorder_pending) {
             newPrev->is_reorder_pending = FALSE;
-            RootlessReorderWindow(newPrevW);
+            xqReorderWindow(newPrevW);
         }
 
         xqFrameRestack(winRec->wid, newPrevID);
@@ -609,20 +609,20 @@ RootlessReorderWindow(WindowPtr pWin)
 }
 
 /* Set while DIX moves or resizes a window. DIX then reports a restack even when the X order did not change. */
-static Bool rootlessMovingWindow;
+static Bool xqMovingWindow;
 
 /*
- * RootlessRestackWindow
+ * xqRestackWindow
  *  This is a hook for when DIX changes the window stacking order.
  *  The window has already been inserted into its new position in the
  *  DIX window stack. We need to change the order of the physical
  *  window to match.
  */
 void
-RootlessRestackWindow(WindowPtr pWin, WindowPtr pOldNextSib)
+xqRestackWindow(WindowPtr pWin, WindowPtr pOldNextSib)
 {
     RegionRec saveRoot;
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
     RL_DEBUG_MSG("restackwindow start ");
@@ -639,8 +639,8 @@ RootlessRestackWindow(WindowPtr pWin, WindowPtr pOldNextSib)
     NORMAL_ROOT(pWin);
 
     /* A move does not change the order of the frames, and a reorder would raise the frame above other applications. */
-    if (winRec && pWin->viewable && !(rootlessMovingWindow && pWin->nextSib == pOldNextSib)) {
-        RootlessReorderWindow(pWin);
+    if (winRec && pWin->viewable && !(xqMovingWindow && pWin->nextSib == pOldNextSib)) {
+        xqReorderWindow(pWin);
     }
 
     RL_DEBUG_MSG("restackwindow end\n");
@@ -654,31 +654,31 @@ RootlessRestackWindow(WindowPtr pWin, WindowPtr pOldNextSib)
 static CopyWindowProcPtr gResizeOldCopyWindowProc = NULL;
 
 /*
- * RootlessNoCopyWindow
+ * xqNoCopyWindow
  *  CopyWindow() that doesn't do anything. For MoveWindow() of
  *  top-level windows.
  */
 static void
-RootlessNoCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
+xqNoCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
 {
     // some code expects the region to be translated
     int dx = ptOldOrg.x - pWin->drawable.x;
     int dy = ptOldOrg.y - pWin->drawable.y;
 
-    RL_DEBUG_MSG("ROOTLESSNOCOPYWINDOW ");
+    RL_DEBUG_MSG("XQ_NOCOPYWINDOW ");
 
     RegionTranslate(prgnSrc, -dx, -dy);
 }
 
 /*
- * RootlessCopyWindow
+ * xqCopyWindow
  *  Update *new* location of window. Old location is redrawn with
  *  PaintWindow. Cloned from fbCopyWindow.
  *  The original always draws on the root pixmap, which we don't have.
  *  Instead, draw on the parent window's pixmap.
  */
 void
-RootlessCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
+xqCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
     RegionRec rgnDst;
@@ -686,7 +686,7 @@ RootlessCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
     BoxPtr extents;
     int area;
 
-    RL_DEBUG_MSG("copywindowFB start (win %p (%lu)) ", pWin, RootlessWID(pWin));
+    RL_DEBUG_MSG("copywindowFB start (win %p (%lu)) ", pWin, xqWindowID(pWin));
 
     SCREEN_UNWRAP(pScreen, CopyWindow);
 
@@ -701,8 +701,8 @@ RootlessCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
     area = (extents->x2 - extents->x1) * (extents->y2 - extents->y1);
 
     /* If the area exceeds threshold, use the accelerated version. */
-    if (area > rootless_CopyWindow_threshold) {
-        RootlessWindowRec *winRec;
+    if (area > xqCopyWindowThreshold) {
+        xqWindowRec *winRec;
         WindowPtr top;
 
         top = TopLevelParent(pWin);
@@ -720,14 +720,14 @@ RootlessCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
         /* Move region to window local coords */
         RegionTranslate(&rgnDst, -winRec->x, -winRec->y);
 
-        RootlessStopDrawing(pWin, FALSE);
+        xqStopDrawing(pWin, FALSE);
 
         xqFrameCopyWindow(winRec->wid,
                           RegionNumRects(&rgnDst),
                           RegionRects(&rgnDst), dx, dy);
     }
     else {
-        RootlessStartDrawing(pWin);
+        xqStartDrawing(pWin);
 
         PixmapPtr pPixmap = pScreen->GetWindowPixmap(pWin);
         DrawablePtr pDrawable = &pPixmap->drawable;
@@ -739,12 +739,12 @@ RootlessCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
         miCopyRegion(pDrawable, pDrawable,
                      0, &rgnDst, dx, dy, fbCopyWindowProc, 0, 0);
 
-        /* RootlessDamageRegion() wants global coordinates */
+        /* xqDamageRegion() wants global coordinates */
         if (pPixmap->screen_x || pPixmap->screen_y) {
             RegionTranslate(&rgnDst, pPixmap->screen_x, pPixmap->screen_y);
         }
 
-        RootlessDamageRegion(pWin, &rgnDst);
+        xqDamageRegion(pWin, &rgnDst);
     }
 
  out:
@@ -757,18 +757,18 @@ RootlessCopyWindow(WindowPtr pWin, DDXPointRec ptOldOrg, RegionPtr prgnSrc)
 }
 
 void
-RootlessPaintWindow(WindowPtr pWin, RegionPtr prgn, int what)
+xqPaintWindow(WindowPtr pWin, RegionPtr prgn, int what)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
     if (IsFramedWindow(pWin)) {
-        RootlessStartDrawing(pWin);
-        RootlessDamageRegion(pWin, prgn);
+        xqStartDrawing(pWin);
+        xqDamageRegion(pWin, prgn);
 
         if (pWin->backgroundState == ParentRelative) {
             if ((what == PW_BACKGROUND) ||
                 (what == PW_BORDER && !pWin->borderIsPixel))
-                RootlessSetPixmapOfAncestors(pWin);
+                xqSetPixmapOfAncestors(pWin);
         }
     }
 
@@ -811,13 +811,13 @@ ResizeWeighting(int oldX1, int oldY1, int oldX2, int oldY2, int oldBW,
 }
 
 /*
- * RootlessFlushPendingResize
+ * xqFlushPendingResize
  *  Apply a frame size recorded with is_resize_pending. Call it before any use of winRec->wid that depends on the
  *  frame size. Move, restack, unmap, and destroy do not depend on it. The frame is unrealized and has no contents
  *  to keep, so no gravity is needed.
  */
 void
-RootlessFlushPendingResize(RootlessWindowRec *winRec)
+xqFlushPendingResize(xqWindowRec *winRec)
 {
     ScreenPtr pScreen;
 
@@ -846,7 +846,7 @@ StartFrameResize(WindowPtr pWin, Bool gravity,
                  int newX, int newY, int newW, int newH, int newBW)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
 
     unsigned int weight;
 
@@ -863,7 +863,7 @@ StartFrameResize(WindowPtr pWin, Bool gravity,
                  oldX, oldY, oldW, oldH, oldBW, newX, newY, newW, newH, newBW);
 
     if (!defer)
-        RootlessRedisplay(pWin);
+        xqRedisplay(pWin);
 
     winRec->x = newX;
     winRec->y = newY;
@@ -881,7 +881,7 @@ StartFrameResize(WindowPtr pWin, Bool gravity,
                       newY + SCREEN_TO_GLOBAL_Y,
                       newW, newH, weight);
 
-        RootlessStartDrawing(pWin);
+        xqStartDrawing(pWin);
     }
 
     /* Use custom CopyWindow when moving gravity bits around
@@ -890,7 +890,7 @@ StartFrameResize(WindowPtr pWin, Bool gravity,
 
     if (gravity) {
         gResizeOldCopyWindowProc = pScreen->CopyWindow;
-        pScreen->CopyWindow = RootlessNoCopyWindow;
+        pScreen->CopyWindow = xqNoCopyWindow;
     }
 }
 
@@ -905,7 +905,7 @@ FinishFrameResize(WindowPtr pWin, Bool gravity, int oldX, int oldY,
     /* Redraw everything. FIXME: there must be times when we don't need
        to do this. Perhaps when top-left weighting and no gravity? */
 
-    RootlessDamageRect(pWin, -newBW, -newBW, newW, newH);
+    xqDamageRect(pWin, -newBW, -newBW, newW, newH);
 
     if (gravity) {
         pScreen->CopyWindow = gResizeOldCopyWindowProc;
@@ -913,14 +913,14 @@ FinishFrameResize(WindowPtr pWin, Bool gravity, int oldX, int oldY,
 }
 
 /*
- * RootlessMoveWindow
+ * xqMoveWindow
  *  If kind==VTOther, window border is resizing (and borderWidth is
  *  already changed!!@#$)  This case works like window resize, not move.
  */
 void
-RootlessMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
+xqMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
 {
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
     CopyWindowProcPtr oldCopyWindowProc = NULL;
     int oldX = 0, oldY = 0, newX = 0, newY = 0;
@@ -934,8 +934,8 @@ RootlessMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
         if (kind == VTMove) {
             oldX = winRec->x;
             oldY = winRec->y;
-            RootlessRedisplay(pWin);
-            RootlessStartDrawing(pWin);
+            xqRedisplay(pWin);
+            xqStartDrawing(pWin);
         }
         else {
             RL_DEBUG_MSG("movewindow border resizing ");
@@ -963,11 +963,11 @@ RootlessMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
 
     if (winRec) {
         oldCopyWindowProc = pScreen->CopyWindow;
-        pScreen->CopyWindow = RootlessNoCopyWindow;
+        pScreen->CopyWindow = xqNoCopyWindow;
     }
-    rootlessMovingWindow = TRUE;
+    xqMovingWindow = TRUE;
     pScreen->MoveWindow(pWin, x, y, pSib, kind);
-    rootlessMovingWindow = FALSE;
+    xqMovingWindow = FALSE;
     if (winRec) {
         pScreen->CopyWindow = oldCopyWindowProc;
     }
@@ -979,7 +979,7 @@ RootlessMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
         if (kind == VTMove) {
             winRec->x = x;
             winRec->y = y;
-            RootlessStopDrawing(pWin, FALSE);
+            xqStopDrawing(pWin, FALSE);
             xqFrameMove(winRec->wid, pScreen,
                         x + SCREEN_TO_GLOBAL_X,
                         y + SCREEN_TO_GLOBAL_Y);
@@ -995,7 +995,7 @@ RootlessMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
 }
 
 /*
- * RootlessResizeWindow
+ * xqResizeWindow
  *  Note: (x, y, w, h) as passed to this procedure don't match the frame
  *  definition. (x,y) is corner of very outer edge, *outside* border.
  *  w,h is width and height *inside* border, *ignoring* border width.
@@ -1003,16 +1003,16 @@ RootlessMoveWindow(WindowPtr pWin, int x, int y, WindowPtr pSib, VTKind kind)
  *  is total rect and (x+bw, y+bw, w, h) is inner rect.
  */
 void
-RootlessResizeWindow(WindowPtr pWin, int x, int y,
-                     unsigned int w, unsigned int h, WindowPtr pSib)
+xqResizeWindow(WindowPtr pWin, int x, int y,
+               unsigned int w, unsigned int h, WindowPtr pSib)
 {
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
     int oldX = 0, oldY = 0, newX = 0, newY = 0;
     unsigned int oldW = 0, oldH = 0, oldBW = 0, newW = 0, newH = 0, newBW = 0;
     RegionRec saveRoot;
 
-    RL_DEBUG_MSG("resizewindow start (win %p (%lu)) ", pWin, RootlessWID(pWin));
+    RL_DEBUG_MSG("resizewindow start (win %p (%lu)) ", pWin, xqWindowID(pWin));
 
     if (pWin->parent) {
         if (winRec) {
@@ -1035,9 +1035,9 @@ RootlessResizeWindow(WindowPtr pWin, int x, int y,
 
         HUGE_ROOT(pWin);
         SCREEN_UNWRAP(pScreen, ResizeWindow);
-        rootlessMovingWindow = TRUE;
+        xqMovingWindow = TRUE;
         pScreen->ResizeWindow(pWin, x, y, w, h, pSib);
-        rootlessMovingWindow = FALSE;
+        xqMovingWindow = FALSE;
         SCREEN_WRAP(pScreen, ResizeWindow);
         NORMAL_ROOT(pWin);
 
@@ -1055,18 +1055,18 @@ RootlessResizeWindow(WindowPtr pWin, int x, int y,
          * geometry.
          */
         if (winRec)
-            RootlessStopDrawingFrame(winRec, TRUE);
+            xqStopDrawingFrame(winRec, TRUE);
 
         pWin->drawable.x = x;
         pWin->drawable.y = y;
         pWin->drawable.width = w;
         pWin->drawable.height = h;
 
-        /* RootlessRepositionWindow() and RootlessDamageRegion() use the frame record, and nothing else updates it
+        /* xqRepositionWindow() and xqDamageRegion() use the frame record, and nothing else updates it
          * here.
          */
         if (winRec)
-            RootlessInitializeFrame(pWin, winRec);
+            xqInitializeFrame(pWin, winRec);
 
         box.x1 = x;
         box.y1 = y;
@@ -1093,63 +1093,63 @@ RootlessResizeWindow(WindowPtr pWin, int x, int y,
 }
 
 /*
- * RootlessRepositionWindow
+ * xqRepositionWindow
  *  Called by the implementation when a window needs to be repositioned to
  *  its correct location on the screen. This routine is typically needed
  *  due to changes in the underlying window system, such as a screen layout
  *  change.
  */
 void
-RootlessRepositionWindow(WindowPtr pWin)
+xqRepositionWindow(WindowPtr pWin)
 {
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
     if (winRec == NULL)
         return;
 
-    RootlessStopDrawing(pWin, FALSE);
+    xqStopDrawing(pWin, FALSE);
     xqFrameMove(winRec->wid, pScreen,
                 winRec->x + SCREEN_TO_GLOBAL_X,
                 winRec->y + SCREEN_TO_GLOBAL_Y);
 
-    RootlessReorderWindow(pWin);
+    xqReorderWindow(pWin);
 }
 
 /*
- * RootlessMoveWindowFrame
+ * xqMoveWindowFrame
  *  Move the frame of a window to its correct location on the screen, and leave its place in the stacking order alone.
  *  A change of the displays moves frames, and restacking them would raise them above the windows of other applications.
  */
 void
-RootlessMoveWindowFrame(WindowPtr pWin)
+xqMoveWindowFrame(WindowPtr pWin)
 {
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
     if (winRec == NULL)
         return;
 
-    RootlessStopDrawing(pWin, FALSE);
+    xqStopDrawing(pWin, FALSE);
     xqFrameMove(winRec->wid, pScreen,
                 winRec->x + SCREEN_TO_GLOBAL_X,
                 winRec->y + SCREEN_TO_GLOBAL_Y);
 }
 
 /*
- * RootlessReparentWindow
+ * xqReparentWindow
  *  Called after a window has been reparented. Generally windows are not
  *  framed until they are mapped. However, a window may be framed early by the
- *  implementation calling RootlessFrameForWindow. (e.g. this could be needed
+ *  implementation calling xqFrameForWindow. (e.g. this could be needed
  *  to attach a VRAM surface to it.) If the window is subsequently reparented
  *  by the window manager before being mapped, we need to give the frame to
  *  the new top-level window.
  */
 void
-RootlessReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
+xqReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
     WindowPtr pTopWin;
 
     /* A window that left a drawing frame still holds that frame's pixmap, and the frame's own restore walk no longer
@@ -1157,10 +1157,10 @@ RootlessReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
      */
     if (!IsRoot(pPriorParent)) {
         WindowPtr pOldTop = TopLevelParent(pPriorParent);
-        RootlessWindowRec *oldRec = pOldTop ? WINREC(pOldTop) : NULL;
+        xqWindowRec *oldRec = pOldTop ? WINREC(pOldTop) : NULL;
 
         if (oldRec != NULL && oldRec->is_drawing && TopLevelParent(pWin) != pOldTop)
-            RootlessRestoreSubtreePixmaps(pWin, oldRec);
+            xqRestoreSubtreePixmaps(pWin, oldRec);
     }
 
     /* Check that window is not top-level now, but used to be. */
@@ -1182,28 +1182,28 @@ RootlessReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
 
     if (WINREC(pTopWin) != NULL) {
         /* We're screwed. */
-        RootlessDestroyFrame(pWin, winRec);
+        xqDestroyFrame(pWin, winRec);
     }
     else {
-        /* Flush while the damage still matches winRec's geometry, which RootlessInitializeFrame() changes below. The
+        /* Flush while the damage still matches winRec's geometry, which xqInitializeFrame() changes below. The
          * implementation rejects ResizeFrame() on a locked frame.
          */
-        RootlessStopDrawingFrame(winRec, TRUE);
+        xqStopDrawingFrame(winRec, TRUE);
 
         if (!pTopWin->realized && pWin->realized) {
             xqFrameUnmap(winRec->wid);
         }
 
         /* Switch the frame record from one to the other. Code here must not resolve a frame through TopLevelParent():
-         * until RootlessInitializeFrame(), winRec->win still names pWin, so a lookup walks the wrong subtree.
+         * until xqInitializeFrame(), winRec->win still names pWin, so a lookup walks the wrong subtree.
          */
 
         SETWINREC(pWin, NULL);
         SETWINREC(pTopWin, winRec);
 
-        RootlessInitializeFrame(pTopWin, winRec);
+        xqInitializeFrame(pTopWin, winRec);
         winRec->is_resize_pending = FALSE;
-        RootlessReshapeFrame(pTopWin);
+        xqReshapeFrame(pTopWin);
 
         xqFrameResize(winRec->wid, pScreen,
                       winRec->x + SCREEN_TO_GLOBAL_X,
@@ -1226,34 +1226,34 @@ RootlessReparentWindow(WindowPtr pWin, WindowPtr pPriorParent)
 }
 
 void
-RootlessFlushWindowColormap(WindowPtr pWin)
+xqFlushWindowColormap(WindowPtr pWin)
 {
-    RootlessWindowRec *winRec = WINREC(pWin);
+    xqWindowRec *winRec = WINREC(pWin);
     ScreenPtr pScreen = pWin->drawable.pScreen;
 
     if (winRec == NULL)
         return;
 
-    RootlessStopDrawing(pWin, FALSE);
+    xqStopDrawing(pWin, FALSE);
 
     xqFrameUpdateColormap(winRec->wid, pScreen);
 }
 
 /*
- * RootlessChangeBorderWidth
+ * xqChangeBorderWidth
  *  FIXME: untested!
  *  pWin inside corner stays the same; pWin->drawable.[xy] stays the same
  *  Frame moves and resizes.
  */
 void
-RootlessChangeBorderWidth(WindowPtr pWin, unsigned int width)
+xqChangeBorderWidth(WindowPtr pWin, unsigned int width)
 {
     RegionRec saveRoot;
 
     RL_DEBUG_MSG("change border width ");
 
     if (width != wBorderWidth(pWin)) {
-        RootlessWindowRec *winRec = WINREC(pWin);
+        xqWindowRec *winRec = WINREC(pWin);
         int oldX = 0, oldY = 0, newX = 0, newY = 0;
         unsigned int oldW = 0, oldH = 0, oldBW = 0;
         unsigned int newW = 0, newH = 0, newBW = 0;
@@ -1293,12 +1293,12 @@ RootlessChangeBorderWidth(WindowPtr pWin, unsigned int width)
 }
 
 /*
- * RootlessOrderAllWindows
+ * xqOrderAllWindows
  * Brings all X11 windows to the top of the window stack
  * (i.e in front of Aqua windows) -- called when X11.app is given focus
  */
 void
-RootlessOrderAllWindows(Bool include_unhitable)
+xqOrderAllWindows(Bool include_unhitable)
 {
     int i;
     WindowPtr pWin;
@@ -1306,7 +1306,7 @@ RootlessOrderAllWindows(Bool include_unhitable)
     if (windows_hidden)
         return;
 
-    RL_DEBUG_MSG("RootlessOrderAllWindows() ");
+    RL_DEBUG_MSG("xqOrderAllWindows() ");
     for (i = 0; i < screenInfo.numScreens; i++) {
         if (screenInfo.screens[i] == NULL)
             continue;
@@ -1317,33 +1317,33 @@ RootlessOrderAllWindows(Bool include_unhitable)
         for (pWin = pWin->firstChild; pWin != NULL; pWin = pWin->nextSib) {
             if (!pWin->realized)
                 continue;
-            if (RootlessEnsureFrame(pWin) == NULL)
+            if (xqEnsureFrame(pWin) == NULL)
                 continue;
             if (!include_unhitable && pWin->unhittable)
                 continue;
-            RootlessReorderWindow(pWin);
+            xqReorderWindow(pWin);
         }
     }
-    RL_DEBUG_MSG("RootlessOrderAllWindows() done");
+    RL_DEBUG_MSG("xqOrderAllWindows() done");
 }
 
 void
-RootlessEnableRoot(ScreenPtr pScreen)
+xqEnableRoot(ScreenPtr pScreen)
 {
     WindowPtr pRoot;
 
     pRoot = pScreen->root;
 
-    RootlessEnsureFrame(pRoot);
+    xqEnsureFrame(pRoot);
     (*pScreen->ClearToBackground) (pRoot, 0, 0, 0, 0, TRUE);
-    RootlessReorderWindow(pRoot);
+    xqReorderWindow(pRoot);
 }
 
 void
-RootlessDisableRoot(ScreenPtr pScreen)
+xqDisableRoot(ScreenPtr pScreen)
 {
     WindowPtr pRoot;
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
 
     pRoot = pScreen->root;
     winRec = WINREC(pRoot);
@@ -1351,18 +1351,18 @@ RootlessDisableRoot(ScreenPtr pScreen)
     if (NULL == winRec)
         return;
 
-    RootlessDestroyFrame(pRoot, winRec);
-    RootlessBoundRootClips(pScreen);
+    xqDestroyFrame(pRoot, winRec);
+    xqBoundRootClips(pScreen);
     DeleteProperty(serverClient, pRoot, xa_native_window_id());
 }
 
 void
-RootlessHideAllWindows(void)
+xqHideAllWindows(void)
 {
     int i;
     ScreenPtr pScreen;
     WindowPtr pWin;
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
 
     if (windows_hidden)
         return;
@@ -1381,7 +1381,7 @@ RootlessHideAllWindows(void)
             if (!pWin->realized)
                 continue;
 
-            RootlessStopDrawing(pWin, FALSE);
+            xqStopDrawing(pWin, FALSE);
 
             winRec = WINREC(pWin);
             if (winRec != NULL) {
@@ -1392,12 +1392,12 @@ RootlessHideAllWindows(void)
 }
 
 void
-RootlessShowAllWindows(void)
+xqShowAllWindows(void)
 {
     int i;
     ScreenPtr pScreen;
     WindowPtr pWin;
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
 
     if (!windows_hidden)
         return;
@@ -1416,14 +1416,14 @@ RootlessShowAllWindows(void)
             if (!pWin->realized)
                 continue;
 
-            winRec = RootlessEnsureFrame(pWin);
+            winRec = xqEnsureFrame(pWin);
             if (winRec == NULL)
                 continue;
 
-            RootlessReorderWindow(pWin);
+            xqReorderWindow(pWin);
         }
 
-        RootlessScreenExpose(pScreen);
+        xqScreenExpose(pScreen);
     }
 }
 
@@ -1432,11 +1432,11 @@ RootlessShowAllWindows(void)
  *  Set the Pixmaps on all ParentRelative windows up the ancestor chain.
  */
 void
-RootlessSetPixmapOfAncestors(WindowPtr pWin)
+xqSetPixmapOfAncestors(WindowPtr pWin)
 {
     ScreenPtr pScreen = pWin->drawable.pScreen;
     WindowPtr topWin = TopLevelParent(pWin);
-    RootlessWindowRec *topWinRec = WINREC(topWin);
+    xqWindowRec *topWinRec = WINREC(topWin);
 
     while (pWin->backgroundState == ParentRelative) {
         if (pWin == topWin) {
@@ -1444,7 +1444,7 @@ RootlessSetPixmapOfAncestors(WindowPtr pWin)
             XID pixel = 0;
 
             ChangeWindowAttributes(pWin, CWBackPixel, &pixel, serverClient);
-            RL_DEBUG_MSG("Cleared ParentRelative on %p (%lu).\n", pWin, RootlessWID(pWin));
+            RL_DEBUG_MSG("Cleared ParentRelative on %p (%lu).\n", pWin, xqWindowID(pWin));
             break;
         }
 

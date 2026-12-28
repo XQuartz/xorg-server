@@ -178,7 +178,7 @@ find_client(WindowPtr pTop)
 static Bool
 frame_native_id(WindowPtr pTop, uint32_t *native_id)
 {
-    RootlessWindowRec *winRec = WINREC(pTop);
+    xqWindowRec *winRec = WINREC(pTop);
     unsigned int id;
 
     if (!winRec || !winRec->wid)

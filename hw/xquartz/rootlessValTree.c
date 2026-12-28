@@ -106,7 +106,7 @@ Equipment Corporation.
 
 #include "rootless.h"
 
-int RootlessMiValidateTree(WindowPtr pRoot, WindowPtr pChild, VTKind kind);
+int xqMiValidateTree(WindowPtr pRoot, WindowPtr pChild, VTKind kind);
 
 #define HasParentRelativeBorder(w) (!(w)->borderIsPixel && \
 				    HasBorder(w) && \
@@ -114,7 +114,7 @@ int RootlessMiValidateTree(WindowPtr pRoot, WindowPtr pChild, VTKind kind);
 
 /*
  *-----------------------------------------------------------------------
- * RootlessComputeClips --
+ * xqComputeClips --
  *	Recompute the clipList, borderClip, exposed and borderExposed
  *	regions for pParent and its children. Only viewable windows are
  *	taken into account.
@@ -129,8 +129,8 @@ int RootlessMiValidateTree(WindowPtr pRoot, WindowPtr pChild, VTKind kind);
  *-----------------------------------------------------------------------
  */
 static void
-RootlessComputeClips(WindowPtr pParent, ScreenPtr pScreen,
-                     RegionPtr universe, VTKind kind, RegionPtr exposed)
+xqComputeClips(WindowPtr pParent, ScreenPtr pScreen,
+               RegionPtr universe, VTKind kind, RegionPtr exposed)
 {
     int dx, dy;
     RegionRec childUniverse;
@@ -352,8 +352,8 @@ RootlessComputeClips(WindowPtr pParent, ScreenPtr pScreen,
                      */
                     RegionIntersect(&childUniverse,
                                     universe, &pChild->borderSize);
-                    RootlessComputeClips(pChild, pScreen, &childUniverse,
-                                         kind, exposed);
+                    xqComputeClips(pChild, pScreen, &childUniverse,
+                                   kind, exposed);
                 }
                 /*
                  * Once the child has been processed, we remove its extents
@@ -406,7 +406,7 @@ RootlessComputeClips(WindowPtr pParent, ScreenPtr pScreen,
 }
 
 static void
-RootlessTreeObscured(WindowPtr pParent)
+xqTreeObscured(WindowPtr pParent)
 {
     register WindowPtr pChild;
     register int oldVis;
@@ -434,7 +434,7 @@ RootlessTreeObscured(WindowPtr pParent)
 
 /*
  *-----------------------------------------------------------------------
- * RootlessMiValidateTree --
+ * xqMiValidateTree --
  *	Recomputes the clip list for pParent and all its inferiors.
  *
  * Results:
@@ -470,8 +470,8 @@ RootlessTreeObscured(WindowPtr pParent)
 // fixme this is ugly
 // Xprint/ValTree.c doesn't work, but maybe that method can?
     int
-RootlessMiValidateTree(WindowPtr pRoot, /* Parent to validate */
-                       WindowPtr pChild,        /* First child of pRoot that was
+xqMiValidateTree(WindowPtr pRoot, /* Parent to validate */
+                 WindowPtr pChild,        /* First child of pRoot that was
                                                  * affected */
                        VTKind kind /* What kind of configuration caused call */
                        )
@@ -506,11 +506,11 @@ RootlessMiValidateTree(WindowPtr pRoot, /* Parent to validate */
         if (pWin->viewable) {
             if (pWin->valdata) {
                 RegionCopy(&childClip, &pWin->borderSize);
-                RootlessBoundRegionToScreenPixmap(pWin, &childClip);
-                RootlessComputeClips(pWin, pScreen, &childClip, kind, &exposed);
+                xqBoundRegionToScreenPixmap(pWin, &childClip);
+                xqComputeClips(pWin, pScreen, &childClip, kind, &exposed);
             }
             else if (pWin->visibility == VisibilityNotViewable) {
-                RootlessTreeObscured(pWin);
+                xqTreeObscured(pWin);
             }
         }
         else {

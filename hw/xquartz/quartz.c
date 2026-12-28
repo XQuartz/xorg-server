@@ -317,7 +317,7 @@ QuartzUpdateScreens(void)
 
     xqUpdateScreen(pScreen);
 
-    /* PaintWindow needs to be called after RootlessUpdateScreenPixmap (from xqUpdateScreen) */
+    /* PaintWindow needs to be called after xqUpdateScreenPixmap (from xqUpdateScreen) */
     pScreen->PaintWindow(pRoot, &pRoot->borderClip, PW_BACKGROUND);
 
     /* Tell RandR about the new size, so new connections get the correct info */
@@ -391,17 +391,17 @@ QuartzShowFullscreen(int state)
     xp_disable_update();
 
     if (!XQuartzFullscreenVisible)
-        RootlessHideAllWindows();
+        xqHideAllWindows();
 
-    RootlessUpdateRooted(XQuartzFullscreenVisible);
+    xqUpdateRooted(XQuartzFullscreenVisible);
 
     if (XQuartzFullscreenVisible) {
-        RootlessShowAllWindows();
+        xqShowAllWindows();
         for (i = 0; i < screenInfo.numScreens; i++) {
             ScreenPtr pScreen = screenInfo.screens[i];
-            RootlessRepositionWindows(pScreen);
+            xqRepositionWindows(pScreen);
             // JH: I don't think this is necessary, but keeping it here as a reminder
-            //RootlessUpdateScreenPixmap(pScreen);
+            //xqUpdateScreenPixmap(pScreen);
         }
     }
 
@@ -435,10 +435,10 @@ QuartzSetRootless(Bool state)
     QuartzUpdateScreens();
 
     if (XQuartzIsRootless) {
-        RootlessShowAllWindows();
+        xqShowAllWindows();
     }
     else {
-        RootlessHideAllWindows();
+        xqHideAllWindows();
     }
 
     X11ApplicationShowHideMenubar(TRUE);
@@ -808,7 +808,7 @@ xqDisplayInit(void)
 
     XQuartzIsRootless = XQuartzRootlessDefault;
     if (!XQuartzIsRootless)
-        RootlessHideAllWindows();
+        xqHideAllWindows();
 }
 
 /*
@@ -938,13 +938,13 @@ xqSetupScreen(int index, ScreenPtr pScreen)
 void
 xqUpdateScreen(ScreenPtr pScreen)
 {
-    rootlessGlobalOffsetX = darwinMainScreenX;
-    rootlessGlobalOffsetY = darwinMainScreenY;
+    xqGlobalOffsetX = darwinMainScreenX;
+    xqGlobalOffsetY = darwinMainScreenY;
 
     AppleWMSetScreenOrigin(pScreen->root);
 
-    RootlessMoveWindows(pScreen);
-    RootlessUpdateScreenPixmap(pScreen);
+    xqMoveWindows(pScreen);
+    xqUpdateScreenPixmap(pScreen);
 }
 
 /*
@@ -956,8 +956,8 @@ xqInitInput(int argc, char **argv)
 {
     int i;
 
-    rootlessGlobalOffsetX = darwinMainScreenX;
-    rootlessGlobalOffsetY = darwinMainScreenY;
+    xqGlobalOffsetX = darwinMainScreenX;
+    xqGlobalOffsetY = darwinMainScreenY;
 
     for (i = 0; i < screenInfo.numScreens; i++)
         AppleWMSetScreenOrigin(screenInfo.screens[i]->root);

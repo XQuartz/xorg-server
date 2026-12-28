@@ -39,11 +39,11 @@
 #include "rootless.h"
 #include "colormapst.h"
 
-unsigned int rootless_CopyWindow_threshold = 0;
-int rootlessGlobalOffsetX = 0;
-int rootlessGlobalOffsetY = 0;
+unsigned int xqCopyWindowThreshold = 0;
+int xqGlobalOffsetX = 0;
+int xqGlobalOffsetY = 0;
 
-RegionRec rootlessHugeRoot = { {-32767, -32767, 32767, 32767}, NULL };
+RegionRec xqHugeRoot = { {-32767, -32767, 32767, 32767}, NULL };
 
 /* Following macro from miregion.c */
 
@@ -85,7 +85,7 @@ IsFramedWindow(WindowPtr pWin)
 {
     WindowPtr top;
 
-    if (!dixPrivateKeyRegistered(&rootlessWindowPrivateKeyRec))
+    if (!dixPrivateKeyRegistered(&xqWindowPrivateKeyRec))
         return FALSE;
 
     if (!pWin->realized)
@@ -96,12 +96,12 @@ IsFramedWindow(WindowPtr pWin)
 }
 
 /*
- * RootlessWindowIsScreenBacked
+ * xqWindowIsScreenBacked
  *  Returns TRUE if pWin draws into the screen pixmap. Framed and redirected windows have buffers of their own. A pixmap
  *  compare does not answer this, because a framed window holds the screen pixmap while it is not drawing.
  */
 Bool
-RootlessWindowIsScreenBacked(WindowPtr pWin)
+xqWindowIsScreenBacked(WindowPtr pWin)
 {
     WindowPtr top;
 
@@ -110,7 +110,7 @@ RootlessWindowIsScreenBacked(WindowPtr pWin)
         return FALSE;
 #endif
 
-    if (!dixPrivateKeyRegistered(&rootlessWindowPrivateKeyRec))
+    if (!dixPrivateKeyRegistered(&xqWindowPrivateKeyRec))
         return FALSE;
 
     /* Not IsFramedWindow(): an unrealized window still has its frame. */
@@ -120,12 +120,12 @@ RootlessWindowIsScreenBacked(WindowPtr pWin)
 }
 
 /*
- * RootlessGetScreenPixmapBox
+ * xqGetScreenPixmapBox
  *  Store the screen pixmap's extent in pBox, in the coordinates that fb uses. Returns FALSE if there is no screen
  *  pixmap, or it is empty.
  */
 Bool
-RootlessGetScreenPixmapBox(ScreenPtr pScreen, BoxPtr pBox)
+xqGetScreenPixmapBox(ScreenPtr pScreen, BoxPtr pBox)
 {
     PixmapPtr pPix = (*pScreen->GetScreenPixmap) (pScreen);
 
@@ -141,21 +141,21 @@ RootlessGetScreenPixmapBox(ScreenPtr pScreen, BoxPtr pBox)
 }
 
 /*
- * RootlessBoundRegionToScreenPixmap
+ * xqBoundRegionToScreenPixmap
  *  Restrict pRegion to the screen pixmap if pWin draws into it. That pixmap is one scanline, and fb bounds its
  *  addresses by the clip alone.
  */
 void
-RootlessBoundRegionToScreenPixmap(WindowPtr pWin, RegionPtr pRegion)
+xqBoundRegionToScreenPixmap(WindowPtr pWin, RegionPtr pRegion)
 {
     RegionRec bound;
     BoxRec box;
 
-    if (!RootlessWindowIsScreenBacked(pWin))
+    if (!xqWindowIsScreenBacked(pWin))
         return;
 
     /* Nothing to bound against, so draw nothing. */
-    if (!RootlessGetScreenPixmapBox(pWin->drawable.pScreen, &box)) {
+    if (!xqGetScreenPixmapBox(pWin->drawable.pScreen, &box)) {
         RegionEmpty(pRegion);
         return;
     }
@@ -166,33 +166,33 @@ RootlessBoundRegionToScreenPixmap(WindowPtr pWin, RegionPtr pRegion)
 }
 
 /*
- * RootlessBoundRootClips
- *  Bound the root's clips to the screen pixmap. They come from the root's resize, not from RootlessMiValidateTree(),
+ * xqBoundRootClips
+ *  Bound the root's clips to the screen pixmap. They come from the root's resize, not from xqMiValidateTree(),
  *  so call this when the pixmap cannot grow to the new size or the root loses its frame.
  */
 void
-RootlessBoundRootClips(ScreenPtr pScreen)
+xqBoundRootClips(ScreenPtr pScreen)
 {
     WindowPtr pRoot = pScreen->root;
 
-    if (pRoot == NULL || !RootlessWindowIsScreenBacked(pRoot))
+    if (pRoot == NULL || !xqWindowIsScreenBacked(pRoot))
         return;
 
-    RootlessBoundRegionToScreenPixmap(pRoot, &pRoot->clipList);
-    RootlessBoundRegionToScreenPixmap(pRoot, &pRoot->borderClip);
+    xqBoundRegionToScreenPixmap(pRoot, &pRoot->clipList);
+    xqBoundRegionToScreenPixmap(pRoot, &pRoot->borderClip);
     pRoot->drawable.serialNumber = NEXT_SERIAL_NUMBER;
     if (pScreen->ClipNotify)
         (*pScreen->ClipNotify) (pRoot, 0, 0);
 }
 
 Bool
-RootlessResolveColormap(ScreenPtr pScreen, int first_color,
-                        int n_colors, uint32_t * colors)
+xqResolveColormap(ScreenPtr pScreen, int first_color,
+                  int n_colors, uint32_t * colors)
 {
     int last, i;
     ColormapPtr map;
 
-    map = RootlessGetColormap(pScreen);
+    map = xqGetColormap(pScreen);
     if (map == NULL || map->class != PseudoColor)
         return FALSE;
 
@@ -223,9 +223,9 @@ RootlessResolveColormap(ScreenPtr pScreen, int first_color,
     return TRUE;
 }
 
-unsigned long RootlessWID(WindowPtr pWindow) {
+unsigned long xqWindowID(WindowPtr pWindow) {
     WindowPtr top = TopLevelParent(pWindow);
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
 
     if (top == NULL) {
         return 0;
@@ -239,30 +239,30 @@ unsigned long RootlessWID(WindowPtr pWindow) {
 }
 
 /*
- * RootlessStartDrawing
+ * xqStartDrawing
  *  Prepare a window for direct access to its backing buffer.
  *  Each top-level parent has a Pixmap representing its backing buffer,
  *  which all of its children inherit.
  */
 void
-RootlessStartDrawing(WindowPtr pWindow)
+xqStartDrawing(WindowPtr pWindow)
 {
     ScreenPtr pScreen = pWindow->drawable.pScreen;
     WindowPtr top = TopLevelParent(pWindow);
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
     PixmapPtr curPixmap;
 
     if (top == NULL) {
-        RL_DEBUG_MSG("RootlessStartDrawing is a no-op because top == NULL.\n");
+        RL_DEBUG_MSG("xqStartDrawing is a no-op because top == NULL.\n");
         return;
     }
     winRec = WINREC(top);
     if (winRec == NULL) {
-        RL_DEBUG_MSG("RootlessStartDrawing is a no-op because winRec == NULL.\n");
+        RL_DEBUG_MSG("xqStartDrawing is a no-op because winRec == NULL.\n");
         return;
     }
 
-    RootlessFlushPendingResize(winRec);
+    xqFlushPendingResize(winRec);
 
     // Make sure the window's top-level parent is prepared for drawing.
     if (!winRec->is_drawing) {
@@ -280,7 +280,7 @@ RootlessStartDrawing(WindowPtr pWindow)
         RL_DEBUG_MSG("GetScratchPixmapHeader gave us %p %p (%d,%d %dx%d %d) for wid=%lu\n",
                      winRec->pixmap, winRec->pixmap->devPrivate.ptr, winRec->pixmap->drawable.x,
                      winRec->pixmap->drawable.y, winRec->pixmap->drawable.width, winRec->pixmap->drawable.height,
-                     winRec->pixmap->drawable.bitsPerPixel, RootlessWID(pWindow));
+                     winRec->pixmap->drawable.bitsPerPixel, xqWindowID(pWindow));
 
         SetPixmapBaseToScreen(winRec->pixmap,
                               top->drawable.x - bw, top->drawable.y - bw);
@@ -288,11 +288,11 @@ RootlessStartDrawing(WindowPtr pWindow)
         RL_DEBUG_MSG("After SetPixmapBaseToScreen(%d %d %d): %p (%d,%d %dx%d %d) for wid=%lu\n",
                      top->drawable.x, top->drawable.y, bw, winRec->pixmap->devPrivate.ptr, winRec->pixmap->drawable.x,
                      winRec->pixmap->drawable.y, winRec->pixmap->drawable.width, winRec->pixmap->drawable.height,
-                     winRec->pixmap->drawable.bitsPerPixel, RootlessWID(pWindow));
+                     winRec->pixmap->drawable.bitsPerPixel, xqWindowID(pWindow));
 
         winRec->is_drawing = TRUE;
     } else {
-        RL_DEBUG_MSG("Skipped call to StartDrawing (wid: %lu) because winRec->is_drawing says we already did.\n", RootlessWID(pWindow));
+        RL_DEBUG_MSG("Skipped call to StartDrawing (wid: %lu) because winRec->is_drawing says we already did.\n", xqWindowID(pWindow));
     }
 
     curPixmap = pScreen->GetWindowPixmap(pWindow);
@@ -303,10 +303,10 @@ RootlessStartDrawing(WindowPtr pWindow)
     else {
         PixmapPtr oldPixmap =
             dixLookupPrivate(&pWindow->devPrivates,
-                             rootlessWindowOldPixmapPrivateKey);
+                             xqWindowOldPixmapPrivateKey);
 
-        RL_DEBUG_MSG("curPixmap is %p %p for wid=%lu\n", curPixmap, curPixmap ? curPixmap->devPrivate.ptr : NULL, RootlessWID(pWindow));
-        RL_DEBUG_MSG("oldPixmap is %p %p for wid=%lu\n", oldPixmap, oldPixmap ? oldPixmap->devPrivate.ptr : NULL, RootlessWID(pWindow));
+        RL_DEBUG_MSG("curPixmap is %p %p for wid=%lu\n", curPixmap, curPixmap ? curPixmap->devPrivate.ptr : NULL, xqWindowID(pWindow));
+        RL_DEBUG_MSG("oldPixmap is %p %p for wid=%lu\n", oldPixmap, oldPixmap ? oldPixmap->devPrivate.ptr : NULL, xqWindowID(pWindow));
 
         if (oldPixmap != NULL) {
             if (oldPixmap == curPixmap)
@@ -317,7 +317,7 @@ RootlessStartDrawing(WindowPtr pWindow)
                 RL_DEBUG_MSG("Window %p's existing oldPixmap %p being lost!\n",
                              pWindow, oldPixmap);
         }
-        dixSetPrivate(&pWindow->devPrivates, rootlessWindowOldPixmapPrivateKey,
+        dixSetPrivate(&pWindow->devPrivates, xqWindowOldPixmapPrivateKey,
                       curPixmap);
         pScreen->SetWindowPixmap(pWindow, winRec->pixmap);
     }
@@ -326,12 +326,12 @@ RootlessStartDrawing(WindowPtr pWindow)
 static int
 RestorePreDrawingPixmapVisitor(WindowPtr pWindow, void *data)
 {
-    RootlessWindowRec *winRec = (RootlessWindowRec *) data;
+    xqWindowRec *winRec = (xqWindowRec *) data;
     ScreenPtr pScreen = pWindow->drawable.pScreen;
     PixmapPtr exPixmap = pScreen->GetWindowPixmap(pWindow);
     PixmapPtr oldPixmap =
         dixLookupPrivate(&pWindow->devPrivates,
-                         rootlessWindowOldPixmapPrivateKey);
+                         xqWindowOldPixmapPrivateKey);
     if (oldPixmap == NULL) {
         if (exPixmap == winRec->pixmap)
             RL_DEBUG_MSG
@@ -348,31 +348,31 @@ RestorePreDrawingPixmapVisitor(WindowPtr pWindow, void *data)
                 ("Window %p's oldPixmap %p is winRec->pixmap, which has just been freed!\n",
                  pWindow, oldPixmap);
         pScreen->SetWindowPixmap(pWindow, oldPixmap);
-        dixSetPrivate(&pWindow->devPrivates, rootlessWindowOldPixmapPrivateKey,
+        dixSetPrivate(&pWindow->devPrivates, xqWindowOldPixmapPrivateKey,
                       NULL);
     }
     return WT_WALKCHILDREN;
 }
 
 /*
- * RootlessRestoreSubtreePixmaps
+ * xqRestoreSubtreePixmaps
  *  StopDrawing restores only the windows below the frame's window.  A subtree that was reparented out of the
  *  frame while it drew is not below that window any more, so the caller restores it before the frame frees its pixmap.
  */
 void
-RootlessRestoreSubtreePixmaps(WindowPtr pWin, RootlessWindowPtr winRec)
+xqRestoreSubtreePixmaps(WindowPtr pWin, xqWindowPtr winRec)
 {
     TraverseTree(pWin, RestorePreDrawingPixmapVisitor, (void *) winRec);
 }
 
 /*
- * RootlessStopDrawingFrame
+ * xqStopDrawingFrame
  *  Stop drawing to the given frame's backing buffer. If flush is true, damaged regions are flushed to the screen.
- *  winRec must not be NULL. Unlike RootlessStopDrawing(), this does not find the frame through TopLevelParent(), and
+ *  winRec must not be NULL. Unlike xqStopDrawing(), this does not find the frame through TopLevelParent(), and
  *  it does not process is_reorder_pending.
  */
 void
-RootlessStopDrawingFrame(RootlessWindowPtr winRec, Bool flush)
+xqStopDrawingFrame(xqWindowPtr winRec, Bool flush)
 {
     WindowPtr pWin = winRec->win;
 
@@ -391,15 +391,15 @@ RootlessStopDrawingFrame(RootlessWindowPtr winRec, Bool flush)
 }
 
 /*
- * RootlessStopDrawing
+ * xqStopDrawing
  *  Stop drawing to a window's backing buffer. If flush is true,
  *  damaged regions are flushed to the screen.
  */
 void
-RootlessStopDrawing(WindowPtr pWindow, Bool flush)
+xqStopDrawing(WindowPtr pWindow, Bool flush)
 {
     WindowPtr top = TopLevelParent(pWindow);
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
 
     if (top == NULL)
         return;
@@ -407,26 +407,26 @@ RootlessStopDrawing(WindowPtr pWindow, Bool flush)
     if (winRec == NULL)
         return;
 
-    RootlessStopDrawingFrame(winRec, flush);
+    xqStopDrawingFrame(winRec, flush);
 
-    /* RootlessReorderWindow() does nothing unless pWindow owns the frame. Every caller that flushes passes a window
+    /* xqReorderWindow() does nothing unless pWindow owns the frame. Every caller that flushes passes a window
      * that owns its frame.
      */
     if (flush && winRec->is_reorder_pending) {
         winRec->is_reorder_pending = FALSE;
-        RootlessReorderWindow(pWindow);
+        xqReorderWindow(pWindow);
     }
 }
 
 /*
- * RootlessDamageRegion
+ * xqDamageRegion
  *  Mark a damaged region as requiring redisplay to screen.
  *  pRegion is in GLOBAL coordinates.
  */
 void
-RootlessDamageRegion(WindowPtr pWindow, RegionPtr pRegion)
+xqDamageRegion(WindowPtr pWindow, RegionPtr pRegion)
 {
-    RootlessWindowRec *winRec;
+    xqWindowRec *winRec;
     RegionRec clipped;
     WindowPtr pTop;
     BoxPtr b1, b2;
@@ -476,7 +476,7 @@ RootlessDamageRegion(WindowPtr pWindow, RegionPtr pRegion)
                                    -winRec->
                                    y);
 
-                RootlessQueueRedisplay(pTop->drawable.pScreen);
+                xqQueueRedisplay(pTop->drawable.pScreen);
                 goto out;
             }
             else if (in == rgnOUT) {
@@ -501,11 +501,11 @@ RootlessDamageRegion(WindowPtr pWindow, RegionPtr pRegion)
 
         RegionUninit(&clipped);
 
-        RootlessQueueRedisplay(pTop->drawable.pScreen);
+        xqQueueRedisplay(pTop->drawable.pScreen);
     }
 
  out:
-#ifdef ROOTLESSDEBUG
+#ifdef XQ_DEBUG
     {
         BoxRec *box = RegionRects(pRegion), *end;
         int numBox = RegionNumRects(pRegion);
@@ -520,29 +520,29 @@ RootlessDamageRegion(WindowPtr pWindow, RegionPtr pRegion)
 }
 
 /*
- * RootlessDamageBox
+ * xqDamageBox
  *  Mark a damaged box as requiring redisplay to screen.
  *  pRegion is in GLOBAL coordinates.
  */
 void
-RootlessDamageBox(WindowPtr pWindow, BoxPtr pBox)
+xqDamageBox(WindowPtr pWindow, BoxPtr pBox)
 {
     RegionRec region;
 
     RegionInit(&region, pBox, 1);
 
-    RootlessDamageRegion(pWindow, &region);
+    xqDamageRegion(pWindow, &region);
 
     RegionUninit(&region);      /* no-op */
 }
 
 /*
- * RootlessDamageRect
+ * xqDamageRect
  *  Mark a damaged rectangle as requiring redisplay to screen.
  *  (x, y, w, h) is in window-local coordinates.
  */
 void
-RootlessDamageRect(WindowPtr pWindow, int x, int y, int w, int h)
+xqDamageRect(WindowPtr pWindow, int x, int y, int w, int h)
 {
     BoxRec box;
     RegionRec region;
@@ -557,77 +557,77 @@ RootlessDamageRect(WindowPtr pWindow, int x, int y, int w, int h)
 
     RegionInit(&region, &box, 1);
 
-    RootlessDamageRegion(pWindow, &region);
+    xqDamageRegion(pWindow, &region);
 
     RegionUninit(&region);      /* no-op */
 }
 
 /*
- * RootlessRedisplay
+ * xqRedisplay
  *  Stop drawing and redisplay the damaged region of a window.
  */
 void
-RootlessRedisplay(WindowPtr pWindow)
+xqRedisplay(WindowPtr pWindow)
 {
-    RootlessStopDrawing(pWindow, TRUE);
+    xqStopDrawing(pWindow, TRUE);
 }
 
 /*
- * RootlessRepositionWindows
+ * xqRepositionWindows
  *  Reposition all windows on a screen to their correct positions.
  */
 void
-RootlessRepositionWindows(ScreenPtr pScreen)
+xqRepositionWindows(ScreenPtr pScreen)
 {
     WindowPtr root = pScreen->root;
     WindowPtr win;
 
     if (root != NULL) {
-        RootlessRepositionWindow(root);
+        xqRepositionWindow(root);
 
         for (win = root->firstChild; win; win = win->nextSib) {
             if (WINREC(win) != NULL)
-                RootlessRepositionWindow(win);
+                xqRepositionWindow(win);
         }
     }
 }
 
 /*
- * RootlessMoveWindows
+ * xqMoveWindows
  *  Move all windows on a screen to their correct positions, and keep their stacking order.
  */
 void
-RootlessMoveWindows(ScreenPtr pScreen)
+xqMoveWindows(ScreenPtr pScreen)
 {
     WindowPtr root = pScreen->root;
     WindowPtr win;
 
     if (root != NULL) {
-        RootlessMoveWindowFrame(root);
+        xqMoveWindowFrame(root);
 
         for (win = root->firstChild; win; win = win->nextSib) {
             if (WINREC(win) != NULL)
-                RootlessMoveWindowFrame(win);
+                xqMoveWindowFrame(win);
         }
     }
 }
 
 /*
- * RootlessRedisplayScreen
+ * xqRedisplayScreen
  *  Walk every window on a screen and redisplay the damaged regions.
  */
 void
-RootlessRedisplayScreen(ScreenPtr pScreen)
+xqRedisplayScreen(ScreenPtr pScreen)
 {
     WindowPtr root = pScreen->root;
 
     if (root != NULL) {
         WindowPtr win;
 
-        RootlessRedisplay(root);
+        xqRedisplay(root);
         for (win = root->firstChild; win; win = win->nextSib) {
             if (WINREC(win) != NULL) {
-                RootlessRedisplay(win);
+                xqRedisplay(win);
             }
         }
     }

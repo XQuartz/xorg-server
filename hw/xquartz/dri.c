@@ -276,10 +276,10 @@ CreateSurfaceForWindow(ScreenPtr pScreen, WindowPtr pWin,
         pDRIDrawablePriv->notifiers = NULL;
 
         /* find the physical window */
-        wid = RootlessFrameForWindow(pWin, TRUE);
+        wid = xqFrameForWindow(pWin, TRUE);
 
         if (wid == 0) {
-            ErrorF("%s: RootlessFrameForWindow returned 0 for window 0x%x "
+            ErrorF("%s: xqFrameForWindow returned 0 for window 0x%x "
                    "(realized=%d, mapped=%d, viewable=%d)\n", __func__,
                    (unsigned int)pWin->drawable.id, pWin->realized,
                    pWin->mapped, pWin->viewable);
@@ -384,7 +384,7 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
         /* <rdar://problem/12338921>
          * http://bugs.winehq.org/show_bug.cgi?id=31751
          */
-        RootlessStopDrawing((WindowPtr)pDrawable, FALSE);
+        xqStopDrawing((WindowPtr)pDrawable, FALSE);
 
         pDRIDrawablePriv = CreateSurfaceForWindow(pScreen,
                                                   (WindowPtr)pDrawable, &wid);

@@ -63,7 +63,7 @@
 
 DEFINE_ATOM_HELPER(xa_native_window_id, "_NATIVE_WINDOW_ID")
 
-/* Maps xp_window_id -> RootlessWindowRec */
+/* Maps xp_window_id -> xqWindowRec */
 static x_hash_table * window_hash;
 
 /* Guards window_hash, because xqIsX11Window() runs on other threads. Only the server thread frees and changes frame
@@ -83,7 +83,7 @@ xqConfigureWindow(xp_window_id id, unsigned int mask,
 }
 
 static void
-xqSetNativeProperty(RootlessWindowPtr pFrame)
+xqSetNativeProperty(xqWindowPtr pFrame)
 {
     xp_error err;
     unsigned int native_id;
@@ -103,7 +103,7 @@ xqSetNativeProperty(RootlessWindowPtr pFrame)
 
 /* Registers a frame as a drop target for Finder drags. */
 static void
-xqDragRegisterFrame(RootlessWindowPtr pFrame)
+xqDragRegisterFrame(xqWindowPtr pFrame)
 {
     xqDragFrameCreated(pFrame->wid);
 }
@@ -133,15 +133,15 @@ static xp_error
 xqColormapCallback(void *data, int first_color, int n_colors,
                    uint32_t *colors)
 {
-    return (RootlessResolveColormap(data, first_color, n_colors,
-                                    colors) ? XP_Success : XP_BadMatch);
+    return (xqResolveColormap(data, first_color, n_colors,
+                              colors) ? XP_Success : XP_BadMatch);
 }
 
 /*
  * Create and display a new frame.
  */
 Bool
-xqFrameCreate(RootlessWindowPtr pFrame, ScreenPtr pScreen,
+xqFrameCreate(xqWindowPtr pFrame, ScreenPtr pScreen,
               int newX, int newY, RegionPtr pShape)
 {
     WindowPtr pWin = pFrame->win;
@@ -272,7 +272,7 @@ xqFrameRestack(xp_window_id wid, xp_window_id nextWid)
     xp_window_changes wc;
     unsigned int mask = XP_STACKING;
     __block
-    RootlessWindowRec * winRec;
+    xqWindowRec * winRec;
 
     /* Stack frame below nextWid it if it exists, or raise
        frame above everything otherwise. */
@@ -358,7 +358,7 @@ xqFrameStartDrawing(xp_window_id wid, char **pixelData, int *bytesPerRow)
 #endif
 
     err = xp_lock_window(wid, NULL, NULL, data, rowbytes, NULL);
-    /* Keep this fatal: on failure the implementation leaves data[] unset, and RootlessStartDrawing() cannot report an
+    /* Keep this fatal: on failure the implementation leaves data[] unset, and xqStartDrawing() cannot report an
      * error, so fb would draw through an uninitialized pointer.
      */
     if (err != Success)
@@ -419,7 +419,7 @@ xqFrameDamageRects(xp_window_id wid, int nrects, const BoxRec *rects,
  * to a new top-level parent.
  */
 void
-xqFrameSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin)
+xqFrameSwitchWindow(xqWindowPtr pFrame, WindowPtr oldWin)
 {
     DeleteProperty(serverClient, oldWin, xa_native_window_id());
 
@@ -431,7 +431,7 @@ xqFrameSwitchWindow(RootlessWindowPtr pFrame, WindowPtr oldWin)
  * Called to check if the frame should be reordered when it is restacked.
  */
 Bool
-xqFrameDoReorderWindow(RootlessWindowPtr pFrame)
+xqFrameDoReorderWindow(xqWindowPtr pFrame)
 {
     WindowPtr pWin = pFrame->win;
 
@@ -456,9 +456,9 @@ xqFrameCopyWindow(xp_window_id wid, int dstNrects, const BoxRec *dstRects,
 Bool
 xqScreenInit(ScreenPtr pScreen)
 {
-    RootlessInit(pScreen);
+    xqRootlessInit(pScreen);
 
-    rootless_CopyWindow_threshold = xp_scroll_area_threshold;
+    xqCopyWindowThreshold = xp_scroll_area_threshold;
 
     /* Create these once. This runs for each screen and each server generation, and other threads read them. */
     if (window_hash == NULL) {
@@ -481,7 +481,7 @@ xqScreenInit(ScreenPtr pScreen)
 WindowPtr
 xqGetXWindow(xp_window_id wid)
 {
-    RootlessWindowRec *winRec __block;
+    xqWindowRec *winRec __block;
     dispatch_sync(window_hash_serial_q, ^ {
                       winRec =
                           x_hash_table_lookup(window_hash,

@@ -63,13 +63,13 @@ xqEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
     switch (e->subtype) {
     case kXquartzWindowState:
         DEBUG_LOG("kXquartzWindowState\n");
-        RootlessNativeWindowStateChanged(xqGetXWindow(e->data[0]),
-                                         e->data[1]);
+        xqNativeWindowStateChanged(xqGetXWindow(e->data[0]),
+                                   e->data[1]);
         return TRUE;
 
     case kXquartzWindowMoved:
         DEBUG_LOG("kXquartzWindowMoved\n");
-        RootlessNativeWindowMoved(xqGetXWindow(e->data[0]));
+        xqNativeWindowMoved(xqGetXWindow(e->data[0]));
         return TRUE;
 
     case kXquartzAccessibilityAction:

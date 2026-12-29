@@ -29,7 +29,17 @@
 #ifndef __XPR_EVENT_H__
 #define __XPR_EVENT_H__
 
+#include <Xplugin.h>
+
 Bool
 QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev);
+
+/* Queue a DRI surface event for the server thread. Thread-safe. */
+void
+xprPostSurfaceEvent(xp_surface_id surface_id, int kind);
+
+/* Discard all queued DRI surface events (called across server reset). Thread-safe. */
+void
+xprClearSurfaceEvents(void);
 
 #endif

@@ -113,7 +113,8 @@ eventHandler(unsigned int type, const void *arg,
             else
                 kind = AppleDRISurfaceNotifyChanged;
 
-            DRISurfaceNotify(*(xp_surface_id *)arg, kind);
+            /* Defer to the server thread; Xplugin may invoke this handler on its own thread. */
+            xprPostSurfaceEvent(*(const xp_surface_id *)arg, kind);
         }
         break;
 
@@ -301,6 +302,7 @@ xprDisplayInit(void)
                      | XP_EVENT_SURFACE_DESTROYED,
                      eventHandler, NULL);
 
+    xprClearSurfaceEvents();
     AppleDRIExtensionInit();
     xprAppleWMInit();
 
@@ -453,6 +455,9 @@ static void
 xprInitInput(int argc, char **argv)
 {
     int i;
+
+    /* Discard any surface events posted while the event queue was down during reset. */
+    xprClearSurfaceEvents();
 
     rootlessGlobalOffsetX = darwinMainScreenX;
     rootlessGlobalOffsetY = darwinMainScreenY;

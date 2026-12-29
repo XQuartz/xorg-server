@@ -48,8 +48,12 @@
 #include "quartzKeyboard.h"
 #include "darwinEvents.h"
 
+#include <pthread.h>
+#include <stdint.h>
+#include <stdlib.h>
 #include <sys/types.h>
 #include <sys/uio.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <dispatch/dispatch.h>
@@ -57,6 +61,120 @@
 #include "rootlessWindow.h"
 #include "xprEvent.h"
 #include "quartzAccessibility.h"
+#include "dri.h"
+
+/*
+ * Xplugin delivers surface events on its own thread, so queue them for the
+ * server thread. Consecutive Changed events for a surface coalesce into one
+ * entry; if a coalesced post arrives after SURFACE_WAKEUP_REPEAT_NS, re-send
+ * the wake-up in case an earlier one was dropped by the event queue.
+ */
+#define SURFACE_WAKEUP_REPEAT_NS UINT64_C(100000000)
+
+typedef struct SurfaceEvent {
+    struct SurfaceEvent *next;
+    xp_surface_id surface_id;
+    int kind;
+} SurfaceEvent;
+
+static pthread_mutex_t surface_events_lock = PTHREAD_MUTEX_INITIALIZER;
+static SurfaceEvent *surface_events_head;
+static SurfaceEvent **surface_events_tail = &surface_events_head;
+static uint64_t surface_wakeup_time;    /* CLOCK_MONOTONIC timestamp (ns) of last wake-up */
+
+void
+xprPostSurfaceEvent(xp_surface_id surface_id, int kind)
+{
+    SurfaceEvent *e, *newest = NULL;
+    Bool was_empty, added = FALSE, out_of_memory = FALSE, wake;
+    uint64_t now;
+
+    pthread_mutex_lock(&surface_events_lock);
+
+    was_empty = (surface_events_head == NULL);
+
+    /* Coalesce only with the newest entry so a Changed after Destroyed (reused id) is kept. */
+    for (e = surface_events_head; e != NULL; e = e->next) {
+        if (e->surface_id == surface_id)
+            newest = e;
+    }
+
+    if (kind != AppleDRISurfaceNotifyChanged || newest == NULL || newest->kind != kind) {
+        e = malloc(sizeof(*e));
+        if (e == NULL) {
+            out_of_memory = TRUE;
+        }
+        else {
+            e->next = NULL;
+            e->surface_id = surface_id;
+            e->kind = kind;
+            *surface_events_tail = e;
+            surface_events_tail = &e->next;
+            added = TRUE;
+        }
+    }
+
+    now = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    wake = (added && was_empty) ||
+           (surface_events_head != NULL &&
+            now >= surface_wakeup_time &&
+            now - surface_wakeup_time >= SURFACE_WAKEUP_REPEAT_NS);
+    if (wake)
+        surface_wakeup_time = now;
+
+    pthread_mutex_unlock(&surface_events_lock);
+
+    if (out_of_memory)
+        ErrorFSigSafe("xprPostSurfaceEvent: out of memory, dropped event %d for surface %u\n",
+                      kind, (unsigned int)surface_id);
+
+    if (wake && !DarwinSendDDXEvent(kXquartzSurfaceNotify, 0)) {
+        pthread_mutex_lock(&surface_events_lock);
+        if (surface_wakeup_time == now)
+            surface_wakeup_time = 0;
+        pthread_mutex_unlock(&surface_events_lock);
+    }
+}
+
+void
+xprClearSurfaceEvents(void)
+{
+    SurfaceEvent *e;
+
+    pthread_mutex_lock(&surface_events_lock);
+    e = surface_events_head;
+    surface_events_head = NULL;
+    surface_events_tail = &surface_events_head;
+    surface_wakeup_time = 0;
+    pthread_mutex_unlock(&surface_events_lock);
+
+    while (e != NULL) {
+        SurfaceEvent *next = e->next;
+
+        free(e);
+        e = next;
+    }
+}
+
+static void
+HandleSurfaceEvents(void)
+{
+    SurfaceEvent *e;
+
+    pthread_mutex_lock(&surface_events_lock);
+    e = surface_events_head;
+    surface_events_head = NULL;
+    surface_events_tail = &surface_events_head;
+    pthread_mutex_unlock(&surface_events_lock);
+
+    while (e != NULL) {
+        SurfaceEvent *next = e->next;
+
+        DRISurfaceNotify(e->surface_id, e->kind);
+        free(e);
+        e = next;
+    }
+}
 
 Bool
 QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
@@ -76,6 +194,11 @@ QuartzModeEventHandler(int screenNum, XQuartzEvent *e, DeviceIntPtr dev)
     case kXquartzAccessibilityAction:
         DEBUG_LOG("kXquartzAccessibilityAction\n");
         QuartzAccessibilityPerformAction(e->data[0], e->data[1], (int32_t)e->data[2], (int32_t)e->data[3]);
+        return TRUE;
+
+    case kXquartzSurfaceNotify:
+        DEBUG_LOG("kXquartzSurfaceNotify\n");
+        HandleSurfaceEvents();
         return TRUE;
 
     case kXquartzBringAllToFront:

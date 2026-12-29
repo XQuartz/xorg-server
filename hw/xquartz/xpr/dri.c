@@ -38,6 +38,7 @@
 #include <dix-config.h>
 #endif
 
+#include <limits.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -268,6 +269,7 @@ CreateSurfaceForWindow(ScreenPtr pScreen, WindowPtr pWin,
         pDRIDrawablePriv->pDraw = (DrawablePtr)pWin;
         pDRIDrawablePriv->pScreen = pScreen;
         pDRIDrawablePriv->refCount = 0;
+        pDRIDrawablePriv->resource_id = 0;
         pDRIDrawablePriv->drawableIndex = -1;
         pDRIDrawablePriv->notifiers = NULL;
 
@@ -341,6 +343,7 @@ CreateSurfaceForPixmap(ScreenPtr pScreen, PixmapPtr pPix)
         pDRIDrawablePriv->pDraw = (DrawablePtr)pPix;
         pDRIDrawablePriv->pScreen = pScreen;
         pDRIDrawablePriv->refCount = 0;
+        pDRIDrawablePriv->resource_id = 0;
         pDRIDrawablePriv->drawableIndex = -1;
         pDRIDrawablePriv->notifiers = NULL;
 
@@ -398,6 +401,10 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
         return FALSE;
     }
 
+    /* Guard against reference count overflow. */
+    if (pDRIDrawablePriv->refCount == INT_MAX)
+        return FALSE;
+
     /* Finish initialization of new surfaces */
     if (pDRIDrawablePriv->refCount == 0) {
         unsigned int key[2] = { 0 };
@@ -440,14 +447,27 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
         ++pDRIPriv->nrWindows;
 
         /* and stash it by surface id */
-        if (surface_hash == NULL)
+        if (surface_hash == NULL) {
             surface_hash = x_hash_table_new(NULL, NULL, NULL, NULL);
+            if (surface_hash == NULL) {
+                --pDRIPriv->nrWindows;
+                xp_destroy_surface(pDRIDrawablePriv->sid);
+                free(pDRIDrawablePriv);
+                if (pDrawable->type == DRAWABLE_WINDOW)
+                    dixSetPrivate(&((WindowPtr)pDrawable)->devPrivates, DRIWindowPrivKey, NULL);
+                else if (pDrawable->type == DRAWABLE_PIXMAP)
+                    dixSetPrivate(&((PixmapPtr)pDrawable)->devPrivates, DRIPixmapPrivKey, NULL);
+                return FALSE;
+            }
+        }
         x_hash_table_insert(surface_hash,
                             x_cvt_uint_to_vptr(
                                 pDRIDrawablePriv->sid), pDRIDrawablePriv);
 
-        /* track this in case this window is destroyed */
-        AddResource(id, DRIDrawablePrivResType, (void *)pDrawable);
+        /* Track this in case the window is destroyed; on failure AddResource invokes DRIDrawablePrivDelete. */
+        if (!AddResource(id, DRIDrawablePrivResType, (void *)pDrawable))
+            return FALSE;
+        pDRIDrawablePriv->resource_id = id;
 
         /* Initialize shape */
         DRIUpdateSurface(pDRIDrawablePriv, pDrawable);
@@ -463,11 +483,64 @@ DRICreateSurface(ScreenPtr pScreen, Drawable id,
     }
 
     if (notify != NULL) {
+        /* Replace any existing matching notifier to avoid duplicate event delivery. */
+        pDRIDrawablePriv->notifiers = x_hook_remove(pDRIDrawablePriv->notifiers,
+                                                    notify, notify_data);
         pDRIDrawablePriv->notifiers = x_hook_add(pDRIDrawablePriv->notifiers,
                                                  notify, notify_data);
     }
 
     return TRUE;
+}
+
+xp_surface_id
+DRIGetSurfaceID(DrawablePtr pDrawable)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv = NULL;
+
+    if (pDrawable->type == DRAWABLE_WINDOW)
+        pDRIDrawablePriv = DRI_DRAWABLE_PRIV_FROM_WINDOW((WindowPtr)pDrawable);
+    else if (pDrawable->type == DRAWABLE_PIXMAP)
+        pDRIDrawablePriv = DRI_DRAWABLE_PRIV_FROM_PIXMAP((PixmapPtr)pDrawable);
+
+    return pDRIDrawablePriv ? pDRIDrawablePriv->sid : 0;
+}
+
+/*
+ * Release count references on a surface and destroy it when refCount reaches 0.
+ * Callers must only drop references they own, as refCount spans AppleDRI
+ * clients and in-server GLX.
+ */
+static void
+DRIDropReferences(DRIDrawablePrivPtr pDRIDrawablePriv, unsigned int count)
+{
+    if (pDRIDrawablePriv->refCount > 0 && count < (unsigned int)pDRIDrawablePriv->refCount)
+        pDRIDrawablePriv->refCount -= count;
+    else
+        pDRIDrawablePriv->refCount = 0;
+
+    /* Invokes DRIDrawablePrivDelete to free the private record and dispatch Destroyed events. */
+    if (pDRIDrawablePriv->refCount <= 0)
+        FreeResourceByType(pDRIDrawablePriv->resource_id, DRIDrawablePrivResType, FALSE);
+}
+
+/* Remove a client's notifier and release its references on a surface, if still present. */
+void
+DRIReleaseSurface(xp_surface_id id, unsigned int count,
+                  void (*notify)(void *arg, void *data), void *notify_data)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv = NULL;
+
+    if (id == 0 || surface_hash == NULL)
+        return;
+
+    pDRIDrawablePriv = x_hash_table_lookup(surface_hash, x_cvt_uint_to_vptr(id), NULL);
+    if (pDRIDrawablePriv == NULL)
+        return;
+
+    if (notify != NULL)
+        pDRIDrawablePriv->notifiers = x_hook_remove(pDRIDrawablePriv->notifiers, notify, notify_data);
+    DRIDropReferences(pDRIDrawablePriv, count);
 }
 
 Bool
@@ -487,30 +560,14 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
     }
 
     if (pDRIDrawablePriv != NULL) {
-        /*
-         * This doesn't seem to be used, because notify is NULL in all callers.
-         */
-
+        /* Remove the caller's notifier when it releases its last reference. */
         if (notify != NULL) {
             pDRIDrawablePriv->notifiers = x_hook_remove(
                 pDRIDrawablePriv->notifiers,
                 notify, notify_data);
         }
 
-        --pDRIDrawablePriv->refCount;
-
-        /*
-         * Check if the drawable privates still have a reference to the
-         * surface.
-         */
-
-        if (pDRIDrawablePriv->refCount <= 0) {
-            /*
-             * This calls back to DRIDrawablePrivDelete which
-             * frees the private area and dispatches events, if needed.
-             */
-            FreeResourceByType(id, DRIDrawablePrivResType, FALSE);
-        }
+        DRIDropReferences(pDRIDrawablePriv, 1);
     }
 
     return TRUE;
@@ -677,8 +734,10 @@ DRISurfaceNotify(xp_surface_id id, int kind)
         /* Guard against reuse, even though we are freeing after this. */
         pDRIDrawablePriv->sid = 0;
 
-        FreeResourceByType(pDRIDrawablePriv->pDraw->id,
-                           DRIDrawablePrivResType, FALSE);
+        if (pDRIDrawablePriv->resource_id != 0) {
+            FreeResourceByType(pDRIDrawablePriv->resource_id,
+                               DRIDrawablePrivResType, FALSE);
+        }
     }
 }
 

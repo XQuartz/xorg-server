@@ -79,6 +79,91 @@ typedef struct _DRIEvent {
     unsigned int mask;
 } DRIEventRec;
 
+/* Per-client state. surfaces maps a surface id to the number of creates that the client has not destroyed. */
+typedef struct {
+    x_hash_table *surfaces;
+} AppleDRIClientRec, *AppleDRIClientPtr;
+
+static DevPrivateKeyRec AppleDRIClientPrivKeyRec;
+#define AppleDRIClientPrivKey (&AppleDRIClientPrivKeyRec)
+
+static AppleDRIClientPtr
+AppleDRIClientPriv(ClientPtr client)
+{
+    return dixGetPrivateAddr(&client->devPrivates, AppleDRIClientPrivKey);
+}
+
+static Bool
+AppleDRIClientHoldsSurface(ClientPtr client, xp_surface_id sid)
+{
+    AppleDRIClientPtr priv = AppleDRIClientPriv(client);
+
+    return priv->surfaces != NULL && x_hash_table_lookup(priv->surfaces, x_cvt_uint_to_vptr(sid), NULL) != NULL;
+}
+
+/* Increment the client's reference count for sid; return FALSE on allocation failure. */
+static Bool
+AppleDRIClientAddSurface(ClientPtr client, xp_surface_id sid)
+{
+    AppleDRIClientPtr priv = AppleDRIClientPriv(client);
+    void *key = x_cvt_uint_to_vptr(sid);
+    unsigned int count;
+
+    if (sid == 0)
+        return FALSE;
+
+    if (priv->surfaces == NULL) {
+        priv->surfaces = x_hash_table_new(NULL, NULL, NULL, NULL);
+        if (priv->surfaces == NULL)
+            return FALSE;
+    }
+
+    count = x_cvt_vptr_to_uint(x_hash_table_lookup(priv->surfaces, key, NULL)) + 1;
+    x_hash_table_insert(priv->surfaces, key, x_cvt_uint_to_vptr(count));
+
+    return TRUE;
+}
+
+/*
+ * Decrement the client's reference count for sid, setting *last if it reaches
+ * zero. Return FALSE if the client holds no reference to sid.
+ */
+static Bool
+AppleDRIClientRemoveSurface(ClientPtr client, xp_surface_id sid, Bool *last)
+{
+    AppleDRIClientPtr priv = AppleDRIClientPriv(client);
+    unsigned int count;
+
+    *last = FALSE;
+
+    if (priv->surfaces == NULL || sid == 0)
+        return FALSE;
+
+    /* Entries are removed at zero, so a lookup of 0 means not present. */
+    count = x_cvt_vptr_to_uint(x_hash_table_lookup(priv->surfaces, x_cvt_uint_to_vptr(sid), NULL));
+    if (count == 0)
+        return FALSE;
+
+    if (--count == 0) {
+        x_hash_table_remove(priv->surfaces, x_cvt_uint_to_vptr(sid));
+        *last = TRUE;
+    }
+    else {
+        x_hash_table_insert(priv->surfaces, x_cvt_uint_to_vptr(sid), x_cvt_uint_to_vptr(count));
+    }
+
+    return TRUE;
+}
+
+static void
+AppleDRIClientForgetSurface(ClientPtr client, xp_surface_id sid)
+{
+    AppleDRIClientPtr priv = AppleDRIClientPriv(client);
+
+    if (priv->surfaces != NULL)
+        x_hash_table_remove(priv->surfaces, x_cvt_uint_to_vptr(sid));
+}
+
 /*ARGSUSED*/
 static void
 AppleDRIResetProc(ExtensionEntry* extEntry)
@@ -188,9 +273,21 @@ surface_notify(void *_arg,
 {
     DRISurfaceNotifyArg *arg = _arg;
     int client_index = (int)x_cvt_vptr_to_uint(data);
+    ClientPtr client;
     xAppleDRINotifyEvent se;
 
     if (client_index < 0 || client_index >= currentMaxClients)
+        return;
+
+    client = clients[client_index];
+    if (client == NULL)
+        return;
+
+    /* Drop destroyed surface ids even if the client is closing, before its table is freed. */
+    if (arg->kind == AppleDRISurfaceNotifyDestroyed)
+        AppleDRIClientForgetSurface(client, arg->id);
+
+    if (client->clientGone)
         return;
 
     memset(&se, 0, sizeof(se));
@@ -198,7 +295,7 @@ surface_notify(void *_arg,
     se.kind = arg->kind;
     se.arg = arg->id;
     se.time = currentTime.milliseconds;
-    WriteEventsToClient(clients[client_index], 1, (xEvent *)&se);
+    WriteEventsToClient(client, 1, (xEvent *)&se);
 }
 
 static int
@@ -208,6 +305,7 @@ ProcAppleDRICreateSurface(ClientPtr client)
     DrawablePtr pDrawable;
     xp_surface_id sid;
     unsigned int key[2];
+    Bool first;
     int rc;
 
     REQUEST(xAppleDRICreateSurfaceReq);
@@ -239,6 +337,16 @@ ProcAppleDRICreateSurface(ClientPtr client)
         return BadValue;
     }
 
+    /* Preserve the existing notifier on rollback if the client already holds this surface. */
+    first = !AppleDRIClientHoldsSurface(client, sid);
+
+    if (!AppleDRIClientAddSurface(client, sid)) {
+        /* Roll back the DRI reference since it could not be tracked for this client. */
+        DRIDestroySurface(screenInfo.screens[stuff->screen], (Drawable)stuff->drawable, pDrawable,
+                          first ? surface_notify : NULL, x_cvt_uint_to_vptr(client->index));
+        return BadAlloc;
+    }
+
     rep.key_0 = key[0];
     rep.key_1 = key[1];
     rep.uid = sid;
@@ -261,6 +369,10 @@ ProcAppleDRIDestroySurface(register ClientPtr client)
     int rc;
     REQUEST(xAppleDRIDestroySurfaceReq);
     DrawablePtr pDrawable;
+    void (*notify)(void *, void *) = NULL;
+    void *notify_data = NULL;
+    xp_surface_id sid;
+    Bool last;
     REQUEST_SIZE_MATCH(xAppleDRIDestroySurfaceReq);
 
     if (stuff->screen >= screenInfo.numScreens) {
@@ -276,9 +388,23 @@ ProcAppleDRIDestroySurface(register ClientPtr client)
     if (pDrawable->pScreen != screenInfo.screens[stuff->screen])
         return BadMatch;
 
+    /* Surface is already gone (e.g., destroyed by Xplugin); nothing to release. */
+    sid = DRIGetSurfaceID(pDrawable);
+    if (sid == 0)
+        return Success;
+
+    /* Only release references owned by this client; remove the notifier on the last one. */
+    if (!AppleDRIClientRemoveSurface(client, sid, &last))
+        return Success;
+
+    if (last) {
+        notify = surface_notify;
+        notify_data = x_cvt_uint_to_vptr(client->index);
+    }
+
     if (!DRIDestroySurface(screenInfo.screens[stuff->screen],
                            (Drawable)stuff->drawable,
-                           pDrawable, NULL, NULL)) {
+                           pDrawable, notify, notify_data)) {
         return BadValue;
     }
 
@@ -531,10 +657,46 @@ SProcAppleDRIDispatch(register ClientPtr client)
     }
 }
 
+static void
+release_client_surface(void *key, void *value, void *data)
+{
+    ClientPtr client = data;
+
+    /* Remove the notifier before dropping references so destruction cannot re-enter this client. */
+    DRIReleaseSurface((xp_surface_id)x_cvt_vptr_to_uint(key), x_cvt_vptr_to_uint(value), surface_notify,
+                      x_cvt_uint_to_vptr(client->index));
+}
+
+static void
+AppleDRIClientState(CallbackListPtr *pcbl, void *unused, void *calldata)
+{
+    ClientPtr client = ((NewClientInfoRec *)calldata)->client;
+    AppleDRIClientPtr priv = AppleDRIClientPriv(client);
+
+    if (client->clientState != ClientStateGone)
+        return;
+
+    /* Release remaining surface references and notifiers before this client slot is reused. */
+    if (priv->surfaces != NULL) {
+        x_hash_table *surfaces = priv->surfaces;
+
+        priv->surfaces = NULL;
+        x_hash_table_foreach(surfaces, release_client_surface, client);
+        x_hash_table_free(surfaces);
+    }
+}
+
 void
 AppleDRIExtensionInit(void)
 {
     ExtensionEntry* extEntry;
+
+    if (!dixRegisterPrivateKey(&AppleDRIClientPrivKeyRec, PRIVATE_CLIENT, sizeof(AppleDRIClientRec)))
+        return;
+
+    /* dix frees the callback lists at each server reset. */
+    if (!AddCallback(&ClientStateCallback, AppleDRIClientState, NULL))
+        return;
 
     if (DRIExtensionInit() &&
         (extEntry = AddExtension(APPLEDRINAME,
@@ -550,5 +712,8 @@ AppleDRIExtensionInit(void)
         DRIEventBase = extEntry->eventBase;
         for (i = 0; i < AppleDRINumberEvents; i++)
             EventSwapVector[DRIEventBase + i] = (EventSwapPtr)SNotifyEvent;
+    }
+    else {
+        DeleteCallback(&ClientStateCallback, AppleDRIClientState, NULL);
     }
 }

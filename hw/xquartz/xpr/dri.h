@@ -95,6 +95,18 @@ DRIDestroySurface(ScreenPtr pScreen, Drawable id, DrawablePtr pDrawable,
                   void (*notify)(void *arg,
                                  void *data), void *notify_data);
 
+/*
+ * Release count caller-owned references on surface id (no-op if id == 0 or
+ * already destroyed). If notify != NULL, remove (notify, notify_data) first.
+ */
+extern void
+DRIReleaseSurface(xp_surface_id id, unsigned int count,
+                  void (*notify)(void *arg, void *data), void *notify_data);
+
+/* Return the active xp_surface_id for pDrawable, or 0 if none exists. */
+extern xp_surface_id
+DRIGetSurfaceID(DrawablePtr pDrawable);
+
 extern Bool
 DRIDrawablePrivDelete(void *pResource, XID id);
 

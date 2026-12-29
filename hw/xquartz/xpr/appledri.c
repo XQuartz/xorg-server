@@ -124,6 +124,7 @@ ProcAppleDRIQueryDirectRenderingCapable(register ClientPtr client)
     rep.sequenceNumber = client->sequence;
 
     if (stuff->screen >= screenInfo.numScreens) {
+        client->errorValue = stuff->screen;
         return BadValue;
     }
 
@@ -154,6 +155,11 @@ ProcAppleDRIAuthConnection(register ClientPtr client)
 
     REQUEST(xAppleDRIAuthConnectionReq);
     REQUEST_SIZE_MATCH(xAppleDRIAuthConnectionReq);
+
+    if (stuff->screen >= screenInfo.numScreens) {
+        client->errorValue = stuff->screen;
+        return BadValue;
+    }
 
     rep.type = X_Reply;
     rep.length = 0;
@@ -187,6 +193,7 @@ surface_notify(void *_arg,
     if (client_index < 0 || client_index >= currentMaxClients)
         return;
 
+    memset(&se, 0, sizeof(se));
     se.type = DRIEventBase + AppleDRISurfaceNotify;
     se.kind = arg->kind;
     se.arg = arg->id;
@@ -209,10 +216,18 @@ ProcAppleDRICreateSurface(ClientPtr client)
     rep.length = 0;
     rep.sequenceNumber = client->sequence;
 
+    if (stuff->screen >= screenInfo.numScreens) {
+        client->errorValue = stuff->screen;
+        return BadValue;
+    }
+
     rc = dixLookupDrawable(&pDrawable, stuff->drawable, client, 0,
                            DixReadAccess);
     if (rc != Success)
         return rc;
+
+    if (pDrawable->pScreen != screenInfo.screens[stuff->screen])
+        return BadMatch;
 
     rep.key_0 = rep.key_1 = rep.uid = 0;
 
@@ -248,10 +263,18 @@ ProcAppleDRIDestroySurface(register ClientPtr client)
     DrawablePtr pDrawable;
     REQUEST_SIZE_MATCH(xAppleDRIDestroySurfaceReq);
 
+    if (stuff->screen >= screenInfo.numScreens) {
+        client->errorValue = stuff->screen;
+        return BadValue;
+    }
+
     rc = dixLookupDrawable(&pDrawable, stuff->drawable, client, 0,
                            DixReadAccess);
     if (rc != Success)
         return rc;
+
+    if (pDrawable->pScreen != screenInfo.screens[stuff->screen])
+        return BadMatch;
 
     if (!DRIDestroySurface(screenInfo.screens[stuff->screen],
                            (Drawable)stuff->drawable,
@@ -276,11 +299,19 @@ ProcAppleDRICreatePixmap(ClientPtr client)
 
     REQUEST_SIZE_MATCH(xAppleDRICreatePixmapReq);
 
+    if (stuff->screen >= screenInfo.numScreens) {
+        client->errorValue = stuff->screen;
+        return BadValue;
+    }
+
     rc = dixLookupDrawable(&pDrawable, stuff->drawable, client, 0,
                            DixReadAccess);
 
     if (rc != Success)
         return rc;
+
+    if (pDrawable->pScreen != screenInfo.screens[stuff->screen])
+        return BadMatch;
 
     if (!DRICreatePixmap(screenInfo.screens[stuff->screen],
                          (Drawable)stuff->drawable,
@@ -388,6 +419,8 @@ static void
 SNotifyEvent(xAppleDRINotifyEvent *from,
              xAppleDRINotifyEvent *to)
 {
+    /* Zero padding bytes in the uninitialized destination event. */
+    memset(to, 0, sizeof(*to));
     to->type = from->type;
     to->kind = from->kind;
     cpswaps(from->sequenceNumber, to->sequenceNumber);

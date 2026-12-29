@@ -61,6 +61,7 @@
 #include "swaprep.h"
 #include "dri.h"
 #include "dristruct.h"
+#include "xprEvent.h"
 #include "mi.h"
 #include "mipointer.h"
 #include "rootless.h"
@@ -170,13 +171,7 @@ DRIExtensionInit(void)
 void
 DRIReset(void)
 {
-    /*
-     * This stub routine is called when the X Server recycles, resources
-     * allocated by DRIExtensionInit need to be managed here.
-     *
-     * Currently this routine is a stub because all the interesting resources
-     * are managed via the screen init process.
-     */
+    xprClearSurfaceEvents();
 }
 
 Bool

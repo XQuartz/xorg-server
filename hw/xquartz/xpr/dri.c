@@ -201,6 +201,29 @@ DRIAuthConnection(ScreenPtr pScreen, unsigned int magic)
     return TRUE;
 }
 
+/*
+ * Populate arg with the visible region and border-inclusive size matching
+ * DRIUpdateSurface. Pixmap surfaces have no clip shape or size here.
+ */
+static void
+DRISurfaceShape(DrawablePtr pDraw, DRISurfaceNotifyArg *arg)
+{
+    if (pDraw->type == DRAWABLE_WINDOW) {
+        WindowPtr pWin = (WindowPtr)pDraw;
+
+        arg->shape = &pWin->clipList;
+        arg->origin_x = pWin->drawable.x;
+        arg->origin_y = pWin->drawable.y;
+        arg->width = pWin->drawable.width + 2 * pWin->borderWidth;
+        arg->height = pWin->drawable.height + 2 * pWin->borderWidth;
+    }
+    else {
+        arg->shape = NULL;
+        arg->origin_x = arg->origin_y = 0;
+        arg->width = arg->height = 0;
+    }
+}
+
 static void
 DRIUpdateSurface(DRIDrawablePrivPtr pDRIDrawablePriv, DrawablePtr pDraw)
 {
@@ -218,20 +241,22 @@ DRIUpdateSurface(DRIDrawablePrivPtr pDRIDrawablePriv, DrawablePtr pDraw)
     if (pDraw->type == DRAWABLE_WINDOW) {
         WindowPtr pWin = (WindowPtr)pDraw;
         WindowPtr pTopWin = TopLevelParent(pWin);
+        DRISurfaceNotifyArg shape = { 0 };
 
-        wc.x = pWin->drawable.x - (pTopWin->drawable.x - pTopWin->borderWidth);
-        wc.y = pWin->drawable.y - (pTopWin->drawable.y - pTopWin->borderWidth);
-        wc.width = pWin->drawable.width + 2 * pWin->borderWidth;
-        wc.height = pWin->drawable.height + 2 * pWin->borderWidth;
+        DRISurfaceShape(pDraw, &shape);
+
+        wc.x = shape.origin_x - (pTopWin->drawable.x - pTopWin->borderWidth);
+        wc.y = shape.origin_y - (pTopWin->drawable.y - pTopWin->borderWidth);
+        wc.width = shape.width;
+        wc.height = shape.height;
         wc.bit_gravity = XP_GRAVITY_NONE;
 
-        wc.shape_nrects = RegionNumRects(&pWin->clipList);
-        wc.shape_rects = RegionRects(&pWin->clipList);
+        wc.shape_nrects = RegionNumRects(shape.shape);
+        wc.shape_rects = RegionRects(shape.shape);
         wc.shape_tx = -(pTopWin->drawable.x - pTopWin->borderWidth);
         wc.shape_ty = -(pTopWin->drawable.y - pTopWin->borderWidth);
 
         flags |= XP_BOUNDS | XP_SHAPE;
-
     }
     else if (pDraw->type == DRAWABLE_PIXMAP) {
         wc.x = 0;
@@ -243,6 +268,25 @@ DRIUpdateSurface(DRIDrawablePrivPtr pDRIDrawablePriv, DrawablePtr pDraw)
     }
 
     xp_configure_surface(pDRIDrawablePriv->sid, flags, &wc);
+}
+
+Bool
+DRIGetSurfaceShape(xp_surface_id id, DRISurfaceNotifyArg *arg)
+{
+    DRIDrawablePrivPtr pDRIDrawablePriv;
+
+    if (id == 0 || surface_hash == NULL)
+        return FALSE;
+
+    pDRIDrawablePriv = x_hash_table_lookup(surface_hash, x_cvt_uint_to_vptr(id), NULL);
+    if (pDRIDrawablePriv == NULL)
+        return FALSE;
+
+    arg->id = id;
+    arg->kind = AppleDRISurfaceNotifyChanged;
+    DRISurfaceShape(pDRIDrawablePriv->pDraw, arg);
+
+    return TRUE;
 }
 
 /* Return NULL if an error occurs. */
@@ -708,6 +752,9 @@ DRISurfaceNotify(xp_surface_id id, int kind)
 
     arg.id = id;
     arg.kind = kind;
+    arg.shape = NULL;
+    arg.origin_x = arg.origin_y = 0;
+    arg.width = arg.height = 0;
 
     if (surface_hash != NULL) {
         pDRIDrawablePriv = x_hash_table_lookup(surface_hash,
@@ -716,6 +763,10 @@ DRISurfaceNotify(xp_surface_id id, int kind)
 
     if (pDRIDrawablePriv == NULL)
         return;
+
+    /* pDraw is valid while the private remains in surface_hash. */
+    if (kind == AppleDRISurfaceNotifyChanged)
+        DRISurfaceShape(pDRIDrawablePriv->pDraw, &arg);
 
     if (kind == AppleDRISurfaceNotifyDestroyed) {
         x_hash_table_remove(surface_hash, x_cvt_uint_to_vptr(id));

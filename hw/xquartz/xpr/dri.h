@@ -58,6 +58,9 @@ typedef struct {
 typedef struct {
     xp_surface_id id;
     int kind;
+    RegionPtr shape;           /* read-only borrowed clip region in screen coords (NULL for pixmaps or Destroyed) */
+    int origin_x, origin_y;    /* screen coordinates of the inside-border surface origin */
+    int width, height;         /* surface size including window border */
 } DRISurfaceNotifyArg;
 
 extern Bool
@@ -121,6 +124,15 @@ DRIClipNotify(WindowPtr pWin, int dx, int dy);
 
 extern void
 DRISurfaceNotify(xp_surface_id id, int kind);
+
+/*
+ * Populate arg with the surface's current visible region and size, matching a
+ * Changed notification. Returns FALSE if id is unknown; for pixmap surfaces
+ * returns TRUE with arg->shape == NULL. arg->shape borrows pWin->clipList
+ * read-only until the window changes. Server thread only.
+ */
+extern Bool
+DRIGetSurfaceShape(xp_surface_id id, DRISurfaceNotifyArg *arg);
 
 extern void
 DRIQueryVersion(int *majorVersion, int *minorVersion, int *patchVersion);

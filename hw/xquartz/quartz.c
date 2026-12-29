@@ -166,6 +166,8 @@ QuartzBlockHandler(void *blockData, void *pTimeout)
         objc_autoreleasePoolPop(poolToken);
     }
     poolToken = objc_autoreleasePoolPush();
+    
+    XQuartzPumpRunLoop();
 
     QuartzAccessibilityFlush(pTimeout);
 }
@@ -176,7 +178,7 @@ QuartzBlockHandler(void *blockData, void *pTimeout)
 static void
 QuartzWakeupHandler(void *blockData, int result)
 {
-    /* nothing here */
+    XQuartzPumpRunLoop();
 }
 
 /*

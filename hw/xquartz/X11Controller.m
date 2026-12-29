@@ -42,6 +42,7 @@
 #include "darwin.h"
 #include "darwinEvents.h"
 #include "quartz.h"
+#include "quartzRandR.h"
 #include "quartzKeyboard.h"
 #include <X11/extensions/applewmconst.h>
 #include "applewmExt.h"
@@ -677,7 +678,14 @@ extern char *bundle_id_prefix;
     [self.enable_fullscreen_menu setEnabled:!XQuartzRootlessDefault];
     [self.enable_fullscreen_menu_text setTextColor:XQuartzRootlessDefault ? NSColor.disabledControlTextColor : NSColor.controlTextColor];
 
-    DarwinSendDDXEvent(kXquartzSetRootless, 1, XQuartzRootlessDefault);
+    Bool const rootless = XQuartzRootlessDefault;
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzSetRootless\n");
+        if (rootless)
+            QuartzRandRSetFakeRootless();
+        else
+            QuartzRandRSetFakeFullscreen(FALSE);
+    });
 
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
     [defaults setBool:XQuartzRootlessDefault forKey:XQuartzPrefKeyRootless];
@@ -685,7 +693,13 @@ extern char *bundle_id_prefix;
 
 - (IBAction) toggle_fullscreen:sender
 {
-    DarwinSendDDXEvent(kXquartzToggleFullscreen, 0);
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzToggleFullscreen\n");
+        if (XQuartzIsRootless)
+            ErrorF("Ignoring kXquartzToggleFullscreen because of rootless mode.");
+        else
+            QuartzRandRToggleFullscreen();
+    });
 }
 
 - (IBAction)prefs_changed:sender
@@ -752,7 +766,12 @@ extern char *bundle_id_prefix;
         [defaults setBool:XQuartzScrollInDeviceDirection forKey:XQuartzPrefKeyScrollInDeviceDirection];
     }
 
-    DarwinSendDDXEvent(kXquartzReloadPreferences, 0);
+    XQuartzPerformOnX11Thread(^{
+        DEBUG_LOG("kXquartzReloadPreferences\n");
+        AppleWMSendEvent(AppleWMActivationNotify,
+                         AppleWMActivationNotifyMask,
+                         AppleWMReloadPreferences, 0);
+    });
 }
 
 - (IBAction) prefs_show:sender
@@ -806,7 +825,9 @@ extern char *bundle_id_prefix;
 
 - (IBAction) quit:sender
 {
-    DarwinSendDDXEvent(kXquartzQuit, 0);
+    XQuartzPerformOnX11Thread(^{
+        GiveUp(0);
+    });
 }
 
 - (IBAction) x11_help:sender
@@ -836,7 +857,7 @@ extern char *bundle_id_prefix;
      * mode and hide our guard window.
      */
     if (!XQuartzIsRootless && XQuartzFullscreenVisible) {
-        DarwinSendDDXEvent(kXquartzToggleFullscreen, 0);
+        [self toggle_fullscreen:nil];
     }
 }
 
@@ -889,7 +910,9 @@ extern char *bundle_id_prefix;
 - (void) applicationWillTerminate:(NSNotification *)aNotification _X_NORETURN
 {
     /* shutdown the X server, it will exit () for us. */
-    DarwinSendDDXEvent(kXquartzQuit, 0);
+    XQuartzPerformOnX11Thread(^{
+        GiveUp(0);
+    });
 
     /* In case it doesn't, exit anyway after 5s. */
     [NSThread sleepForTimeInterval:5.0];

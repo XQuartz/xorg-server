@@ -131,7 +131,9 @@ eventHandler(unsigned int type, const void *arg,
         DEBUG_LOG("XP_EVENT_SPACE_CHANGED\n");
         if (arg_size == sizeof(uint32_t)) {
             uint32_t space_id = *(uint32_t *)arg;
-            DarwinSendDDXEvent(kXquartzSpaceChanged, 1, space_id);
+            XQuartzPerformOnX11Thread(^{
+                QuartzSpaceChanged(space_id);
+            });
         }
         break;
 

@@ -54,6 +54,7 @@ struct arg {
     int argc;
     char **argv;
     char **envp;
+    dispatch_semaphore_t runloop_ready;
 };
 
 _X_NORETURN
@@ -62,6 +63,8 @@ server_thread(void *arg)
 {
     struct arg args = *((struct arg *)arg);
     free(arg);
+    XQuartzInitRunLoop();
+    dispatch_semaphore_signal(args.runloop_ready);
     exit(dix_main(args.argc, args.argv, args.envp));
 }
 
@@ -90,13 +93,24 @@ QuartzInitServer(int argc, char **argv, char **envp)
     if (!args)
         FatalError("Could not allocate memory.\n");
 
+    dispatch_semaphore_t runloop_ready = dispatch_semaphore_create(0);
+    if (!runloop_ready)
+        FatalError("Could not allocate semaphore.\n");
+
     args->argc = argc;
     args->argv = argv;
     args->envp = envp;
+    args->runloop_ready = runloop_ready;
 
     if (!create_thread(server_thread, args)) {
+        dispatch_release(runloop_ready);
+        free(args);
         FatalError("can't create secondary thread\n");
     }
+
+    /* Wait only for server_thread to capture its CFRunLoop before returning to AppKit. */
+    dispatch_semaphore_wait(runloop_ready, DISPATCH_TIME_FOREVER);
+    dispatch_release(runloop_ready);
 
     /* Block signals on the AppKit thread that the X11 expects to handle on its thread */
     sigset_t set;

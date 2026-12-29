@@ -102,12 +102,6 @@ frames_match(CGRect a, CGRect b)
     return _native_id;
 }
 
-- (void) dealloc
-{
-    [_title release];
-    [super dealloc];
-}
-
 @end
 
 @interface X11AccessibilityWindow ()
@@ -119,7 +113,7 @@ frames_match(CGRect a, CGRect b)
 @interface X11AccessibilityWindowButton : NSAccessibilityElement
 
 @property (nonatomic, readonly) uint32_t native_id;
-@property (nonatomic, assign) X11AccessibilityWindow *window;
+@property (nonatomic, weak) X11AccessibilityWindow *window;
 
 - (instancetype) initWithWindow:(X11AccessibilityWindow *)window subrole:(NSAccessibilitySubrole)subrole;
 
@@ -152,12 +146,6 @@ flip_rect(CGRect r)
     _window = window;
     _subrole = [subrole copy];
     return self;
-}
-
-- (void) dealloc
-{
-    [_subrole release];
-    [super dealloc];
 }
 
 /* NSAccessibilityElement stores every attribute that a client sets, so it reports each one as settable. */
@@ -200,21 +188,23 @@ flip_rect(CGRect r)
 
 - (OSX_BOOL) isAccessibilityEnabled
 {
+    X11AccessibilityWindow * const window = _window;
     uint32_t const flag = [_subrole isEqualToString:NSAccessibilityCloseButtonSubrole]
                               ? XQuartzAXWindowCanClose
                               : XQuartzAXWindowCanMinimize;
 
-    return _window && (_window.state.flags & flag);
+    return window && (window.state.flags & flag);
 }
 
 /* The frame has no drawn buttons, so the button is an empty rectangle at the top-left of the window. */
 - (NSRect) accessibilityFrame
 {
+    X11AccessibilityWindow * const window = _window;
     NSRect frame;
 
-    if (!_window)
+    if (!window)
         return NSZeroRect;
-    frame = _window.accessibilityFrame;
+    frame = window.accessibilityFrame;
     return NSMakeRect(NSMinX(frame), NSMaxY(frame), 0, 0);
 }
 
@@ -254,21 +244,12 @@ flip_rect(CGRect r)
         return nil;
 
     _native_id = state.native_id;
-    _state = [state retain];
+    _state = state;
     _close_button = [[X11AccessibilityWindowButton alloc] initWithWindow:self
                                                                  subrole:NSAccessibilityCloseButtonSubrole];
     _minimize_button = [[X11AccessibilityWindowButton alloc] initWithWindow:self
                                                                     subrole:NSAccessibilityMinimizeButtonSubrole];
     return self;
-}
-
-- (void) dealloc
-{
-    [self invalidate];
-    [_close_button release];
-    [_minimize_button release];
-    [_state release];
-    [super dealloc];
 }
 
 - (void) invalidate
@@ -397,10 +378,10 @@ flip_rect(CGRect r)
 
 - (void) updateState:(X11AccessibilityWindowState *)state
 {
-    X11AccessibilityWindowState * const old = [_state autorelease];
+    X11AccessibilityWindowState * const old = _state;
     OSX_BOOL const old_minimized = (old.flags & XQuartzAXWindowMinimized) != 0;
 
-    _state = [state retain];
+    _state = state;
 
     if (![old.title isEqualToString:state.title])
         NSAccessibilityPostNotification(self, NSAccessibilityTitleChangedNotification);

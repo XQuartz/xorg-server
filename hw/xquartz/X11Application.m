@@ -185,10 +185,10 @@ X11Application *X11App;
 
 @interface X11Application ()
 @property (nonatomic, readwrite, assign) OSX_BOOL x_active;
-@property (nonatomic, readwrite, retain) NSMutableArray<X11AccessibilityWindow *> *ax_windows;
-@property (nonatomic, readwrite, retain) NSMutableDictionary<NSNumber *, X11AccessibilityWindow *> *ax_windows_by_id;
-@property (nonatomic, readwrite, retain) id ax_main_element;
-@property (nonatomic, readwrite, retain) id ax_focused_element;
+@property (nonatomic, readwrite, strong) NSMutableArray<X11AccessibilityWindow *> *ax_windows;
+@property (nonatomic, readwrite, strong) NSMutableDictionary<NSNumber *, X11AccessibilityWindow *> *ax_windows_by_id;
+@property (nonatomic, readwrite, strong) id ax_main_element;
+@property (nonatomic, readwrite, strong) id ax_focused_element;
 
 /* The open Dock request. A request id is valid only until activation ends the request, and id 0 is valid, so a
  * separate flag tells whether a request is open.
@@ -202,7 +202,7 @@ X11Application *X11App;
  * input and a cancel needs no modal loop. A new offer starts a new generation, so the timeout of an earlier alert
  * cannot close a later one. The owner is the index of the client that sent the offer.
  */
-@property (nonatomic, readwrite, retain) NSAlert *force_quit_alert;
+@property (nonatomic, readwrite, strong) NSAlert *force_quit_alert;
 @property (nonatomic, readwrite, assign) unsigned long force_quit_window;
 @property (nonatomic, readwrite, assign) int force_quit_owner;
 @property (nonatomic, readwrite, assign) OSX_BOOL force_quit_x_was_active;
@@ -215,13 +215,6 @@ X11Application *X11App;
 @end
 
 @implementation X11Application
-
-typedef struct message_struct message;
-struct message_struct {
-    mach_msg_header_t hdr;
-    SEL selector;
-    NSObject *arg;
-};
 
 @dynamic delegate;
 
@@ -245,17 +238,6 @@ QuartzModeBundleInit(void);
         self.delegate = _controller;
     }
     return self;
-}
-
-- (void) dealloc
-{
-    [_controller release];
-    _controller = nil;
-    self.ax_windows = nil;
-    self.ax_windows_by_id = nil;
-    self.ax_main_element = nil;
-    self.ax_focused_element = nil;
-    [super dealloc];
 }
 
 - (void) orderFrontStandardAboutPanel: (id) sender
@@ -887,10 +869,10 @@ force_quit_title(NSString *title)
 /* KIND is the event kind to send, or -1 for no event. */
 - (void) end_force_quit:(int)kind
 {
-    /* The property holds the only reference. The autorelease keeps the alert and its button alive until the click
+    /* The property holds the only reference. Autoreleasing keeps the alert and its button alive until the click
      * that called this method ends.
      */
-    NSAlert *alert = [[self.force_quit_alert retain] autorelease];
+    NSAlert * __autoreleasing alert = self.force_quit_alert;
     unsigned long xid = self.force_quit_window;
 
     if (alert == nil)
@@ -950,7 +932,7 @@ force_quit_title(NSString *title)
             @"unsaved changes.",
             @"Force quit alert message");
 
-    alert = [[[NSAlert alloc] init] autorelease];
+    alert = [[NSAlert alloc] init];
     alert.alertStyle = NSAlertStyleWarning;
     alert.messageText = header;
     alert.informativeText = message;
@@ -1067,7 +1049,7 @@ force_quit_title(NSString *title)
             if (window) {
                 [window updateState:state];
             } else {
-                window = [[[X11AccessibilityWindow alloc] initWithState:state] autorelease];
+                window = [[X11AccessibilityWindow alloc] initWithState:state];
                 [created addObject:window];
             }
             [windows addObject:window];
@@ -1215,7 +1197,6 @@ X11ApplicationOfferForceQuit(unsigned long xid, unsigned int flags, const char *
 
     dispatch_async(dispatch_get_main_queue(), ^{
         [X11App offer_force_quit:xid flags:flags title:string owner:owner];
-        [string release];
     });
 }
 

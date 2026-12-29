@@ -127,11 +127,10 @@ copy_title(PropertyPtr pProp)
         size_t min_len = (len == MAX_TITLE_BYTES && pProp->size > MAX_TITLE_BYTES) ? len - 3 : len;
         for (size_t valid_len = len; valid_len >= min_len && valid_len > 0; valid_len--)
             if (UTF8IsValid(data, valid_len))
-                return [[[NSString alloc] initWithBytes:data length:valid_len encoding:NSUTF8StringEncoding]
-                           autorelease];
+                return [[NSString alloc] initWithBytes:data length:valid_len encoding:NSUTF8StringEncoding];
     }
 
-    return [[[NSString alloc] initWithBytes:data length:len encoding:NSISOLatin1StringEncoding] autorelease];
+    return [[NSString alloc] initWithBytes:data length:len encoding:NSISOLatin1StringEncoding];
 }
 
 static NSString *
@@ -266,14 +265,14 @@ describe_window(WindowPtr pTop, WindowPtr pClient, uint32_t native_id, CARD32 wm
             flags |= XQuartzAXWindowCanResize;
     }
 
-    return [[[X11AccessibilityWindowState alloc]
+    return [[X11AccessibilityWindowState alloc]
         initWithNativeID:native_id
                    title:title
                    frame:CGRectMake(pTop->drawable.x - bw + pScreen->x + darwinMainScreenX,
                                     pTop->drawable.y - bw + pScreen->y + darwinMainScreenY,
                                     pTop->drawable.width + 2 * bw, pTop->drawable.height + 2 * bw)
                  subrole:subrole
-                   flags:flags] autorelease];
+                   flags:flags];
 }
 
 /* Builds the list of managed windows, front first. */
@@ -364,7 +363,6 @@ QuartzAccessibilityInit(void)
     /* dix frees the callback lists at each server reset. */
     AddCallback(&PropertyStateCallback, property_state_callback, NULL);
 
-    [last_states release];
     last_states = nil;
     last_snapshot_ms = 0;
     dirty = TRUE;
@@ -404,8 +402,7 @@ QuartzAccessibilityFlush(void *pTimeout)
             return;
 
         X11ApplicationSetAccessibilityWindows(states);
-        [last_states release];
-        last_states = [states retain];
+        last_states = states;
     }
 }
 

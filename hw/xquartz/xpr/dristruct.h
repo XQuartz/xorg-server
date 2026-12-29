@@ -56,6 +56,7 @@ typedef struct _DRIDrawablePrivRec {
     DrawablePtr pDraw;
     ScreenPtr pScreen;
     int refCount;
+    XID resource_id;                /* XID registered with AddResource for this surface */
     unsigned int key[2];
     x_list          *notifiers;     /* list of (FUN . DATA) */
 } DRIDrawablePrivRec, *DRIDrawablePrivPtr;

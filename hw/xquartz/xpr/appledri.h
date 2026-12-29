@@ -51,8 +51,7 @@
 #define X_AppleDRISwapBuffers                 6
 #define X_AppleDRICreatePixmap                7
 #define X_AppleDRIDestroyPixmap               8
-
-/* Requests up to and including 18 were used in a previous version */
+#define X_AppleDRISelectSurfaceShape          9
 
 /* Events */
 #define AppleDRIObsoleteEvent1 0
@@ -69,6 +68,35 @@
 /* Kinds of SurfaceNotify events: */
 #define AppleDRISurfaceNotifyChanged   0
 #define AppleDRISurfaceNotifyDestroyed 1
+#define AppleDRISurfaceNotifyShape     2
+
+/*
+ * Surface shape event protocol (AppleDRI 1.1):
+ *
+ * When enabled, the server sends a window surface's visible region as a
+ * contiguous sequence of AppleDRISurfaceNotifyShape events followed by
+ * AppleDRISurfaceNotifyChanged (pixmap surfaces emit only Changed). Each Shape
+ * event carries up to two boxes with first = 0, 2, 4, ... ((count + 1) / 2
+ * events total, or one event with first = 0 when count is 0 or
+ * AppleDRISurfaceShapeUnknown).
+ *
+ * Boxes are half-open [x1, x2) x [y1, y2) in surface-local coordinates
+ * relative to the top-left inside-border origin (Y increasing downward),
+ * bounded by [0, width] x [0, height]. A count of 0 means no part of the
+ * surface is visible; AppleDRISurfaceShapeUnknown means the region could not
+ * be represented exactly, and a zero width or height means the size is
+ * unavailable.
+ *
+ * An initial sequence is sent after the CreateSurface reply; a Changed event
+ * without preceding Shape events indicates the region is unchanged.
+ * Re-selecting requests a resend for all of the client's surfaces,
+ * rate-limited to AppleDRISurfaceShapeResendMs (rate-limited resends are
+ * delivered asynchronously when the interval expires).
+ */
+#define AppleDRISurfaceShapeMaxBoxes   1024
+#define AppleDRISurfaceShapeResendMs   500
+#define AppleDRISurfaceShapeMaxSize    32767
+#define AppleDRISurfaceShapeUnknown    0xffff
 
 #ifndef _APPLEDRI_SERVER_
 

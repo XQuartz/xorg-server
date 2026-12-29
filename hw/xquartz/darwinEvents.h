@@ -91,7 +91,7 @@ enum {
 };
 
 /* Send one of the above events to the server thread. */
-void
+Bool
 DarwinSendDDXEvent(int type, int argc, ...);
 
 /* A mask of the modifiers that are in our X11 keyboard layout:

@@ -69,6 +69,7 @@
 #include <sys/uio.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <errno.h>
 #include <time.h>
 
@@ -92,31 +93,74 @@ static pthread_mutex_t fd_add_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t fd_add_ready_cond = PTHREAD_COND_INITIALIZER;
 static pthread_t fd_add_tid = NULL;
 
-static BOOL mieqInitialized;
+/*
+ * State of the input event queue shared with non-server producer threads.
+ * Transitions hold both input_lock() and mieqInitializedMutex, so holding
+ * input_lock() while eqState == EQ_READY guarantees the queue stays valid.
+ */
+typedef enum {
+    EQ_NOT_STARTED,             /* initial DarwinEQInit has not run yet */
+    EQ_READY,                   /* event queue is initialized and active */
+    EQ_DOWN,                    /* event queue torn down during server reset */
+} EQState;
+
+static _Atomic EQState eqState = EQ_NOT_STARTED;
 static pthread_mutex_t mieqInitializedMutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t mieqInitializedCond = PTHREAD_COND_INITIALIZER;
 
-_X_NOTSAN
 extern inline void
 wait_for_mieq_init(void)
 {
-    if (!mieqInitialized) {
+    if (atomic_load_explicit(&eqState, memory_order_acquire) == EQ_NOT_STARTED) {
         pthread_mutex_lock(&mieqInitializedMutex);
-        while (!mieqInitialized) {
+        while (atomic_load_explicit(&eqState, memory_order_acquire) == EQ_NOT_STARTED) {
             pthread_cond_wait(&mieqInitializedCond, &mieqInitializedMutex);
         }
         pthread_mutex_unlock(&mieqInitializedMutex);
     }
 }
 
-_X_NOTSAN
-static inline void
-signal_mieq_init(void)
+/* Caller must hold input_lock(). */
+static void
+set_eq_state_locked(EQState state)
 {
     pthread_mutex_lock(&mieqInitializedMutex);
-    mieqInitialized = TRUE;
+    atomic_store_explicit(&eqState, state, memory_order_release);
     pthread_cond_broadcast(&mieqInitializedCond);
     pthread_mutex_unlock(&mieqInitializedMutex);
+}
+
+static void
+set_eq_state(EQState state)
+{
+    input_lock();
+    set_eq_state_locked(state);
+    input_unlock();
+}
+
+/*
+ * Acquire input_lock() if the event queue is active; otherwise return FALSE
+ * unlocked so events targeting an outgoing server generation are dropped.
+ */
+static Bool
+darwin_eq_lock(void)
+{
+    if (atomic_load_explicit(&eqState, memory_order_acquire) != EQ_READY)
+        return FALSE;
+
+    input_lock();
+    if (atomic_load_explicit(&eqState, memory_order_relaxed) != EQ_READY) {
+        input_unlock();
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* Release the lock that a successful darwin_eq_lock() took. */
+static void
+darwin_eq_unlock(void)
+{
+    input_unlock();
 }
 
 /*** Pthread Magics ***/
@@ -400,8 +444,22 @@ DarwinProcessFDAdditionQueue_thread(void *args)
     pthread_mutex_lock(&fd_add_lock);
     while (true) {
         while (fd_add_count) {
-            DarwinSendDDXEvent(kXquartzListenOnOpenFD, 1,
-                               fd_add[--fd_add_count]);
+            int fd = fd_add[--fd_add_count];
+
+            pthread_mutex_unlock(&fd_add_lock);
+            if (!DarwinSendDDXEvent(kXquartzListenOnOpenFD, 1, fd)) {
+                /* The queue is down for a server reset. Keep the fd and try again when it is up. */
+                struct timespec retry = { .tv_sec = 0, .tv_nsec = 100000000 };
+
+                nanosleep(&retry, NULL);
+                pthread_mutex_lock(&fd_add_lock);
+                if (fd_add_count < FD_ADD_MAX)
+                    fd_add[fd_add_count++] = fd;
+                else
+                    close(fd);
+                continue;
+            }
+            pthread_mutex_lock(&fd_add_lock);
         }
         pthread_cond_wait(&fd_add_ready_cond, &fd_add_lock);
     }
@@ -433,7 +491,7 @@ DarwinEQInit(void)
     if (!fd_add_tid)
         fd_add_tid = create_thread(DarwinProcessFDAdditionQueue_thread, NULL);
 
-    signal_mieq_init();
+    set_eq_state(EQ_READY);
 
     return TRUE;
 }
@@ -441,7 +499,11 @@ DarwinEQInit(void)
 void
 DarwinEQFini(void)
 {
+    /* Prevent other threads from accessing the queue while tearing it down. */
+    input_lock();
+    set_eq_state_locked(EQ_DOWN);
     mieqFini();
+    input_unlock();
 }
 
 /*
@@ -475,28 +537,30 @@ DarwinPokeEQ(void)
 void
 DarwinInputReleaseButtonsAndKeys(DeviceIntPtr pDev)
 {
-    input_lock();
-    {
-        int i;
-        if (pDev->button) {
-            for (i = 0; i < pDev->button->numButtons; i++) {
-                if (BitIsOn(pDev->button->down, i)) {
-                    QueuePointerEvents(pDev, ButtonRelease, i,
-                                       POINTER_ABSOLUTE,
-                                       NULL);
-                }
-            }
-        }
+    int i;
 
-        if (pDev->key) {
-            for (i = 0; i < NUM_KEYCODES; i++) {
-                if (BitIsOn(pDev->key->down, i + MIN_KEYCODE)) {
-                    QueueKeyboardEvents(pDev, KeyRelease, i + MIN_KEYCODE);
-                }
+    if (!darwin_eq_lock())
+        return;
+
+    if (pDev->button) {
+        for (i = 0; i < pDev->button->numButtons; i++) {
+            if (BitIsOn(pDev->button->down, i)) {
+                QueuePointerEvents(pDev, ButtonRelease, i,
+                                   POINTER_ABSOLUTE,
+                                   NULL);
             }
         }
-        DarwinPokeEQ();
-    } input_unlock();
+    }
+
+    if (pDev->key) {
+        for (i = 0; i < NUM_KEYCODES; i++) {
+            if (BitIsOn(pDev->key->down, i + MIN_KEYCODE)) {
+                QueueKeyboardEvents(pDev, KeyRelease, i + MIN_KEYCODE);
+            }
+        }
+    }
+    DarwinPokeEQ();
+    darwin_eq_unlock();
 }
 
 void
@@ -508,8 +572,12 @@ DarwinSendTabletEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
     ScreenPtr screen;
     ValuatorMask valuators;
 
+    if (!darwin_eq_lock())
+        return;
+
     screen = miPointerGetScreen(pDev);
     if (!screen) {
+        darwin_eq_unlock();
         DEBUG_LOG("%s called before screen was initialized\n",
                   __FUNCTION__);
         return;
@@ -530,16 +598,14 @@ DarwinSendTabletEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
     valuator_mask_set_double(&valuators, 3, XQUARTZ_VALUATOR_LIMIT * tilt_x);
     valuator_mask_set_double(&valuators, 4, XQUARTZ_VALUATOR_LIMIT * tilt_y);
 
-    input_lock();
-    {
-        if (ev_type == ProximityIn || ev_type == ProximityOut) {
-            QueueProximityEvents(pDev, ev_type, &valuators);
-        } else {
-            QueuePointerEvents(pDev, ev_type, ev_button, POINTER_ABSOLUTE,
-                               &valuators);
-        }
-        DarwinPokeEQ();
-    } input_unlock();
+    if (ev_type == ProximityIn || ev_type == ProximityOut) {
+        QueueProximityEvents(pDev, ev_type, &valuators);
+    } else {
+        QueuePointerEvents(pDev, ev_type, ev_button, POINTER_ABSOLUTE,
+                           &valuators);
+    }
+    DarwinPokeEQ();
+    darwin_eq_unlock();
 }
 
 void
@@ -551,8 +617,12 @@ DarwinSendPointerEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
     ScreenPtr screen;
     ValuatorMask valuators;
 
+    if (!darwin_eq_lock())
+        return;
+
     screen = miPointerGetScreen(pDev);
     if (!screen) {
+        darwin_eq_unlock();
         DEBUG_LOG("%s called before screen was initialized\n",
                   __FUNCTION__);
         return;
@@ -613,22 +683,21 @@ DarwinSendPointerEvents(DeviceIntPtr pDev, int ev_type, int ev_button,
             valuator_mask_set_double(&valuators, 3, pointer_dy);
     }
 
-    input_lock();
-    {
-        QueuePointerEvents(pDev, ev_type, ev_button, POINTER_ABSOLUTE,
-                           &valuators);
-        DarwinPokeEQ();
-    } input_unlock();
+    QueuePointerEvents(pDev, ev_type, ev_button, POINTER_ABSOLUTE,
+                       &valuators);
+    DarwinPokeEQ();
+    darwin_eq_unlock();
 }
 
 void
 DarwinSendKeyboardEvents(int ev_type, int keycode)
 {
-    input_lock();
-    {
-        QueueKeyboardEvents(darwinKeyboard, ev_type, keycode + MIN_KEYCODE);
-        DarwinPokeEQ();
-    } input_unlock();
+    if (!darwin_eq_lock())
+        return;
+
+    QueueKeyboardEvents(darwinKeyboard, ev_type, keycode + MIN_KEYCODE);
+    DarwinPokeEQ();
+    darwin_eq_unlock();
 }
 
 /* Send the appropriate number of button clicks to emulate scroll wheel */
@@ -637,8 +706,12 @@ DarwinSendScrollEvents(double scroll_x, double scroll_y) {
     ScreenPtr screen;
     ValuatorMask valuators;
 
+    if (!darwin_eq_lock())
+        return;
+
     screen = miPointerGetScreen(darwinPointer);
     if (!screen) {
+        darwin_eq_unlock();
         DEBUG_LOG(
             "DarwinSendScrollEvents called before screen was initialized\n");
         return;
@@ -648,12 +721,10 @@ DarwinSendScrollEvents(double scroll_x, double scroll_y) {
     valuator_mask_set_double(&valuators, 4, scroll_y);
     valuator_mask_set_double(&valuators, 5, scroll_x);
 
-    input_lock();
-    {
-        QueuePointerEvents(darwinPointer, MotionNotify, 0,
-                           POINTER_RELATIVE, &valuators);
-        DarwinPokeEQ();
-    } input_unlock();
+    QueuePointerEvents(darwinPointer, MotionNotify, 0,
+                       POINTER_RELATIVE, &valuators);
+    DarwinPokeEQ();
+    darwin_eq_unlock();
 }
 
 /* Send the appropriate KeyPress/KeyRelease events to GetKeyboardEvents to
@@ -674,7 +745,7 @@ DarwinUpdateModKeys(int flags)
  * DarwinSendDDXEvent
  *  Send the X server thread a message by placing it on the event queue.
  */
-void
+Bool
 DarwinSendDDXEvent(int type, int argc, ...)
 {
     XQuartzEvent e;
@@ -697,9 +768,11 @@ DarwinSendDDXEvent(int type, int argc, ...)
 
     wait_for_mieq_init();
 
-    input_lock();
-    {
-        mieqEnqueue(NULL, (InternalEvent *)&e);
-        DarwinPokeEQ();
-    } input_unlock();
+    if (!darwin_eq_lock())
+        return FALSE;
+
+    mieqEnqueue(NULL, (InternalEvent *)&e);
+    DarwinPokeEQ();
+    darwin_eq_unlock();
+    return TRUE;
 }

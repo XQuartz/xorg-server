@@ -105,29 +105,55 @@ RootlessUpdateScreenPixmap(ScreenPtr pScreen)
     pPix = (*pScreen->GetScreenPixmap) (pScreen);
     if (pPix == NULL) {
         pPix = (*pScreen->CreatePixmap) (pScreen, 0, 0, pScreen->rootDepth, 0);
+        if (pPix == NULL)
+            return;
         (*pScreen->SetScreenPixmap) (pPix);
     }
 
     rowbytes = PixmapBytePad(pScreen->width, pScreen->rootDepth);
 
     if (s->pixmap_data_size < rowbytes) {
-        free(s->pixmap_data);
+        /*
+         * Allocate before releasing the old buffer.  On failure the pixmap
+         * must keep pointing at storage that is still valid and still covers
+         * the geometry we last published.
+         */
+        void *data = malloc(rowbytes);
 
-        s->pixmap_data_size = rowbytes;
-        s->pixmap_data = malloc(s->pixmap_data_size);
-        if (s->pixmap_data == NULL)
+        if (data == NULL) {
+            RootlessBoundRootClips(pScreen);
             return;
+        }
 
-        memset(s->pixmap_data, 0xFF, s->pixmap_data_size);
+        memset(data, 0xFF, rowbytes);
 
-        pScreen->ModifyPixmapHeader(pPix, pScreen->width, pScreen->height,
-                                    pScreen->rootDepth,
-                                    BitsPerPixel(pScreen->rootDepth),
-                                    0, s->pixmap_data);
-        /* ModifyPixmapHeader ignores zero arguments, so install rowbytes
-           by hand. */
-        pPix->devKind = 0;
+        free(s->pixmap_data);
+        s->pixmap_data = data;
+        s->pixmap_data_size = rowbytes;
     }
+
+    if (s->pixmap_data == NULL) {
+        RootlessBoundRootClips(pScreen);
+        return;
+    }
+
+    /*
+     * Republish the geometry on every call.  The branch above only runs when
+     * the buffer grows, so a screen that shrinks would otherwise keep
+     * advertising its previous, larger size.
+     */
+    pScreen->ModifyPixmapHeader(pPix, pScreen->width, pScreen->height,
+                                pScreen->rootDepth,
+                                BitsPerPixel(pScreen->rootDepth),
+                                0, s->pixmap_data);
+
+    /*
+     * A zero devKind is what makes every row alias row 0, and that is what
+     * keeps a one-scanline allocation in bounds vertically.  Passing devKind
+     * as zero above leaves the field untouched rather than setting it, so
+     * install it here -- this line is load-bearing, not a fixup of rowbytes.
+     */
+    pPix->devKind = 0;
 }
 
 /*
@@ -177,6 +203,74 @@ RootlessCloseScreen(ScreenPtr pScreen)
     return pScreen->CloseScreen(pScreen);
 }
 
+/*
+ * RootlessGetRootImage
+ *  The root window has no backing store of its own, so its pixmap holds no
+ *  screen contents.  Build the image from the top-level frames, bottom to top.
+ *  Call with the screen's GetImage unwrapped.
+ */
+static void
+RootlessGetRootImage(ScreenPtr pScreen, int sx, int sy, int w, int h,
+                     unsigned int format, unsigned long planeMask,
+                     char *pdstLine)
+{
+    WindowPtr root = pScreen->root;
+    WindowPtr win;
+    PixmapPtr scratch;
+    GCPtr gc;
+    ChangeGCVal gcvals[2];
+
+    scratch = (*pScreen->CreatePixmap) (pScreen, w, h, pScreen->rootDepth,
+                                        CREATE_PIXMAP_USAGE_SCRATCH);
+    if (scratch == NULL)
+        return;
+
+    gc = GetScratchGC(pScreen->rootDepth, pScreen);
+    if (gc == NULL) {
+        (*pScreen->DestroyPixmap) (scratch);
+        return;
+    }
+
+    /* Read through child windows and do not queue GraphicsExpose events. */
+    gcvals[0].val = IncludeInferiors;
+    gcvals[1].val = FALSE;
+    ChangeGC(NullClient, gc, GCSubwindowMode | GCGraphicsExposures, gcvals);
+    ValidateGC(&scratch->drawable, gc);
+
+    /* Areas that no frame covers read as black. */
+    {
+        xRectangle rect = { 0, 0, w, h };
+
+        (*gc->ops->PolyFillRect) (&scratch->drawable, gc, 1, &rect);
+    }
+
+    for (win = root->lastChild; win != NULL; win = win->prevSib) {
+        RootlessWindowRec *winRec = WINREC(win);
+        int x0, y0, x1, y1;
+
+        if (winRec == NULL || !win->mapped)
+            continue;
+
+        x0 = max(sx, winRec->x);
+        y0 = max(sy, winRec->y);
+        x1 = min(sx + w, winRec->x + winRec->width);
+        y1 = min(sy + h, winRec->y + winRec->height);
+        if (x0 >= x1 || y0 >= y1)
+            continue;
+
+        RootlessStartDrawing(win);
+        (*gc->ops->CopyArea) (&win->drawable, &scratch->drawable, gc,
+                              x0 - win->drawable.x, y0 - win->drawable.y,
+                              x1 - x0, y1 - y0, x0 - sx, y0 - sy);
+    }
+
+    (*pScreen->GetImage) (&scratch->drawable, 0, 0, w, h, format, planeMask,
+                          pdstLine);
+
+    FreeScratchGC(gc);
+    (*pScreen->DestroyPixmap) (scratch);
+}
+
 static void
 RootlessGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
                  unsigned int format, unsigned long planeMask, char *pdstLine)
@@ -184,6 +278,14 @@ RootlessGetImage(DrawablePtr pDrawable, int sx, int sy, int w, int h,
     ScreenPtr pScreen = pDrawable->pScreen;
 
     SCREEN_UNWRAP(pScreen, GetImage);
+
+    if (pDrawable->type == DRAWABLE_WINDOW &&
+        pDrawable == &pScreen->root->drawable) {
+        RootlessRedisplayScreen(pScreen);
+        RootlessGetRootImage(pScreen, sx, sy, w, h, format, planeMask,
+                             pdstLine);
+        goto out;
+    }
 
     if (pDrawable->type == DRAWABLE_WINDOW) {
         int x0, y0, x1, y1;
@@ -326,8 +428,8 @@ RootlessGlyphs(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
     //SCREEN_WRAP(ps, Glyphs);
 
     if (dstWin && IsFramedWindow(dstWin)) {
-        x = xSrc;
-        y = ySrc;
+        x = 0;
+        y = 0;
 
         while (nlist--) {
             x += list->xOff;
@@ -370,6 +472,11 @@ RootlessGlyphs(CARD8 op, PicturePtr pSrc, PicturePtr pDst,
                     y += glyph->info.yOff;
                 }
 
+                /* RootlessDamageBox expects global (screen) coordinates */
+                box.x1 += dstWin->drawable.x;
+                box.y1 += dstWin->drawable.y;
+                box.x2 += dstWin->drawable.x;
+                box.y2 += dstWin->drawable.y;
                 RootlessDamageBox(dstWin, &box);
             }
             list++;

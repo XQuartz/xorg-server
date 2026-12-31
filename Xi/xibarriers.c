@@ -387,12 +387,12 @@ barrier_clamp_to_barrier(struct PointerBarrier *barrier, int dir, int *x,
     }
 }
 
-void
+int
 input_constrain_cursor(DeviceIntPtr dev, ScreenPtr screen,
                        int current_x, int current_y,
                        int dest_x, int dest_y,
                        int *out_x, int *out_y,
-                       int *nevents, InternalEvent* events)
+                       InternalEvent* events)
 {
     /* Clamped coordinates here refer to screen edge clamping. */
     BarrierScreenPtr cs = GetBarrierScreen(screen);
@@ -415,9 +415,19 @@ input_constrain_cursor(DeviceIntPtr dev, ScreenPtr screen,
     };
     InternalEvent *barrier_events = events;
     DeviceIntPtr master;
+    int nevents = 0;
 
-    if (nevents)
-        *nevents = 0;
+    /* We cannot know how many events are available in *events, but
+     * we know that all DDX very probably allocated them with
+     * GetMaximumEventsNum() and fill_pointer_events() may have added one.
+     *
+     * Let's cap at a maximum of 64 barrier events which is way more than
+     * we'll need but low enough that we shouldn't OOB on *events.
+     *
+     * Changing the signatures to get some sz_events in here is an ABI change
+     * through miPointerSetPosition so... weeping face.
+     */
+    const int MAX_BARRIER_EVENTS = 64;
 
     if (xorg_list_is_empty(&cs->barriers) || IsFloating(dev))
         goto out;
@@ -460,7 +470,6 @@ input_constrain_cursor(DeviceIntPtr dev, ScreenPtr screen,
         if (pbd->barrier_event_id == pbd->release_event_id)
             continue;
 
-        ev.type = ET_BarrierHit;
         barrier_clamp_to_barrier(nearest, dir, &x, &y);
 
         if (barrier_is_vertical(nearest)) {
@@ -472,19 +481,22 @@ input_constrain_cursor(DeviceIntPtr dev, ScreenPtr screen,
             current_y = y;
         }
 
-        ev.flags = 0;
-        ev.event_id = pbd->barrier_event_id;
-        ev.barrierid = c->id;
+        if (nevents < MAX_BARRIER_EVENTS) {
+            ev.type = ET_BarrierHit;
+            ev.flags = 0;
+            ev.event_id = pbd->barrier_event_id;
+            ev.barrierid = c->id;
 
-        ev.dt = new_sequence ? 0 : ms - pbd->last_timestamp;
-        ev.window = c->window;
+            ev.dt = new_sequence ? 0 : ms - pbd->last_timestamp;
+            ev.window = c->window;
+
+            /* root x/y is filled in later */
+
+            barrier_events->barrier_event = ev;
+            barrier_events++;
+            nevents++;
+        }
         pbd->last_timestamp = ms;
-
-        /* root x/y is filled in later */
-
-        barrier_events->barrier_event = ev;
-        barrier_events++;
-        *nevents += 1;
     }
 
     xorg_list_for_each_entry(c, &cs->barriers, entry) {
@@ -504,25 +516,27 @@ input_constrain_cursor(DeviceIntPtr dev, ScreenPtr screen,
 
         pbd->hit = FALSE;
 
-        ev.type = ET_BarrierLeave;
+        if (nevents < MAX_BARRIER_EVENTS) {
+            ev.type = ET_BarrierLeave;
 
-        if (pbd->barrier_event_id == pbd->release_event_id)
-            flags |= XIBarrierPointerReleased;
+            if (pbd->barrier_event_id == pbd->release_event_id)
+                flags |= XIBarrierPointerReleased;
 
-        ev.flags = flags;
-        ev.event_id = pbd->barrier_event_id;
-        ev.barrierid = c->id;
+            ev.flags = flags;
+            ev.event_id = pbd->barrier_event_id;
+            ev.barrierid = c->id;
 
-        ev.dt = ms - pbd->last_timestamp;
-        ev.window = c->window;
+            ev.dt = ms - pbd->last_timestamp;
+            ev.window = c->window;
+
+            /* root x/y is filled in later */
+
+            barrier_events->barrier_event = ev;
+            barrier_events++;
+            nevents++;
+        }
+
         pbd->last_timestamp = ms;
-
-        /* root x/y is filled in later */
-
-        barrier_events->barrier_event = ev;
-        barrier_events++;
-        *nevents += 1;
-
         /* If we've left the hit box, this is the
          * start of a new event ID. */
         pbd->barrier_event_id++;
@@ -531,6 +545,8 @@ input_constrain_cursor(DeviceIntPtr dev, ScreenPtr screen,
  out:
     *out_x = x;
     *out_y = y;
+
+    return nevents;
 }
 
 static void
@@ -557,8 +573,10 @@ CreatePointerBarrierClient(ClientPtr client,
     int size;
     int i;
     struct PointerBarrierClient *ret;
+    struct PointerBarrierClient *counter;
     CARD16 *in_devices;
     DeviceIntPtr dev;
+    size_t nbarriers = 0;
 
     size = sizeof(*ret) + sizeof(DeviceIntPtr) * stuff->num_devices;
     ret = malloc(size);
@@ -577,6 +595,18 @@ CreatePointerBarrierClient(ClientPtr client,
 
     screen = pWin->drawable.pScreen;
     cs = GetBarrierScreen(screen);
+
+    /* Only allow for a maximum of 32 barriers to be created. This
+     * should be more than enough and prevents issues in
+     * input_constrain_cursor, see MAX_BARRIER_EVENTS in that
+     * function */
+    xorg_list_for_each_entry(counter, &cs->barriers, entry) {
+        nbarriers++;
+        if (nbarriers >= 32) {
+            err = BadAlloc;
+            goto error;
+        }
+    }
 
     ret->screen = screen;
     ret->window = stuff->window;

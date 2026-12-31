@@ -63,6 +63,7 @@ PERFORMANCE OF THIS SOFTWARE.
 #include "os/osdep.h"
 
 #include "scrnintstr.h"
+#include "checked-math.h"
 #include "os.h"
 #include "extnsionst.h"
 #include "dixstruct.h"
@@ -357,14 +358,11 @@ SyncInitTrigger(ClientPtr client, SyncTrigger * pTrigger, XID syncObject,
         if (pTrigger->value_type == XSyncAbsolute)
             pTrigger->test_value = pTrigger->wait_value;
         else {                  /* relative */
-            Bool overflow;
-
             if (pCounter == NULL)
                 return BadMatch;
 
-            overflow = checked_int64_add(&pTrigger->test_value,
-                                         pCounter->value, pTrigger->wait_value);
-            if (overflow) {
+            if (!checked_int64_add(&pTrigger->test_value,
+                                   pCounter->value, pTrigger->wait_value)) {
                 client->errorValue = pTrigger->wait_value >> 32;
                 return BadValue;
             }
@@ -558,7 +556,7 @@ SyncAlarmTriggerFired(SyncTrigger * pTrigger)
     new_test_value = pAlarm->trigger.test_value;
 
     if (pAlarm->state == XSyncAlarmActive) {
-        Bool overflow;
+        Bool valid = TRUE;
         int64_t oldvalue;
         SyncTrigger *paTrigger = &pAlarm->trigger;
         SyncCounter *paCounter;
@@ -578,9 +576,9 @@ SyncAlarmTriggerFired(SyncTrigger * pTrigger)
         /* XXX really should do something smarter here */
 
         do {
-            overflow = checked_int64_add(&paTrigger->test_value,
-                                         paTrigger->test_value, pAlarm->delta);
-        } while (!overflow &&
+            valid = checked_int64_add(&paTrigger->test_value,
+                                      paTrigger->test_value, pAlarm->delta);
+        } while (valid &&
                  (*paTrigger->CheckTrigger) (paTrigger, paCounter->value));
 
         new_test_value = paTrigger->test_value;
@@ -591,7 +589,7 @@ SyncAlarmTriggerFired(SyncTrigger * pTrigger)
          *  the alarm state is changed to Inactive before the event is
          *  generated."
          */
-        if (overflow) {
+        if (!valid) {
             new_test_value = oldvalue;
             pAlarm->state = XSyncAlarmInactive;
         }
@@ -639,7 +637,7 @@ SyncAwaitTriggerFired(SyncTrigger * pTrigger)
      */
     for (; numwaits; numwaits--, pAwait++) {
         int64_t diff;
-        Bool overflow, diffgreater, diffequal;
+        Bool diffgreater, diffequal;
 
         /* "A CounterNotify event with the destroyed flag set to TRUE is
          *  always generated if the counter for one of the triggers is
@@ -656,14 +654,12 @@ SyncAwaitTriggerFired(SyncTrigger * pTrigger)
             /* "The difference between the counter and the test value is
              *  calculated by subtracting the test value from the value of
              *  the counter."
-             */
-            overflow = checked_int64_subtract(&diff, pCounter->value,
-                                              pAwait->trigger.test_value);
-
-            /* "If the difference lies outside the range for an INT64, an
+             *
+             * "If the difference lies outside the range for an INT64, an
              *  event is not generated."
              */
-            if (overflow)
+            if (!checked_int64_subtract(&diff, pCounter->value,
+                                        pAwait->trigger.test_value))
                 continue;
             diffgreater = diff > pAwait->event_threshold;
             diffequal = diff == pAwait->event_threshold;
@@ -1505,7 +1501,6 @@ ProcSyncChangeCounter(ClientPtr client)
     REQUEST(xSyncChangeCounterReq);
     SyncCounter *pCounter;
     int64_t newvalue;
-    Bool overflow;
     int rc;
 
     REQUEST_SIZE_MATCH(xSyncChangeCounterReq);
@@ -1521,8 +1516,7 @@ ProcSyncChangeCounter(ClientPtr client)
     }
 
     newvalue = (int64_t)stuff->value_hi << 32 | stuff->value_lo;
-    overflow = checked_int64_add(&newvalue, newvalue, pCounter->value);
-    if (overflow) {
+    if (!checked_int64_add(&newvalue, newvalue, pCounter->value)) {
         /* XXX 64 bit value can't fit in 32 bits; do the best we can */
         client->errorValue = stuff->value_hi;
         return BadValue;

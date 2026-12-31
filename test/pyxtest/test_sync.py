@@ -7,7 +7,7 @@ import time
 
 import pytest
 from proto import sync
-from xclient import Extension, RawX11Connection, X11Error, X11Reply
+from xclient import Extension, RawX11Connection, X11Error, X11Errors, X11Reply
 
 
 @pytest.fixture
@@ -96,28 +96,16 @@ class TestSyncQueryAlarm:
         assert xserver.is_alive, "Server crashed during SyncQueryAlarm"
         assert isinstance(resp, X11Reply), f"Expected reply, got {resp}"
 
-        # xSyncQueryAlarmReply:
-        #   [8]  counter(4)
-        #   [12] value_type(4)
-        #   [16] wait_value_hi(4)
-        #   [20] wait_value_lo(4)
-        #   [24] test_type(4)
-        #   [28] delta_hi(4)
-        #   [32] delta_lo(4)
-        assert len(resp.data) >= 36, f"Reply too short: {len(resp.data)}"
+        reply = sync.QueryAlarmReply.from_bytes(resp.data, byte_order=">")
 
-        value_type = struct.unpack_from(">I", resp.data, 12)[0]
-        test_type = struct.unpack_from(">I", resp.data, 24)[0]
-        delta_lo = struct.unpack_from(">I", resp.data, 32)[0]
-
-        assert value_type <= 1, (
-            f"value_type = {value_type:#010x}, expected 0 or 1 (missing byte swap?)"
+        assert reply.value_type <= 1, (
+            f"value_type = {reply.value_type:#010x}, expected 0 or 1 (missing byte swap?)"
         )
-        assert test_type == sync.SyncPositiveComparison, (
-            f"test_type = {test_type:#010x}, expected "
+        assert reply.test_type == sync.SyncPositiveComparison, (
+            f"test_type = {reply.test_type:#010x}, expected "
             f"{sync.SyncPositiveComparison} (reply not properly swapped)"
         )
-        assert delta_lo == 1, f"delta_lo = {delta_lo:#010x}, expected 1"
+        assert reply.delta_lo == 1, f"delta_lo = {reply.delta_lo:#010x}, expected 1"
 
 
 class TestSyncDestroyFence:
@@ -164,7 +152,7 @@ class TestSyncDestroyFence:
 
         # Client B destroys the fence, triggering the UAF in
         # miSyncDestroyFence's trigger list iteration.
-        client_b = RawX11Connection(xserver.display_num)
+        client_b = RawX11Connection.connect(xserver.display_num)
         try:
             ext_b = client_b.query_extension(Extension.SYNC)
             assert ext_b is not None
@@ -177,7 +165,7 @@ class TestSyncDestroyFence:
                 fence_id=fence_id,
             )
             client_b.send_request(req.to_bytes())
-            time.sleep(0.5)
+            client_b.sync()
 
             assert xserver.is_alive, (
                 "Server crashed - miSyncDestroyFence UAF (ZDI-CAN-30159)"
@@ -236,7 +224,7 @@ class TestFreeCounter:
 
         # Client B destroys the counter, triggering the UAF in
         # FreeCounter's trigger list iteration.
-        client_b = RawX11Connection(xserver.display_num)
+        client_b = RawX11Connection.connect(xserver.display_num)
         try:
             ext_b = client_b.query_extension(Extension.SYNC)
             assert ext_b is not None
@@ -249,7 +237,7 @@ class TestFreeCounter:
                 counter_id=counter_id,
             )
             client_b.send_request(req.to_bytes())
-            time.sleep(0.5)
+            client_b.sync()
 
             assert xserver.is_alive, "Server crashed - FreeCounter UAF (ZDI-CAN-30163)"
         finally:
@@ -323,7 +311,7 @@ class TestFreeCounter:
         # FreeCounter iterates: frees node for group1-cond1, then
         # CounterDestroyed on group1-cond2 triggers FreeAwait which
         # scans pTriglist (now stale without the fix).
-        client_b = RawX11Connection(xserver.display_num)
+        client_b = RawX11Connection.connect(xserver.display_num)
         try:
             ext_b = client_b.query_extension(Extension.SYNC)
             assert ext_b is not None
@@ -336,7 +324,7 @@ class TestFreeCounter:
                 counter_id=counter_id,
             )
             client_b.send_request(req.to_bytes())
-            time.sleep(0.5)
+            client_b.sync()
 
             assert xserver.is_alive, (
                 "Server crashed - stale pTriglist head in FreeCounter"
@@ -380,7 +368,7 @@ class TestFreeCounter:
         client_a.send_request(req.to_bytes())
         time.sleep(0.3)
 
-        client_b = RawX11Connection(xserver.display_num)
+        client_b = RawX11Connection.connect(xserver.display_num)
         try:
             ext_b = client_b.query_extension(Extension.SYNC)
             assert ext_b is not None
@@ -393,7 +381,7 @@ class TestFreeCounter:
                 fence_id=fence_id,
             )
             client_b.send_request(req.to_bytes())
-            time.sleep(0.5)
+            client_b.sync()
 
             assert xserver.is_alive, (
                 "Server crashed - stale pTriglist head in miSyncDestroyFence"
@@ -459,7 +447,7 @@ class TestSyncChangeCounter:
         # Client B sets the counter to 100, satisfying both conditions.
         # SyncChangeCounter fires the first trigger, which frees both
         # trigger list nodes via FreeAwait. The saved pnext dangles.
-        client_b = RawX11Connection(xserver.display_num)
+        client_b = RawX11Connection.connect(xserver.display_num)
         try:
             ext_b = client_b.query_extension(Extension.SYNC)
             assert ext_b is not None
@@ -474,10 +462,314 @@ class TestSyncChangeCounter:
                 value_lo=100,
             )
             client_b.send_request(req.to_bytes())
-            time.sleep(0.5)
+            client_b.sync()
 
             assert xserver.is_alive, (
                 "Server crashed - SyncChangeCounter UAF (ZDI-CAN-30164)"
             )
         finally:
             client_b.close()
+
+
+class TestSyncCounterValues:
+    """Tests for SYNC counter value handling (from test/sync/sync.c)."""
+
+    @pytest.mark.parametrize(
+        "value_hi,value_lo",
+        [
+            (0, 0),
+            (0, 1),
+            (-1, 0xFFFFFFFF),  # -1
+            (0x7FFFFFFF, 0xFFFFFFFF),  # LLONG_MAX
+            (-0x80000000, 0),  # LLONG_MIN
+        ],
+        ids=["zero", "one", "minus_one", "max", "min"],
+    )
+    def test_create_counter(self, xserver, sync_xclient, value_hi, value_lo):
+        """
+        Initialize counters with interesting values and verify they persist.
+        See commit 5cbfa276541e for the original implementation in C.
+        """
+        xclient, opcode = sync_xclient
+
+        counter_id = xclient.alloc_id()
+        req = sync.CreateCounterRequest(
+            opcode=opcode,
+            counter_id=counter_id,
+            initial_value_hi=value_hi,
+            initial_value_lo=value_lo,
+        )
+        xclient.send_request(req)
+
+        create_responses = xclient.flush_responses(timeout=0.5)
+        create_errors = [r for r in create_responses if isinstance(r, X11Error)]
+        assert len(create_errors) == 0, f"CreateCounter failed: {create_errors}"
+
+        req = sync.QueryCounterRequest(opcode=opcode, counter_id=counter_id)
+        xclient.send_request(req)
+        resp = xclient.recv_response(timeout=5.0)
+
+        assert xserver.is_alive
+        assert isinstance(resp, X11Reply), f"Expected reply, got {resp}"
+
+        reply = sync.QueryCounterReply.from_bytes(resp.data)
+
+        assert reply.value_hi == value_hi and reply.value_lo == value_lo, (
+            f"Created counter with ({value_hi:#010x}, {value_lo:#010x}) "
+            f"but got ({reply.value_hi:#010x}, {reply.value_lo:#010x})"
+        )
+
+    @pytest.mark.parametrize(
+        "value_hi,value_lo",
+        [
+            (0, 0),
+            (0, 1),
+            (-1, 0xFFFFFFFF),
+            (0x7FFFFFFF, 0xFFFFFFFF),
+            (-0x80000000, 0),
+        ],
+        ids=["zero", "one", "minus_one", "max", "min"],
+    )
+    def test_set_counter(self, xserver, sync_xclient, value_hi, value_lo):
+        """
+        Set a counter to various values and verify the changes persist.
+        See commit 5cbfa276541e for the original implementation in C.
+        """
+        xclient, opcode = sync_xclient
+
+        counter_id = xclient.alloc_id()
+        req = sync.CreateCounterRequest(
+            opcode=opcode, counter_id=counter_id, initial_value_hi=0, initial_value_lo=0
+        )
+        xclient.send_request(req)
+        xclient.flush_responses(timeout=0.5)
+
+        req = sync.SetCounterRequest(
+            opcode=opcode,
+            counter_id=counter_id,
+            value_hi=value_hi,
+            value_lo=value_lo,
+        )
+        xclient.send_request(req)
+
+        req = sync.QueryCounterRequest(opcode=opcode, counter_id=counter_id)
+        xclient.send_request(req)
+        resp = xclient.recv_response(timeout=5.0)
+
+        assert xserver.is_alive
+        assert isinstance(resp, X11Reply)
+
+        reply = sync.QueryCounterReply.from_bytes(resp.data)
+
+        assert reply.value_hi == value_hi and reply.value_lo == value_lo, (
+            f"Set counter to ({value_hi:#010x}, {value_lo:#010x}) "
+            f"but got ({reply.value_hi:#010x}, {reply.value_lo:#010x})"
+        )
+
+    def test_change_counter_basic(self, xserver, sync_xclient):
+        """
+        Add [0, 1, 2, 3] to a counter and verify cumulative values.
+        See commit 5cbfa276541e for the original implementation in C.
+        """
+        xclient, opcode = sync_xclient
+
+        counter_id = xclient.alloc_id()
+        req = sync.CreateCounterRequest(
+            opcode=opcode, counter_id=counter_id, initial_value_hi=0, initial_value_lo=0
+        )
+        xclient.send_request(req)
+        xclient.flush_responses(timeout=0.5)
+
+        expected = 0
+        for i in range(4):
+            req = sync.ChangeCounterRequest(
+                opcode=opcode, counter_id=counter_id, amount_hi=0, amount_lo=i
+            )
+            xclient.send_request(req)
+
+            req = sync.QueryCounterRequest(opcode=opcode, counter_id=counter_id)
+            xclient.send_request(req)
+            resp = xclient.recv_response(timeout=5.0)
+
+            assert xserver.is_alive
+            assert isinstance(resp, X11Reply)
+
+            reply = sync.QueryCounterReply.from_bytes(resp.data)
+
+            expected += i
+            assert reply.value_hi == 0 and reply.value_lo == expected, (
+                f"After adding {i}, expected {expected} but got "
+                f"({reply.value_hi:#010x}, {reply.value_lo:#010x})"
+            )
+
+    @pytest.mark.parametrize(
+        "initial_hi,initial_lo,amount_hi,amount_lo",
+        [
+            (0x7FFFFFFF, 0xFFFFFFFF, 0, 1),  # LLONG_MAX + 1
+            (0x7FFFFFFF, 0xFFFFFFFF, 0x7FFFFFFF, 0xFFFFFFFF),  # LLONG_MAX + LLONG_MAX
+            (-0x80000000, 0, -1, 0xFFFFFFFF),  # LLONG_MIN + -1
+            (-0x80000000, 0, -0x80000000, 0),  # LLONG_MIN + LLONG_MIN
+        ],
+        ids=["max_plus_1", "max_plus_max", "min_minus_1", "min_plus_min"],
+    )
+    def test_change_counter_overflow(
+        self, xserver, sync_xclient, initial_hi, initial_lo, amount_hi, amount_lo
+    ):
+        """
+        Test that ChangeCounter with overflow returns BadValue.
+        See commit 5cbfa276541e for the original implementation in C.
+        """
+        xclient, opcode = sync_xclient
+
+        counter_id = xclient.alloc_id()
+        req = sync.CreateCounterRequest(
+            opcode=opcode, counter_id=counter_id, initial_value_hi=0, initial_value_lo=0
+        )
+        xclient.send_request(req)
+        xclient.flush_responses(timeout=0.5)
+
+        req = sync.SetCounterRequest(
+            opcode=opcode,
+            counter_id=counter_id,
+            value_hi=initial_hi,
+            value_lo=initial_lo,
+        )
+        xclient.send_request(req)
+        xclient.flush_responses(timeout=0.5)
+
+        req = sync.ChangeCounterRequest(
+            opcode=opcode,
+            counter_id=counter_id,
+            amount_hi=amount_hi,
+            amount_lo=amount_lo,
+        )
+        xclient.send_request(req)
+
+        req = sync.QueryCounterRequest(opcode=opcode, counter_id=counter_id)
+        xclient.send_request(req)
+
+        responses = xclient.flush_responses(timeout=2.0)
+        errors = [r for r in responses if isinstance(r, X11Error)]
+        replies = [r for r in responses if isinstance(r, X11Reply)]
+
+        assert xserver.is_alive
+        assert len(errors) == 1, f"Expected BadValue error, got {errors}"
+        assert errors[0] == X11Errors.BadValue, f"Expected BadValue, got {errors[0]}"
+
+        assert len(replies) == 1
+        reply = sync.QueryCounterReply.from_bytes(replies[0].data)
+
+        assert reply.value_hi == initial_hi and reply.value_lo == initial_lo, (
+            f"Counter value changed after overflow: expected "
+            f"({initial_hi:#010x}, {initial_lo:#010x}) "
+            f"but got ({reply.value_hi:#010x}, {reply.value_lo:#010x})"
+        )
+
+
+class TestSyncAlarmValues:
+    """Tests for SYNC alarm value and delta handling (from test/sync/sync.c)."""
+
+    @pytest.mark.parametrize(
+        "value_hi,value_lo",
+        [
+            (0, 0),
+            (0, 1),
+            (-1, 0xFFFFFFFF),
+            (0x7FFFFFFF, 0xFFFFFFFF),
+            (-0x80000000, 0),
+        ],
+        ids=["zero", "one", "minus_one", "max", "min"],
+    )
+    def test_change_alarm_value(self, xserver, sync_xclient, value_hi, value_lo):
+        """
+        Set alarm value to various INT64 values and verify they persist.
+        See commit 5cbfa276541e for the original implementation in C.
+        """
+        xclient, opcode = sync_xclient
+
+        alarm_id = xclient.alloc_id()
+        req = sync.CreateAlarmRequest(opcode=opcode, alarm_id=alarm_id)
+        xclient.send_request(req)
+        xclient.flush_responses(timeout=0.5)
+
+        values = struct.pack("<iI", value_hi, value_lo)
+        req = sync.ChangeAlarmRequest(
+            opcode=opcode,
+            alarm_id=alarm_id,
+            value_mask=sync.SyncCAValue,
+            values=values,
+        )
+        xclient.send_request(req)
+
+        req = sync.QueryAlarmRequest(opcode=opcode, alarm_id=alarm_id)
+        xclient.send_request(req)
+
+        # Drain responses and filter for actual replies (type=1), not events (type>=2)
+        responses = xclient.flush_responses(timeout=1.0)
+        replies = [r for r in responses if isinstance(r, X11Reply) and r.data[0] == 1]
+
+        assert xserver.is_alive
+        assert len(replies) > 0, f"No QueryAlarm reply received, got {responses}"
+
+        reply = sync.QueryAlarmReply.from_bytes(replies[0].data)
+
+        assert reply.wait_value_hi == value_hi and reply.wait_value_lo == value_lo, (
+            f"Set alarm value to ({value_hi:#010x}, {value_lo:#010x}) "
+            f"but got ({reply.wait_value_hi:#010x}, {reply.wait_value_lo:#010x})"
+        )
+
+    @pytest.mark.parametrize(
+        "value_hi,value_lo",
+        [
+            (0, 0),
+            (0, 1),
+            (-1, 0xFFFFFFFF),
+            (0x7FFFFFFF, 0xFFFFFFFF),
+            (-0x80000000, 0),
+        ],
+        ids=["zero", "one", "minus_one", "max", "min"],
+    )
+    def test_change_alarm_delta(self, xserver, sync_xclient, value_hi, value_lo):
+        """
+        Set alarm delta to various INT64 values and verify they persist.
+        See commit 5cbfa276541e for the original implementation in C.
+        """
+        xclient, opcode = sync_xclient
+
+        alarm_id = xclient.alloc_id()
+        req = sync.CreateAlarmRequest(opcode=opcode, alarm_id=alarm_id)
+        xclient.send_request(req)
+        xclient.flush_responses(timeout=0.5)
+
+        # Determine test type based on value sign
+        # INT64 is represented as (INT32 hi, CARD32 lo), negative if hi < 0
+        is_negative = value_hi < 0
+        test_type = (
+            sync.SyncNegativeComparison if is_negative else sync.SyncPositiveComparison
+        )
+
+        values = struct.pack("<IiI", test_type, value_hi, value_lo)
+        req = sync.ChangeAlarmRequest(
+            opcode=opcode,
+            alarm_id=alarm_id,
+            value_mask=sync.SyncCATestType | sync.SyncCADelta,
+            values=values,
+        )
+        xclient.send_request(req)
+
+        req = sync.QueryAlarmRequest(opcode=opcode, alarm_id=alarm_id)
+        xclient.send_request(req)
+
+        # Drain responses and filter for actual replies (type=1), not events (type>=2)
+        responses = xclient.flush_responses(timeout=1.0)
+        replies = [r for r in responses if isinstance(r, X11Reply) and r.data[0] == 1]
+
+        assert xserver.is_alive
+        assert len(replies) > 0, f"No QueryAlarm reply received, got {responses}"
+
+        reply = sync.QueryAlarmReply.from_bytes(replies[0].data)
+
+        assert reply.delta_hi == value_hi and reply.delta_lo == value_lo, (
+            f"Set alarm delta to ({value_hi:#010x}, {value_lo:#010x}) "
+            f"but got ({reply.delta_hi:#010x}, {reply.delta_lo:#010x})"
+        )

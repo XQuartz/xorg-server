@@ -32,13 +32,16 @@
 #include <unistd.h>
 #include <X11/X.h>
 #include <dix.h>
+#include <picturestr.h>
 
 #include "xwayland-types.h"
 #include "xwayland-window.h"
 #include "xwayland-output.h"
 #include "xwayland-glamor.h"
 #include "xwayland-drm-lease.h"
+#ifdef XWL_HAS_GLAMOR
 #include "xwayland-dmabuf.h"
+#endif
 #include "xwayland-selection.h"
 
 #ifdef XWL_HAS_LIBDECOR
@@ -86,6 +89,9 @@ struct xwl_screen {
     MoveWindowProcPtr MoveWindow;
     SourceValidateProcPtr SourceValidate;
     SetShapeProcPtr SetShape;
+    CompositeRectsProcPtr CompositeRects;
+    TrapezoidsProcPtr Trapezoids;
+    TrianglesProcPtr Triangles;
 
     int (*GrabServer) (ClientPtr client);
     int (*UngrabServer) (ClientPtr client);
@@ -116,7 +122,9 @@ struct xwl_screen {
     struct zwp_keyboard_shortcuts_inhibitor_v1 *shortcuts_inhibit;
     struct zwp_linux_dmabuf_v1 *dmabuf;
     int dmabuf_protocol_version;
+#ifdef XWL_HAS_GLAMOR
     struct xwl_dmabuf_feedback default_feedback;
+#endif
     struct zxdg_output_manager_v1 *xdg_output_manager;
     struct wp_viewporter *viewporter;
     struct xwayland_shell_v1 *xwayland_shell;

@@ -162,9 +162,6 @@ if build_xwayland
     )
 endif
 
-subdir('bigreq')
-subdir('damage')
-subdir('sync')
 subdir('bugs')
 subdir('pyxtest')
 
@@ -180,6 +177,8 @@ if build_xorg
      'input.c',
      'list.c',
      'misc.c',
+     'checked-math-builtins.c',
+     'checked-math-fallbacks.c',
      'sha1.c',
      'signal-logging.c',
      'string.c',
@@ -192,6 +191,10 @@ if build_xorg
     ]
     unit_c_args = ['-DXORG_TESTS']
     unit_includes = [inc, xorg_inc]
+
+    if 'address' in get_option('b_sanitize')
+        unit_c_args += ['-DADDRESS_SANITIZER_ENABLED']
+    endif
 
     if build_res
         unit_sources += ['hashtabletest.c']
@@ -215,6 +218,7 @@ if build_xorg
         'xi2/protocol-xiwarppointer.c',
         'xi2/protocol-eventconvert.c',
         'xi2/xi2.c',
+        'xkb/protocol-xkbgetkbdbyname.c',
        ]
        unit_c_args += ['-DLDWRAP_TESTS']
        unit_includes += [include_directories('xi1', 'xi2')]
@@ -226,6 +230,8 @@ if build_xorg
         '-Wl,-wrap,XISetEventMask',
         '-Wl,-wrap,AddResource',
         '-Wl,-wrap,GrabButton',
+        '-Wl,-wrap,GrabKey',
+        '-Wl,-wrap,SrvXkbAllocClientMap',
        ]
     else
        ldwraps = []

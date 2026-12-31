@@ -1,6 +1,6 @@
 /* main.m
  *
- * Copyright (c) 2002-2012 Apple Inc. All rights reserved.
+ * Copyright (c) 2002-2026 Apple Inc. All rights reserved.
  *
  * Permission is hereby granted, free of charge, to any person
  * obtaining a copy of this software and associated documentation files
@@ -29,16 +29,19 @@
  */
 
 #include "pbproxy.h"
-#import "x-selection.h"
+#import "xpb-drag.h"
+#import "xpb-sync.h"
+#import "xpb-x11.h"
+#import "NSUserDefaults+XQuartzDefaults.h"
 
-#include <pthread.h>
+#define Cursor X_Cursor
+#include <X11/extensions/security.h>
+#undef Cursor
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
-#include <X11/extensions/applewm.h>
-
-Display *xpbproxy_dpy;
-int xpbproxy_apple_wm_event_base, xpbproxy_apple_wm_error_base;
-int xpbproxy_xfixes_event_base, xpbproxy_xfixes_error_base;
-BOOL xpbproxy_have_xfixes;
 
 extern char *display;
 
@@ -46,95 +49,231 @@ extern char *display;
 BOOL xpbproxy_is_standalone = NO;
 #endif
 
-x_selection *_selection_object;
+/* All pbproxy X11 work runs on this serial queue. */
+static dispatch_queue_t xpb_queue;
 
-static int
-x_io_error_handler(Display *dpy)
+/* The current session. Queue only. */
+static XPBSync *current_sync;
+
+os_log_t
+xpbproxy_log_handle(void)
 {
-    /* We lost our connection to the server. */
+    static os_log_t log;
+    static dispatch_once_t once;
 
-    TRACE();
-
-    /* trigger the thread to restart?
-     *   NO - this would be to a "deeper" problem, and restarts would just
-     *        make things worse...
-     */
-#ifdef STANDALONE_XPBPROXY
-    if (xpbproxy_is_standalone)
-        exit(EXIT_FAILURE);
-#endif
-
-    /* Prevent _XIOError from calling exit() */
-    pthread_exit(NULL);
-    return 0;
+    dispatch_once(&once, ^{
+        log = os_log_create(BUNDLE_ID_PREFIX ".X11", "pbproxy");
+    });
+    return log;
 }
 
 static int
 x_error_handler(Display *dpy, XErrorEvent *errevent)
 {
+    char text[128] = "";
+
+    /*
+     * Errors are routine here: a requestor or owner can exit at any time.
+     * Log them to aid debugging failed transfers.
+     */
+    XGetErrorText(dpy, errevent->error_code, text, sizeof(text));
+    XPB_LOG("X error: %{public}s (request %u.%u, resource 0x%lx, serial %lu)", text, errevent->request_code,
+            errevent->minor_code, errevent->resourceid, errevent->serial);
     return 0;
+}
+
+/* Set when a connection breaks before XPBDisplay takes it over. Supervisor thread only. */
+static BOOL setup_connection_broke;
+
+static int
+setup_io_error_handler(Display *dpy)
+{
+    XPB_LOG_ERROR("lost connection to the X server");
+    return 0;
+}
+
+/* Xlib's default exit handler calls exit(), which in X11.bin ends the X server. */
+static void
+setup_io_error_exit(Display *dpy, void *user_data)
+{
+    setup_connection_broke = YES;
+}
+
+/*
+ * The first launch after an install can take more than a few seconds to start the server, so wait for it with
+ * exponential backoff and no retry limit.
+ */
+static Display *
+open_display(void)
+{
+    useconds_t delay = 250000;
+
+    for (;;) {
+        Display *dpy = XOpenDisplay(NULL);
+
+        if (!dpy && display) {
+            char name[32];
+            snprintf(name, sizeof(name), ":%s", display);
+            setenv("DISPLAY", name, TRUE);
+            dpy = XOpenDisplay(name);
+        }
+        if (dpy) {
+            XSetIOErrorExitHandler(dpy, setup_io_error_exit, NULL);
+            return dpy;
+        }
+
+        usleep(delay);
+        if (delay < 4000000)
+            delay *= 2;
+    }
+}
+
+/*
+ * Opens a second connection with an untrusted authorization. The SECURITY extension allows untrusted (ssh -X) clients
+ * to write properties and send events only to untrusted windows, so a requestor window on this connection lets remote
+ * owners answer pbproxy. Returns NULL if the server lacks SECURITY or the connection fails.
+ */
+static Display *
+open_untrusted_display(Display *trusted, XSecurityAuthorization *authId)
+{
+    XSecurityAuthorizationAttributes attributes = { 0 };
+    int major = 0, minor = 0;
+    Display *dpy;
+
+    if (!XSecurityQueryExtension(trusted, &major, &minor)) {
+        XPB_LOG("the server lacks the SECURITY extension; fetching selections as a trusted client");
+        return NULL;
+    }
+
+    Xauth *in = XSecurityAllocXauth();
+    if (!in)
+        return NULL;
+    in->name = "MIT-MAGIC-COOKIE-1";
+    in->name_length = (unsigned short)strlen(in->name);
+    attributes.trust_level = XSecurityClientUntrusted;
+
+    Xauth *out = XSecurityGenerateAuthorization(trusted, in, XSecurityTrustLevel, &attributes, authId);
+    XSecurityFreeXauth(in);
+    if (!out) {
+        XPB_LOG_ERROR("could not generate an untrusted authorization");
+        return NULL;
+    }
+
+    /* XSetAuthorization is process-wide; only this thread opens displays, and it restores the default immediately. */
+    XSetAuthorization(out->name, out->name_length, out->data, out->data_length);
+    dpy = XOpenDisplay(DisplayString(trusted));
+    XSetAuthorization(NULL, 0, NULL, 0);
+    XSecurityFreeXauth(out);
+    if (dpy)
+        XSetIOErrorExitHandler(dpy, setup_io_error_exit, NULL);
+
+    if (!dpy) {
+        XPB_LOG_ERROR("could not connect as an untrusted client");
+        XSecurityRevokeAuthorization(trusted, *authId);
+        *authId = 0;
+    }
+    return dpy;
 }
 
 int
 xpbproxy_run(void)
 {
-    @autoreleasepool {
-        size_t i;
+    static dispatch_once_t once;
 
-        for (i = 0, xpbproxy_dpy = NULL; !xpbproxy_dpy && i < 5; i++) {
-            xpbproxy_dpy = XOpenDisplay(NULL);
-
-            if (!xpbproxy_dpy && display) {
-                char _display[32];
-                snprintf(_display, sizeof(_display), ":%s", display);
-                setenv("DISPLAY", _display, TRUE);
-
-                xpbproxy_dpy = XOpenDisplay(_display);
-            }
-            if (!xpbproxy_dpy)
-                sleep(1);
-        }
-
-        if (xpbproxy_dpy == NULL) {
-            ErrorF("xpbproxy: can't open default display\n");
-            return EXIT_FAILURE;
-        }
-
-        XSetIOErrorHandler(x_io_error_handler);
+    dispatch_once(&once, ^{
+        xpb_queue = dispatch_queue_create(BUNDLE_ID_PREFIX ".X11.pbproxy", DISPATCH_QUEUE_SERIAL);
         XSetErrorHandler(x_error_handler);
+        XSetIOErrorHandler(setup_io_error_handler);
+    });
 
-        if (!XAppleWMQueryExtension(xpbproxy_dpy, &xpbproxy_apple_wm_event_base,
-                                    &xpbproxy_apple_wm_error_base)) {
-            ErrorF("xpbproxy: can't open AppleWM server extension\n");
-            return EXIT_FAILURE;
+    for (;;) {
+        @autoreleasepool {
+            Display *dpy;
+            Display *untrustedDpy = NULL;
+            XSecurityAuthorization authId = 0;
+            dispatch_semaphore_t closed = dispatch_semaphore_create(0);
+            __block BOOL started = NO;
+            __block BOOL broke = NO;
+
+            setup_connection_broke = NO;
+            dpy = open_display();
+
+            if ([NSUserDefaults.xquartzDefaults boolForKey:XQuartzPrefKeySyncPasteboardFromUntrustedClients])
+                untrustedDpy = open_untrusted_display(dpy, &authId);
+
+            dispatch_sync(xpb_queue, ^{
+                XPBDisplay *trusted = [[XPBDisplay alloc] initWithDisplay:dpy queue:xpb_queue name:@"trusted"];
+                XPBDisplay *untrusted = nil;
+                if (untrustedDpy)
+                    untrusted = [[XPBDisplay alloc] initWithDisplay:untrustedDpy queue:xpb_queue name:@"untrusted"];
+
+                XPBSync *sync = [[XPBSync alloc] initWithDisplay:trusted requestorDisplay:untrusted];
+                broke = setup_connection_broke || trusted.closed || untrusted.closed;
+                if (!sync || broke) {
+                    if (authId && !broke)
+                        XSecurityRevokeAuthorization(dpy, authId);
+                    [untrusted close];
+                    [trusted close];
+                    return;
+                }
+                sync.closedHandler = ^{
+                    dispatch_semaphore_signal(closed);
+                };
+                current_sync = sync;
+                [sync start];
+                started = YES;
+            });
+
+            /* Retry with a new session if the connection broke during setup, just as when it breaks later. */
+            if (!started && !broke) {
+                XPB_LOG_ERROR("pbproxy cannot run on this X server");
+                return EXIT_FAILURE;
+            }
+            if (!started) {
+                sleep(1);
+                continue;
+            }
+
+            dispatch_semaphore_wait(closed, DISPATCH_TIME_FOREVER);
+
+            dispatch_sync(xpb_queue, ^{
+                [current_sync stop];
+                current_sync = nil;
+            });
         }
 
-        xpbproxy_have_xfixes = XFixesQueryExtension(xpbproxy_dpy, &xpbproxy_xfixes_event_base,
-                                                    &xpbproxy_xfixes_error_base);
-
-        XAppleWMSelectInput(xpbproxy_dpy, AppleWMActivationNotifyMask | AppleWMPasteboardNotifyMask);
-
-        _selection_object = [x_selection new];
-
-        if (!xpbproxy_input_register()) {
-            return EXIT_FAILURE;
-        }
+        sleep(1);
     }
-
-    CFRunLoopRun();
-
-    return EXIT_SUCCESS;
 }
 
-id
-xpbproxy_selection_object(void)
+void
+xpbproxy_drag(XPBDragPhase phase, int x, int y, CFArrayRef fileURLs)
 {
-    return _selection_object;
+    if (!xpb_queue)
+        return;
+
+    /* Clear any stale acceptance state before returning, since xpb_queue processes the enter asynchronously. */
+    if (phase == XPBDragEnter)
+        xpbproxy_drag_clear_accepting();
+
+    NSArray<NSString *> *urls = [(__bridge NSArray<NSString *> *)fileURLs copy];
+
+    dispatch_async(xpb_queue, ^{
+        XPBSync *sync = current_sync;
+
+        [sync dragPhase:phase x:x y:y fileURLs:urls];
+        [sync.display drain];
+    });
 }
 
-Time
-xpbproxy_current_timestamp(void)
+void
+xpbproxy_reload_preferences(void)
 {
-    /* FIXME: may want to fetch a timestamp from the server.. */
-    return CurrentTime;
+    if (!xpb_queue)
+        return;
+
+    dispatch_async(xpb_queue, ^{
+        [current_sync reloadPreferences];
+        [current_sync.display drain];
+    });
 }

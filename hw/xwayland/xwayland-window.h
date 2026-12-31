@@ -38,10 +38,11 @@
 #include <propertyst.h>
 #include <validate.h>
 #include <wayland-util.h>
-#include <xf86drm.h>
 
 #include "xwayland-types.h"
+#ifdef XWL_HAS_GLAMOR
 #include "xwayland-dmabuf.h"
+#endif
 
 struct xwl_wl_surface {
     OsTimerPtr wl_surface_destroy_timer;
@@ -99,7 +100,9 @@ struct xwl_window {
     struct libdecor_frame *libdecor_frame;
 #endif
     struct xwayland_surface_v1 *xwayland_surface;
+#ifdef XWL_HAS_GLAMOR
     struct xwl_dmabuf_feedback feedback;
+#endif
     /* If TRUE, the window buffer format supports scanout with implicit modifier */
     Bool has_implicit_scanout_support;
     struct wp_tearing_control_v1 *tearing_control;

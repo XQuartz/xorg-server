@@ -2187,6 +2187,9 @@ __glXDisp_RenderLarge(__GLXclientState * cl, GLbyte * pc)
             return BadLength;
         }
 
+        if (dataBytes > cmdlen)
+            return BadLength;
+
         /*
          ** Make enough space in the buffer, then copy the entire request.
          */
@@ -2435,7 +2438,7 @@ __glXDisp_QueryServerString(__GLXclientState * cl, GLbyte * pc)
             ptr = pGlxScreen->glvnd;
             break;
         }
-        /* else fall through */
+        _X_FALLTHROUGH; /* else fall through */
     default:
         return BadValue;
     }

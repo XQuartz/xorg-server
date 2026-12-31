@@ -337,7 +337,7 @@ static void
 DarwinKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
                         int keyRepeatValue)
 {
-    if (initialKeyRepeatValue == 300000) { // off
+    if (initialKeyRepeatValue == 300000 || keyRepeatValue == 300000) { // off
         /* Turn off repeats globally */
         XkbSetRepeatKeys(pDev, -1, AutoRepeatModeOff);
     }
@@ -345,6 +345,7 @@ DarwinKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
         int i;
         XkbControlsPtr ctrl;
         XkbControlsRec old;
+        xkbControlsNotify cn = { 0 };
 
         /* Turn on repeats globally */
         XkbSetRepeatKeys(pDev, -1, AutoRepeatModeOn);
@@ -385,7 +386,88 @@ DarwinKeyboardSetRepeat(DeviceIntPtr pDev, int initialKeyRepeatValue,
 
         /* And now we notify the puppies about the changes */
         XkbDDXChangeControls(pDev, &old, ctrl);
+
+        if (XkbComputeControlsNotify(pDev, &old, ctrl, &cn, FALSE))
+            XkbSendControlsNotify(pDev, &cn);
     }
+}
+
+/* Read a key repeat preference (in 15 ms ticks) from GlobalPreferences.
+ * macOS stores these values as floats, which CFPreferencesGetAppIntegerValue()
+ * rejects as an invalid format, so read them as CFNumber values instead.
+ * Fall back to defaultValue if the key is missing or outside [1, 1000000].
+ */
+static CFIndex
+DarwinKeyboardReadRepeatValue(CFStringRef key, CFIndex defaultValue)
+{
+    CFPropertyListRef value = CFPreferencesCopyAppValue(key, CFSTR(".GlobalPreferences"));
+    double ticks;
+    CFIndex result = defaultValue;
+
+    if (value) {
+        if (CFGetTypeID(value) == CFNumberGetTypeID() &&
+            CFNumberGetValue(value, kCFNumberDoubleType, &ticks) && ticks >= 1.0 && ticks <= 1000000.0)
+            result = (CFIndex)(ticks + 0.5);
+        CFRelease(value);
+    }
+
+    return result;
+}
+
+static void
+DarwinKeyboardReadRepeat(CFIndex *initialKeyRepeatValue, CFIndex *keyRepeatValue)
+{
+    (void)CFPreferencesAppSynchronize(CFSTR(".GlobalPreferences"));
+
+    *initialKeyRepeatValue = DarwinKeyboardReadRepeatValue(CFSTR("InitialKeyRepeat"), 35);
+    *keyRepeatValue = DarwinKeyboardReadRepeatValue(CFSTR("KeyRepeat"), 6);
+}
+
+/* Last applied system repeat values; accessed only on the server thread. */
+static Bool hasLastKeyRepeat = FALSE;
+static CFIndex lastInitialKeyRepeatValue, lastKeyRepeatValue;
+
+/* Apply the repeat values to darwinKeyboard and the core keyboards.
+ * The caller must hold keyInfo_mutex.
+ */
+static void
+DarwinKeyboardApplyRepeatLocked(CFIndex initialKeyRepeatValue, CFIndex keyRepeatValue)
+{
+    DeviceIntPtr pDev;
+
+    hasLastKeyRepeat = TRUE;
+    lastInitialKeyRepeatValue = initialKeyRepeatValue;
+    lastKeyRepeatValue = keyRepeatValue;
+
+    DarwinKeyboardSetRepeat(darwinKeyboard, initialKeyRepeatValue, keyRepeatValue);
+
+    for (pDev = inputInfo.devices; pDev; pDev = pDev->next) {
+        if (pDev != darwinKeyboard && (pDev->coreEvents || pDev == inputInfo.keyboard) && pDev->key)
+            DarwinKeyboardSetRepeat(pDev, initialKeyRepeatValue, keyRepeatValue);
+    }
+}
+
+/* Reapply only when the system values differ from the last applied values,
+ * preserving overrides set by clients (e.g. via xset). Called only on the
+ * server thread, so reading the cached values does not require keyInfo_mutex.
+ */
+void
+DarwinKeyboardReloadRepeat(void)
+{
+    CFIndex initialKeyRepeatValue, keyRepeatValue;
+
+    DarwinKeyboardReadRepeat(&initialKeyRepeatValue, &keyRepeatValue);
+
+    if (hasLastKeyRepeat &&
+        initialKeyRepeatValue == lastInitialKeyRepeatValue &&
+        keyRepeatValue == lastKeyRepeatValue)
+        return;
+
+    pthread_mutex_lock(&keyInfo_mutex);
+    {
+        if (darwinKeyboard && darwinKeyboard->key)
+            DarwinKeyboardApplyRepeatLocked(initialKeyRepeatValue, keyRepeatValue);
+    } pthread_mutex_unlock(&keyInfo_mutex);
 }
 
 void
@@ -393,7 +475,6 @@ DarwinKeyboardReloadHandler(void)
 {
     KeySymsRec keySyms;
     CFIndex initialKeyRepeatValue, keyRepeatValue;
-    BOOL ok;
     DeviceIntPtr pDev;
     const char *xmodmap = PROJECTROOT "/bin/xmodmap";
     const char *sysmodmap = PROJECTROOT "/lib/X11/xinit/.Xmodmap";
@@ -402,22 +483,7 @@ DarwinKeyboardReloadHandler(void)
 
     DEBUG_LOG("DarwinKeyboardReloadHandler\n");
 
-    /* Get our key repeat settings from GlobalPreferences */
-    (void)CFPreferencesAppSynchronize(CFSTR(".GlobalPreferences"));
-
-    initialKeyRepeatValue =
-        CFPreferencesGetAppIntegerValue(CFSTR("InitialKeyRepeat"),
-                                        CFSTR(".GlobalPreferences"), &ok);
-    if (!ok)
-        initialKeyRepeatValue = 35;
-
-    keyRepeatValue = CFPreferencesGetAppIntegerValue(CFSTR(
-                                                         "KeyRepeat"),
-                                                     CFSTR(
-                                                         ".GlobalPreferences"),
-                                                     &ok);
-    if (!ok)
-        keyRepeatValue = 6;
+    DarwinKeyboardReadRepeat(&initialKeyRepeatValue, &keyRepeatValue);
 
     pthread_mutex_lock(&keyInfo_mutex);
     {
@@ -432,8 +498,6 @@ DarwinKeyboardReloadHandler(void)
         XkbApplyMappingChange(darwinKeyboard, &keySyms, keySyms.minKeyCode,
                               keySyms.maxKeyCode - keySyms.minKeyCode + 1,
                               keyInfo.modMap, serverClient);
-        DarwinKeyboardSetRepeat(darwinKeyboard, initialKeyRepeatValue,
-                                keyRepeatValue);
 
         /* Apply the mappings to the core keyboard */
         for (pDev = inputInfo.devices; pDev; pDev = pDev->next) {
@@ -444,10 +508,10 @@ DarwinKeyboardReloadHandler(void)
                     keySyms.maxKeyCode -
                     keySyms.minKeyCode + 1,
                     keyInfo.modMap, serverClient);
-                DarwinKeyboardSetRepeat(pDev, initialKeyRepeatValue,
-                                        keyRepeatValue);
             }
         }
+
+        DarwinKeyboardApplyRepeatLocked(initialKeyRepeatValue, keyRepeatValue);
     } pthread_mutex_unlock(&keyInfo_mutex);
 
     /* Modify with xmodmap */

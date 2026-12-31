@@ -17,9 +17,8 @@ add_project_arguments('-Wvla', language: 'c')
 
 add_project_link_arguments('-fvisibility=hidden', language : 'c')
 
-if cc.get_id() == 'gcc' or cc.get_id() == 'clang'
+if cc.get_id() in ['gcc', 'clang']
     test_wflags = [
-        '-Wall',
         '-Wpointer-arith',
         '-Wmissing-declarations',
         '-Wformat=2',
@@ -65,7 +64,7 @@ add_project_arguments(common_wflags, language : ['c', 'objc'])
 libdrm_req = '>= 2.4.116'
 libselinux_req = '>= 2.0.86'
 xext_req = '>= 1.0.99.4'
-xproto_req = '>= 7.0.31'
+xproto_req = '>= 7.0.34'
 wayland_req = '>= 1.26.0'
 wayland_protocols_req = '>= 1.38'
 gbm_req = '>= 10.2'
@@ -98,7 +97,7 @@ dri3proto_dep = dependency('dri3proto', version: '>= 1.4', fallback: ['xorgproto
 xineramaproto_dep = dependency('xineramaproto', fallback: ['xorgproto', 'ext_xorgproto'])
 xf86bigfontproto_dep = dependency('xf86bigfontproto', version: '>= 1.2.0', fallback: ['xorgproto', 'ext_xorgproto'], required: get_option('xf86bigfont'))
 xf86vidmodeproto_dep = dependency('xf86vidmodeproto', version: '>= 2.2.99.1', fallback: ['xorgproto', 'ext_xorgproto'])
-applewmproto_dep = dependency('applewmproto', version: '>= 1.4', fallback: ['xorgproto', 'ext_xorgproto'], required: false)
+applewmproto_dep = dependency('applewmproto', version: '>= 1.5.0', fallback: ['xorgproto', 'ext_xorgproto'], required: false)
 xshmfence_dep = dependency('xshmfence', version: xshmfence_req, required: false)
 xwaylandproto_dep = dependency('xwaylandproto', version: '>= 1.0', fallback: ['xorgproto', 'ext_xorgproto'], required: false)
 dpmsproto_dep = dependency('dpmsproto', version: '>= 1.2', required: get_option('dpms'))
@@ -108,6 +107,9 @@ libbsd_dep = dependency('libbsd-overlay', required: false)
 xkbcomp_dep = dependency('xkbcomp', required: false)
 xkbfile_dep = dependency('xkbfile')
 xfont2_dep = dependency('xfont2', version: '>= 2.0')
+
+gbm_dep = dependency('gbm', version: gbm_req, required: false)
+epoxy_dep = dependency('epoxy', required: false)
 
 dbus_required = get_option('systemd_logind') == 'true'
 dbus_dep = dependency('dbus-1', version: '>= 1.0', required: dbus_required)
@@ -178,15 +180,19 @@ else
 endif
 
 glamor_option = get_option('glamor')
+# glamor needs GBM and libdrm, which macOS does not provide.
+if glamor_option == 'auto' and host_machine.system() == 'darwin'
+    glamor_option = 'false'
+endif
 
 hal_option = get_option('hal')
-if ['windows', 'darwin', 'cygwin'].contains(host_machine.system())
+if host_machine.system() in ['windows', 'darwin', 'cygwin']
     hal_option = 'false'
 endif
 
 build_udev = get_option('udev')
 build_udev_kms = get_option('udev_kms')
-if ['windows', 'darwin', 'cygwin', 'freebsd', 'netbsd', 'openbsd', 'sunos'].contains(host_machine.system())
+if host_machine.system() in ['windows', 'darwin', 'cygwin', 'freebsd', 'netbsd', 'openbsd', 'sunos']
     build_udev = false
     build_udev_kms = false
 endif
@@ -205,8 +211,7 @@ endif
 build_xorg = false
 if (host_machine.system() != 'windows')
     if get_option('xorg') == 'auto'
-        build_xorg = (host_machine.system() != 'darwin' and
-                      host_machine.system() != 'windows')
+        build_xorg = host_machine.system() not in ['darwin', 'windows']
     else
         build_xorg = get_option('xorg') == 'true'
     endif
@@ -215,11 +220,10 @@ xorgsdkdir = get_option('prefix') / get_option('includedir') / 'xorg'
 libxcvt_dep = dependency('libxcvt', fallback: ['libxcvt', 'libxcvt_dep'], required: build_xorg)
 
 build_xwayland = false
-if (host_machine.system() != 'darwin' and
-    host_machine.system() != 'windows' and
+if (host_machine.system() != 'windows' and
     get_option('xwayland') != 'false')
     xwayland_required = get_option('xwayland') == 'true'
-    build_glamor = glamor_option == 'true' or glamor_option == 'auto'
+    build_glamor = glamor_option in ['true', 'auto']
 
     xwayland_path = get_option('xwayland-path')
     if (xwayland_path == '')
@@ -230,9 +234,9 @@ if (host_machine.system() != 'darwin' and
         dependency('wayland-client', version: wayland_req, required: xwayland_required),
         dependency('wayland-protocols', version: wayland_protocols_req, required: xwayland_required),
         dependency('libxcvt', fallback: ['libxcvt', 'libxcvt_dep'], required: xwayland_required),
+        dependency('xshmfence', version: xshmfence_req, required: xwayland_required),
     ]
     if build_glamor
-        xwayland_dep += dependency('xshmfence', version: xshmfence_req, required: xwayland_required)
         xwayland_dep += dependency('libdrm', version: libdrm_req, required: xwayland_required)
         xwayland_dep += dependency('epoxy', required: xwayland_required)
     endif
@@ -265,8 +269,7 @@ endif
 
 build_xwin = false
 if get_option('xwin') == 'auto'
-    if (host_machine.system() == 'cygwin' or
-        host_machine.system() == 'windows')
+    if host_machine.system() in ['cygwin', 'windows']
             build_xwin = true
     endif
 else
@@ -285,6 +288,9 @@ endif
 build_rootless = false
 if build_xquartz
     build_rootless = true
+    if not applewmproto_dep.found()
+        error('Xquartz needs applewmproto >= 1.5.0')
+    endif
 endif
 
 build_xephyr = get_option('xephyr')
@@ -324,10 +330,10 @@ message('IPv6 support: ' + (build_ipv6 ? 'YES' : 'NO'))
 int10 = get_option('int10')
 if int10 == 'auto'
     int10 = 'x86emu'
-    if host_machine.cpu() == 'ppc' and host_machine.system() == 'freebsd'
+    if host_machine.cpu_family() == 'ppc' and host_machine.system() == 'freebsd'
         int10 = 'stub'
     endif
-    if host_machine.cpu() == 'arm'
+    if host_machine.cpu_family() == 'arm'
         int10 = 'stub'
     endif
 endif
@@ -369,13 +375,6 @@ if glamor_option == 'auto'
     build_glamor = build_xorg or build_xwayland
 else
     build_glamor = glamor_option == 'true'
-endif
-
-gbm_dep = dependency('', required: false)
-epoxy_dep = dependency('', required: false)
-if build_glamor
-    gbm_dep = dependency('gbm', version: gbm_req, required: false)
-    epoxy_dep = dependency('epoxy', required: false)
 endif
 
 if build_xwayland
@@ -510,7 +509,22 @@ if build_glx
     build_hashtable = true
 endif
 
+dri_dep = dependency('dri', required: false)
+
+glx_dri_opt = get_option('glx_dri')
+build_glx_dri = (glx_dri_opt != 'false')
+if not dri_dep.found()
+    if glx_dri_opt == 'auto'
+        build_glx_dri = false
+    endif
+
+    if glx_dri_opt == 'true'
+        error('DRI glx backends requested, but dri.pc was not found')
+    endif
+endif
+
 libdrm_dep = dependency('libdrm', version: libdrm_req, required: false)
+build_xwayland_drm_lease = build_xwayland and libdrm_dep.found()
 
 if get_option('dri1') == 'auto'
     build_dri1 = xf86driproto_dep.found() and libdrm_dep.found()
@@ -554,9 +568,7 @@ build_modesetting = libdrm_dep.found() and dri2proto_dep.found()
 
 build_vgahw = false
 if get_option('vgahw') == 'auto'
-    if (host_machine.system() != 'darwin' and
-        host_machine.system() != 'windows' and
-        host_machine.system() != 'cygwin')
+    if host_machine.system() not in ['darwin', 'windows', 'cygwin']
         build_vgahw = true
     endif
 else
@@ -614,9 +626,7 @@ endif
 build_acpi = false
 if (get_option('linux_acpi') == true and
    host_machine.system() == 'linux')
-    if (host_machine.cpu() == 'x86' or
-       host_machine.cpu() == 'x86_64' or
-       host_machine.cpu() == 'ia64')
+    if host_machine.cpu_family() in ['x86', 'x86_64', 'ia64']
         build_acpi = true
     endif
 endif
@@ -841,7 +851,7 @@ libxserver += libxserver_dri3
 
 subdir('hw')
 
-if host_machine.system() != 'windows'
+if get_option('tests') and host_machine.system() != 'windows'
     subdir('test')
 endif
 
@@ -900,8 +910,7 @@ if build_xorg
 
     # On Windows, modules built with the SDK will need to link with server and
     # module implibs to resolve symbols
-    if (host_machine.system() == 'cygwin' or
-        host_machine.system() == 'windows')
+    if host_machine.system() in ['cygwin', 'windows']
         sdkconfig.set('XORG_DRIVER_LIBS', '-lXorg.exe -L\${moduledir} -lshadow -no-undefined')
     endif
 

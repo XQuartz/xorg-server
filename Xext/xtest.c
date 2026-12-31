@@ -287,22 +287,28 @@ ProcXTestFakeInput(ClientPtr client)
                 client->errorValue = dv->first_valuator;
                 return BadValue;
             }
+            if (!dv->num_valuators || dv->num_valuators > 6 ||
+                base + dv->num_valuators > dev->valuator->numAxes ||
+                base + dv->num_valuators > MAX_VALUATORS) {
+                client->errorValue = dv->num_valuators;
+                return BadValue;
+            }
             switch (dv->num_valuators) {
             case 6:
                 valuators[base + 5] = dv->valuator5;
-                /* fallthrough */
+                _X_FALLTHROUGH; /* fallthrough */
             case 5:
                 valuators[base + 4] = dv->valuator4;
-                /* fallthrough */
+                _X_FALLTHROUGH; /* fallthrough */
             case 4:
                 valuators[base + 3] = dv->valuator3;
-                /* fallthrough */
+                _X_FALLTHROUGH; /* fallthrough */
             case 3:
                 valuators[base + 2] = dv->valuator2;
-                /* fallthrough */
+                _X_FALLTHROUGH; /* fallthrough */
             case 2:
                 valuators[base + 1] = dv->valuator1;
-                /* fallthrough */
+                _X_FALLTHROUGH; /* fallthrough */
             case 1:
                 valuators[base] = dv->valuator0;
                 break;
@@ -313,11 +319,6 @@ ProcXTestFakeInput(ClientPtr client)
 
             base += dv->num_valuators;
             numValuators += dv->num_valuators;
-
-            if (firstValuator + numValuators > dev->valuator->numAxes) {
-                client->errorValue = dv->num_valuators;
-                return BadValue;
-            }
         }
         type = type - XI_DeviceKeyPress + KeyPress;
 

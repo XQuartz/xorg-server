@@ -46,11 +46,17 @@ struct xwl_pointer_warp_emulator {
     struct zwp_locked_pointer_v1 *locked_pointer;
 };
 
+struct xwl_cursor_pixmap {
+    struct xorg_list link;
+    PixmapPtr pixmap;
+};
+
 struct xwl_cursor {
     void (* update_proc) (struct xwl_cursor *);
     struct wl_surface *surface;
     struct wl_callback *frame_cb;
     Bool needs_update;
+    struct xorg_list pending_pixmaps;
 };
 
 struct xwl_seat {
@@ -84,6 +90,7 @@ struct xwl_seat {
     CursorPtr pending_x_cursor;
     struct xwl_cursor cursor;
     struct xwl_window *last_focus_window;
+    OsTimerPtr pointer_leave_timer;
 
     uint32_t pointer_gesture_swipe_fingers;
     uint32_t pointer_gesture_pinch_fingers;
@@ -218,5 +225,6 @@ void xwl_seat_confine_pointer(struct xwl_seat *xwl_seat,
 void xwl_seat_unconfine_pointer(struct xwl_seat *xwl_seat);
 
 void xwl_screen_release_tablet_manager(struct xwl_screen *xwl_screen);
+void xwl_screen_release_input_extensions(struct xwl_screen *xwl_screen);
 
 #endif /* XWAYLAND_INPUT_H */

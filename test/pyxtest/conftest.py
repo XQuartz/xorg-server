@@ -142,15 +142,13 @@ def pytest_collection_modifyitems(config, items):
 
         if item.get_closest_marker("asan") and not asan:
             item.add_marker(
-                pytest.mark.skip(
-                    reason="Test requires ASAN build (XSERVER_ASAN=1 not set)"
-                )
+                pytest.mark.skip(reason="ASAN build required (XSERVER_ASAN=1 not set)")
             )
 
         if item.get_closest_marker("valgrind") and asan:
             item.add_marker(
                 pytest.mark.skip(
-                    reason="Test requires valgrind, incompatible with ASAN build"
+                    reason="valgrind required, incompatible with ASAN build"
                 )
             )
 
@@ -342,7 +340,7 @@ def xorg(request, tmp_path, xserver_args):
 @pytest.fixture
 def xclient(xserver):
     """Create a raw X11 connection to the test server."""
-    conn = RawX11Connection(xserver.display_num)
+    conn = RawX11Connection.connect(xserver.display_num)
     yield conn
     conn.close()
 
@@ -351,7 +349,7 @@ def xclient(xserver):
 def xclient_swapped(xserver):
     """Create a big-endian (byte-swapped) X11 connection."""
     try:
-        conn = RawX11Connection(xserver.display_num, swapped=True)
+        conn = RawX11Connection.connect(xserver.display_num, swapped=True)
     except X11ConnectionError as e:
         if "endian" in str(e).lower():
             pytest.skip("Server does not accept big-endian clients")

@@ -38,6 +38,7 @@
  * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
  * THE COPYRIGHT HOLDER(S) OR AUTHOR(S) BE LIABLE FOR ANY CLAIM, DAMAGES OR
  * OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ * ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
  * OTHER DEALINGS IN THE SOFTWARE.
  *
  * Except as contained in this notice, the name of the copyright holder(s)
@@ -435,6 +436,9 @@ SetDeviceMode(ClientPtr client, DeviceIntPtr dev, int mode)
 {
     InputInfoPtr pInfo = (InputInfoPtr) dev->public.devicePrivate;
 
+    if (!pInfo)                  /* non-DDX devices, e.g. master devices */
+        return BadMatch;
+
     if (pInfo->switch_mode) {
         return (*pInfo->switch_mode) (client, dev, mode);
     }
@@ -461,6 +465,9 @@ SetDeviceValuators(ClientPtr client, DeviceIntPtr dev, int *valuators,
 {
     InputInfoPtr pInfo = (InputInfoPtr) dev->public.devicePrivate;
 
+    if (!pInfo)                  /* non-DDX devices, e.g. master devices */
+        return BadMatch;
+
     if (pInfo->set_device_valuators)
         return (*pInfo->set_device_valuators) (pInfo, valuators, first_valuator,
                                                num_valuators);
@@ -481,6 +488,9 @@ int
 ChangeDeviceControl(ClientPtr client, DeviceIntPtr dev, xDeviceCtl * control)
 {
     InputInfoPtr pInfo = (InputInfoPtr) dev->public.devicePrivate;
+
+    if (!pInfo)                  /* non-DDX devices, e.g. master devices */
+        return BadMatch;
 
     if (!pInfo->control_proc) {
         switch (control->control) {

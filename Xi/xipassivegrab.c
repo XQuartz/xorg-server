@@ -46,6 +46,10 @@
 #include "misc.h"
 #include "inpututils.h"
 
+#define AllModifiersMask ( \
+	ShiftMask | LockMask | ControlMask | Mod1Mask | Mod2Mask | \
+	Mod3Mask | Mod4Mask | Mod5Mask )
+
 int _X_COLD
 SProcXIPassiveGrabDevice(ClientPtr client)
 {
@@ -155,7 +159,13 @@ ProcXIPassiveGrabDevice(ClientPtr client)
     param.grabWindow = stuff->grab_window;
     param.cursor = stuff->cursor;
 
-    if (IsKeyboardDevice(dev)) {
+    /* The all-device placeholders are not classified as keyboards, but a
+     * passive keycode grab still uses keyboard mode ordering. Keep other
+     * wildcard grab types and concrete-device behavior unchanged. */
+    if (IsKeyboardDevice(dev) ||
+        (stuff->grab_type == XIGrabtypeKeycode &&
+         (stuff->deviceid == XIAllDevices ||
+          stuff->deviceid == XIAllMasterDevices))) {
         param.this_device_mode = stuff->grab_mode;
         param.other_devices_mode = stuff->paired_device_mode;
     }
@@ -349,6 +359,14 @@ ProcXIPassiveUngrabDevice(ClientPtr client)
     rc = dixLookupWindow(&win, stuff->grab_window, client, DixSetAttrAccess);
     if (rc != Success)
         return rc;
+
+    modifiers = (uint32_t *) &stuff[1];
+    for (i = 0; i < stuff->num_modifiers; i++, modifiers++) {
+        if (*modifiers != XIAnyModifier && (*modifiers & ~AllModifiersMask)) {
+            client->errorValue = *modifiers;
+            return BadValue;
+        }
+    }
 
     mod_dev = (IsFloating(dev)) ? dev : GetMaster(dev, MASTER_KEYBOARD);
 

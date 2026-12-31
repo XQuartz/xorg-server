@@ -2,8 +2,6 @@
 #
 # Security tests for RECORD extension vulnerabilities.
 
-import time
-
 import pytest
 from proto import record
 from xclient import Extension
@@ -59,7 +57,7 @@ class TestRecordCreateContext:
             n_ranges_override=1,
         )
         conn.send_request(req)
-        time.sleep(0.5)
+        conn.sync()
 
         assert xserver.is_alive, (
             "Server crashed - integer underflow in SwapCreateRegister (CVE-2020-14362)"

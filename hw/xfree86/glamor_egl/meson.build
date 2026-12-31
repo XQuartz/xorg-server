@@ -4,7 +4,7 @@ glamoregl_src = [
     'glamor_xf86_xv.c',
 ]
 
-shared_module(
+glamoregl_lib = shared_module(
     'glamoregl',
     glamoregl_src,
 
@@ -17,6 +17,7 @@ shared_module(
     ],
     link_with: [glamor, libxserver_glx],
 
+    name_suffix: module_suffix,
     install: true,
     install_dir: module_dir,
 )

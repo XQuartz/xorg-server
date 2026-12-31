@@ -27,7 +27,6 @@ xquartz_defs = [
 x11appdir = bundle_root / 'Contents/MacOS'
 
 x11_bin_deps = [
-     meson.get_compiler('c').find_library('Xplugin'),
      dependency('Carbon', method: 'extraframework'),
      cocoa,
      dependency('CoreAudio', method: 'extraframework'),
@@ -45,7 +44,7 @@ endif
 x11_bin_libs = [
     libXquartz,
     libXquartzXpr,
-    libxpbproxy,
+    libxpbproxy_core,
     libxserver_fb,
     libxserver,
     libxserver_xkb_stubs,
@@ -65,7 +64,7 @@ x11_bin = executable('X11.bin',
      dependencies: [xproto_dep, x11_bin_deps, mach_startup_dep],
      include_directories: [inc, '..', top_dir_inc],
      c_args: xquartz_defs,
-     link_args: ['-Objc'],
+     link_args: ['-Wl,-ObjC'],
      install: true,
      install_dir: x11appdir,
 )
@@ -76,7 +75,7 @@ x11 = executable('X11',
       'bundle_trampoline.c',
      ],
      c_args: xquartz_defs,
-     link_args: ['-Objc'],
+     link_args: ['-Wl,-ObjC'],
      install: true,
      install_dir: x11appdir,
 )
@@ -94,6 +93,7 @@ xquartz = executable('Xquartz',
     ],
     include_directories: inc,
     c_args: xquartz_defs,
+     link_args: ['-Wl,-ObjC'],
     dependencies: [xquartz_deps, mach_startup_dep],
     install: true,
 )

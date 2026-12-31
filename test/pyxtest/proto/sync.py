@@ -7,17 +7,24 @@ from dataclasses import dataclass
 
 # SYNC minor opcodes
 SyncInitialize = 0
+SyncListSystemCounters = 1
 SyncCreateCounter = 2
 SyncSetCounter = 3
 SyncChangeCounter = 4
+SyncQueryCounter = 5
 SyncDestroyCounter = 6
 SyncAwait = 7
 SyncCreateAlarm = 8
+SyncChangeAlarm = 9
 SyncQueryAlarm = 10
+SyncDestroyAlarm = 11
+SyncSetPriority = 12
+SyncGetPriority = 13
 SyncCreateFence = 14
 SyncTriggerFence = 15
 SyncResetFence = 16
 SyncDestroyFence = 17
+SyncQueryFence = 18
 SyncAwaitFence = 19
 
 # SYNC alarm value mask bits
@@ -87,6 +94,34 @@ class CreateAlarmRequest:
 
 
 @dataclass
+class ChangeAlarmRequest:
+    """SyncChangeAlarm request.
+
+    value_mask selects which attributes are present in the value list.
+    """
+
+    opcode: int
+    alarm_id: int
+    value_mask: int = 0
+    values: bytes = b""
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        total = 12 + len(self.values)
+        pad_len = (4 - total % 4) % 4
+        length = (total + pad_len) // 4
+
+        header = struct.pack(
+            f"{byte_order}BBH I I",
+            self.opcode,
+            SyncChangeAlarm,
+            length,
+            self.alarm_id,
+            self.value_mask,
+        )
+        return header + self.values + b"\x00" * pad_len
+
+
+@dataclass
 class QueryAlarmRequest:
     """SyncQueryAlarm request."""
 
@@ -125,6 +160,23 @@ class CreateCounterRequest:
 
 
 @dataclass
+class QueryCounterRequest:
+    """SyncQueryCounter request (8 bytes)."""
+
+    opcode: int
+    counter_id: int
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        return struct.pack(
+            f"{byte_order}BBH I",
+            self.opcode,
+            SyncQueryCounter,
+            2,  # length = 2 words
+            self.counter_id,
+        )
+
+
+@dataclass
 class SetCounterRequest:
     """SyncSetCounter request (16 bytes)."""
 
@@ -142,6 +194,27 @@ class SetCounterRequest:
             self.counter_id,
             self.value_hi,
             self.value_lo,
+        )
+
+
+@dataclass
+class ChangeCounterRequest:
+    """SyncChangeCounter request (16 bytes)."""
+
+    opcode: int
+    counter_id: int
+    amount_hi: int = 0
+    amount_lo: int = 0
+
+    def to_bytes(self, byte_order: str = "<") -> bytes:
+        return struct.pack(
+            f"{byte_order}BBH I iI",
+            self.opcode,
+            SyncChangeCounter,
+            4,  # length = 4 words
+            self.counter_id,
+            self.amount_hi,
+            self.amount_lo,
         )
 
 
@@ -272,3 +345,104 @@ class AwaitFenceRequest:
             payload += struct.pack(f"{byte_order}I", fid)
 
         return header + payload
+
+
+# Reply parsers
+
+
+@dataclass
+class QueryCounterReply:
+    """xSyncQueryCounterReply (32 bytes total).
+
+    typedef struct {
+        BYTE    type;
+        CARD8   unused;
+        CARD16  sequenceNumber;
+        CARD32  length;
+        INT32   value_hi;
+        CARD32  value_lo;
+        CARD32  pad0;
+        CARD32  pad1;
+        CARD32  pad2;
+        CARD32  pad3;
+    } xSyncQueryCounterReply;
+    """
+
+    sequence: int
+    value_hi: int
+    value_lo: int
+
+    @classmethod
+    def from_bytes(cls, data: bytes, byte_order: str = "<") -> "QueryCounterReply":
+        if len(data) < 32:
+            raise ValueError(f"QueryCounterReply requires 32 bytes, got {len(data)}")
+
+        sequence = struct.unpack_from(f"{byte_order}H", data, 2)[0]
+        value_hi = struct.unpack_from(f"{byte_order}i", data, 8)[0]
+        value_lo = struct.unpack_from(f"{byte_order}I", data, 12)[0]
+
+        return cls(sequence=sequence, value_hi=value_hi, value_lo=value_lo)
+
+
+@dataclass
+class QueryAlarmReply:
+    """xSyncQueryAlarmReply (40 bytes total).
+
+    typedef struct {
+        BYTE         type;
+        CARD8        unused;
+        CARD16       sequenceNumber;
+        CARD32       length;
+        XSyncCounter counter;
+        CARD32       value_type;
+        INT32        wait_value_hi;
+        CARD32       wait_value_lo;
+        CARD32       test_type;
+        INT32        delta_hi;
+        CARD32       delta_lo;
+        BOOL         events;
+        BYTE         state;
+        BYTE         pad0;
+        BYTE         pad1;
+    } xSyncQueryAlarmReply;
+    """
+
+    sequence: int
+    counter: int
+    value_type: int
+    wait_value_hi: int
+    wait_value_lo: int
+    test_type: int
+    delta_hi: int
+    delta_lo: int
+    events: bool
+    state: int
+
+    @classmethod
+    def from_bytes(cls, data: bytes, byte_order: str = "<") -> "QueryAlarmReply":
+        if len(data) < 40:
+            raise ValueError(f"QueryAlarmReply requires 40 bytes, got {len(data)}")
+
+        sequence = struct.unpack_from(f"{byte_order}H", data, 2)[0]
+        counter = struct.unpack_from(f"{byte_order}I", data, 8)[0]
+        value_type = struct.unpack_from(f"{byte_order}I", data, 12)[0]
+        wait_value_hi = struct.unpack_from(f"{byte_order}i", data, 16)[0]
+        wait_value_lo = struct.unpack_from(f"{byte_order}I", data, 20)[0]
+        test_type = struct.unpack_from(f"{byte_order}I", data, 24)[0]
+        delta_hi = struct.unpack_from(f"{byte_order}i", data, 28)[0]
+        delta_lo = struct.unpack_from(f"{byte_order}I", data, 32)[0]
+        events = bool(struct.unpack_from(f"{byte_order}B", data, 36)[0])
+        state = struct.unpack_from(f"{byte_order}B", data, 37)[0]
+
+        return cls(
+            sequence=sequence,
+            counter=counter,
+            value_type=value_type,
+            wait_value_hi=wait_value_hi,
+            wait_value_lo=wait_value_lo,
+            test_type=test_type,
+            delta_hi=delta_hi,
+            delta_lo=delta_lo,
+            events=events,
+            state=state,
+        )

@@ -3362,7 +3362,16 @@ InitializeSprite(DeviceIntPtr pDev, WindowPtr pWin)
     pSprite->current = pCursor;
 
     if (pScreen) {
-        (*pScreen->RealizeCursor) (pDev, pScreen, pSprite->current);
+        /*
+         * Prepare the cursor on every screen it may visit, then configure
+         * the sprite on its initial screen below.
+         */
+        for (int i = 0; i < screenInfo.numScreens; i++) {
+            ScreenPtr cursorScreen = screenInfo.screens[i];
+
+            (*cursorScreen->RealizeCursor) (pDev, cursorScreen,
+                                           pSprite->current);
+        }
         (*pScreen->CursorLimits) (pDev, pScreen, pSprite->current,
                                   &pSprite->hotLimits, &pSprite->physLimits);
         pSprite->confined = FALSE;
@@ -4436,7 +4445,7 @@ FreezeThisEventIfNeededForSyncGrab(DeviceIntPtr thisDev, InternalEvent *event)
             else
                 dev->deviceGrab.sync.other = grab;
         }
-        /* fall through */
+        _X_FALLTHROUGH; /* fall through */
     case FREEZE_NEXT_EVENT:
         grabinfo->sync.state = FROZEN_WITH_EVENT;
         FreezeThaw(thisDev, TRUE);

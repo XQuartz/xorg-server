@@ -8,7 +8,7 @@ modesetting_srcs = [
     'vblank.c',
 ]
 
-shared_module(
+modesetting_drv_lib = shared_module(
     'modesetting_drv',
     modesetting_srcs,
     name_prefix: '',
@@ -22,6 +22,7 @@ shared_module(
         gbm_dep,
     ],
 
+    name_suffix: module_suffix,
     install: true,
     install_dir: module_dir / 'drivers',
 )
@@ -29,15 +30,15 @@ shared_module(
 # Test that we don't have any unresolved symbols from our module to Xorg.
 xorg_build_root = meson.project_build_root() / 'hw' / 'xfree86'
 symbol_test_args = []
-symbol_test_args += xorg_build_root / 'libxorgserver.so'
-symbol_test_args += xorg_build_root / 'dixmods' / 'libshadow.so'
+symbol_test_args += xorgserver_lib.full_path()
+symbol_test_args += shadow_lib.full_path()
 if build_glx
-  symbol_test_args += xorg_build_root / 'dixmods' / 'libglx.so'
+  symbol_test_args += glx_lib.full_path()
 endif
-if gbm_dep.found()
-    symbol_test_args += xorg_build_root / 'glamor_egl' / 'libglamoregl.so'
+if build_glamor
+    symbol_test_args += glamoregl_lib.full_path()
 endif
-symbol_test_args += xorg_build_root / 'drivers' / 'modesetting' / 'modesetting_drv.so'
+symbol_test_args += modesetting_drv_lib.full_path()
 
 install_man(configure_file(
     input: 'modesetting.man',

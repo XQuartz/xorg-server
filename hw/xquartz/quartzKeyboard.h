@@ -47,6 +47,8 @@ QuartsResyncKeymap(Bool sendDDXEvent);
 /* Provided for darwinEvents.c */
 void
 DarwinKeyboardReloadHandler(void);
+void
+DarwinKeyboardReloadRepeat(void);
 int
 DarwinModifierNXKeycodeToNXKey(unsigned char keycode, int *outSide);
 int

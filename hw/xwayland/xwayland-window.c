@@ -47,7 +47,9 @@
 #include "xwayland-window.h"
 #include "xwayland-window-buffers.h"
 #include "xwayland-shm.h"
+#ifdef XWL_HAS_GLAMOR
 #include "xwayland-dmabuf.h"
+#endif
 
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "tearing-control-v1-client-protocol.h"
@@ -1753,12 +1755,10 @@ xwl_window_dispose(struct xwl_window *xwl_window)
         xwl_window_disable_viewport(xwl_window);
 #ifdef XWL_HAS_GLAMOR
     xwl_dmabuf_feedback_destroy(&xwl_window->feedback);
+#endif /* XWL_HAS_GLAMOR */
 
-#ifdef GLAMOR_HAS_GBM
     if (xwl_window->xwl_screen->present)
         xwl_present_for_each_frame_callback(xwl_window, xwl_present_unrealize_window);
-#endif /* GLAMOR_HAS_GBM */
-#endif /* XWL_HAS_GLAMOR */
 
     if (xwl_window->tearing_control)
         wp_tearing_control_v1_destroy(xwl_window->tearing_control);
@@ -1831,10 +1831,10 @@ xwl_window_set_window_pixmap(WindowPtr window,
     xwl_screen->SetWindowPixmap = screen->SetWindowPixmap;
     screen->SetWindowPixmap = xwl_window_set_window_pixmap;
 
-    if (!RegionNotEmpty(&window->winSize))
-        return;
-
-    xwl_window = ensure_surface_for_window(window);
+    if (RegionNotEmpty(&window->winSize))
+        xwl_window = ensure_surface_for_window(window);
+    else
+        xwl_window = xwl_window_from_window(window);
 
     if (!xwl_window ||
         (old_pixmap->drawable.width == pixmap->drawable.width &&

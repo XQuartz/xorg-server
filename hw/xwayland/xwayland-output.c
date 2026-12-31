@@ -385,19 +385,29 @@ output_get_rr_modes(struct xwl_output *xwl_output,
 
     rr_modes = xallocarray(ARRAY_SIZE(xwl_output_fake_modes) + 2, sizeof(RRModePtr));
     if (!rr_modes)
-        goto err;
+        FatalError("Failed to allocate memory for list of RR modes");
 
     *count = 0;
+    *logical_mode = 0;
+
+    /* Every time we add a mode, we assign the current count value to the
+     * logical_mode index, prior to incrementing count, so that if later the
+     * logical CVT fails, the logical_mode index points to the next size up in
+     * the list (i.e. the closest larger mode) as a fallback.
+     *
+     * If CVT fails for the logical mode and every larger mode, *logical_mode
+     * stays 0. The first smaller fake mode added after is stored at index 0,
+     * so *logical_mode then refers to that closest smaller mode.
+     */
 
     if (xwl_screen_has_resolution_change_emulation(xwl_screen) &&
         (width != xwl_output->mode_width || height != xwl_output->mode_height)) {
         /* Add native output mode as preferred */
-        rr_modes[0] = xwayland_cvt(xwl_output->mode_width, xwl_output->mode_height,
-                                   xwl_output->refresh / 1000.0, 0, 0);
-        if (!rr_modes[0])
-            goto err;
+        rr_modes[*count] = xwayland_cvt(xwl_output->mode_width, xwl_output->mode_height,
+                                        xwl_output->refresh / 1000.0, 0, 0);
 
-        *count = 1;
+        if (rr_modes[*count])
+            *logical_mode = (*count)++;
 
         /* Add fake modes larger than logical mode */
         for (; i < ARRAY_SIZE(xwl_output_fake_modes); i++) {
@@ -413,19 +423,15 @@ output_get_rr_modes(struct xwl_output *xwl_output,
             rr_modes[*count] = xwayland_cvt(xwl_output_fake_modes[i][0],
                                             xwl_output_fake_modes[i][1],
                                             xwl_output->refresh / 1000.0, 0, 0);
-            if (!rr_modes[*count])
-                goto err;
-
-            (*count)++;
+            if (rr_modes[*count])
+                *logical_mode = (*count)++;
         }
     }
 
     /* Add logical output mode */
     rr_modes[*count] = xwayland_cvt(width, height, xwl_output->refresh / 1000.0, 0, 0);
-    if (!rr_modes[*count])
-        goto err;
-
-    *logical_mode = (*count)++;
+    if (rr_modes[*count])
+        *logical_mode = (*count)++;
 
     if (!xwl_screen_has_resolution_change_emulation(xwl_screen) && !xwl_screen->force_xrandr_emulation)
         return rr_modes;
@@ -450,15 +456,11 @@ output_get_rr_modes(struct xwl_output *xwl_output,
         rr_modes[*count] = xwayland_cvt(xwl_output_fake_modes[i][0],
                                         xwl_output_fake_modes[i][1],
                                         xwl_output->refresh / 1000.0, 0, 0);
-        if (!rr_modes[*count])
-            goto err;
-
-        (*count)++;
+        if (rr_modes[*count])
+            (*count)++;
     }
 
     return rr_modes;
-err:
-    FatalError("Failed to allocate memory for list of RR modes");
 }
 
 RRModePtr
@@ -723,10 +725,12 @@ apply_output_change(struct xwl_output *xwl_output)
         randr_modes = output_get_rr_modes(xwl_output, logical_width, logical_height,
                                           &count, &logical_mode);
 
-        RROutputSetModes(xwl_output->randr_output, randr_modes, count, 1);
-        RRCrtcNotify(xwl_output->randr_crtc, randr_modes[logical_mode],
-                     xwl_output->logical_x, xwl_output->logical_y,
-                     xwl_output->rotation, NULL, 1, &xwl_output->randr_output);
+        if (count > 0) {
+            RROutputSetModes(xwl_output->randr_output, randr_modes, count, 1);
+            RRCrtcNotify(xwl_output->randr_crtc, randr_modes[logical_mode],
+                         xwl_output->logical_x, xwl_output->logical_y,
+                         xwl_output->rotation, NULL, 1, &xwl_output->randr_output);
+        }
         /* RROutputSetModes takes ownership of the passed in modes, so we only
          * have to free the pointer array.
          */
@@ -1236,9 +1240,11 @@ xwl_screen_init_output(struct xwl_screen *xwl_screen)
     rp->rrModeDestroy = xwl_randr_mode_destroy;
 #endif
 
+#ifdef XWL_HAS_DRM_LEASE
     rp->rrRequestLease = xwl_randr_request_lease;
     rp->rrGetLease = xwl_randr_get_lease;
     rp->rrTerminateLease = xwl_randr_terminate_lease;
+#endif
 
     return TRUE;
 }

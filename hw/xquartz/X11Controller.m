@@ -66,7 +66,7 @@ extern char *bundle_id_prefix;
 @property (nonatomic, readwrite, strong) NSMutableArray <NSMutableArray <NSString *> *> *table_apps;
 @property (nonatomic, readwrite, assign) NSInteger windows_menu_nitems;
 @property (nonatomic, readwrite, assign) int checked_window_item;
-@property (nonatomic, readwrite, assign) x_list *pending_apps;
+@property (nonatomic, readwrite, strong) NSMutableArray<NSString *> *pending_apps;
 @property (nonatomic, readwrite, assign) OSX_BOOL finished_launching;
 @end
 
@@ -74,11 +74,6 @@ extern char *bundle_id_prefix;
 
 - (void) awakeFromNib
 {
-    X11Application *xapp = NSApp;
-
-    /* Point X11Application at ourself. */
-    xapp.controller = self;
-
     NSUserDefaults * const defaults = NSUserDefaults.xquartzDefaults;
     NSArray *appsMenu = [defaults arrayForKey:XQuartzPrefKeyAppsMenu];
 
@@ -99,7 +94,6 @@ extern char *bundle_id_prefix;
                 [sub addObject:appsMenu[i * 2 + 1]];
                 [sub addObject:@""];
                 [copy addObject:sub];
-                [sub release];
             }
 
             appsMenu = copy;
@@ -462,7 +456,6 @@ extern char *bundle_id_prefix;
 - (IBAction) apps_table_show:sender
 {
     NSArray *columns;
-    NSMutableArray <NSMutableArray <NSString *> *> * const oldapps = self.table_apps;
     NSTableView * const apps_table = self.apps_table;
 
     NSMutableArray <NSMutableArray <NSString *> *> * const table_apps = [[NSMutableArray alloc] initWithCapacity:1];
@@ -486,8 +479,6 @@ extern char *bundle_id_prefix;
 
     [[apps_table window] makeKeyAndOrderFront:sender];
     [apps_table reloadData];
-    if (oldapps != nil)
-        [oldapps release];
 }
 
 - (IBAction) apps_table_done:sender
@@ -530,7 +521,6 @@ extern char *bundle_id_prefix;
     [item addObject:@""];
 
     [table_apps insertObject:item atIndex:i];
-    [item release];
 
     [apps_table reloadData];
     [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row]
@@ -556,7 +546,6 @@ extern char *bundle_id_prefix;
 
     item = [[table_apps objectAtIndex:i] mutableCopy];
     [table_apps insertObject:item atIndex:i];
-    [item release];
 
     [apps_table reloadData];
     [apps_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row +
@@ -779,7 +768,12 @@ extern char *bundle_id_prefix;
     [self.enable_auth setIntValue:![defaults boolForKey:XQuartzPrefKeyNoAuth]];
     [self.enable_tcp setIntValue:![defaults boolForKey:XQuartzPrefKeyNoTCP]];
 
-    [self.depth selectItemAtIndex:[self.depth indexOfItemWithTag:[defaults integerForKey:XQuartzPrefKeyDepth]]];
+    /* Show From Display if the stored depth is not a valid choice. */
+    NSInteger depthIndex = [self.depth indexOfItemWithTag:[defaults integerForKey:XQuartzPrefKeyDepth]];
+    if (depthIndex == -1) {
+        depthIndex = [self.depth indexOfItemWithTag:-1];
+    }
+    [self.depth selectItemAtIndex:depthIndex];
 
     [self.sync_pasteboard setIntValue:pbproxy_active];
     [self.sync_pasteboard_to_clipboard setIntValue:[defaults boolForKey:XQuartzPrefKeySyncPasteboardToClipboard]];
@@ -845,6 +839,18 @@ extern char *bundle_id_prefix;
     DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMShowAll);
 }
 
+/* AppKit restores a minimized window on reopen only for its own windows. quartz-wm manages the X11 windows, so
+ * it decides whether to restore one.  Send the event over to quartz-wm.
+ */
+- (OSX_BOOL) applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(OSX_BOOL)flag
+{
+    if ((AppleWMSelectedEvents() & AppleWMControllerNotifyMask) == 0)
+        return YES;
+
+    DarwinSendDDXEvent(kXquartzControllerNotify, 1, AppleWMReopenApplication);
+    return NO;
+}
+
 - (NSApplicationTerminateReply) applicationShouldTerminate:sender
 {
     NSString *msg;
@@ -887,18 +893,12 @@ extern char *bundle_id_prefix;
 
 - (void) server_ready
 {
-    x_list *node;
-
     self.finished_launching = YES;
 
-    for (node = self.pending_apps; node != NULL; node = node->next) {
-        NSString *filename = node->data;
+    for (NSString *filename in self.pending_apps)
         [self launch_client:filename];
-        [filename release];
-    }
 
-    x_list_free(self.pending_apps);
-    self.pending_apps = NULL;
+    self.pending_apps = nil;
 }
 
 - (OSX_BOOL) application:(NSApplication *)app openFile:(NSString *)filename
@@ -907,17 +907,14 @@ extern char *bundle_id_prefix;
 
     if (self.finished_launching)
         [self launch_client:filename];
-    else if (name[0] != ':')            /* ignore display names */
-        self.pending_apps = x_list_prepend(self.pending_apps, [filename retain]);
+    else if (name[0] != ':') {          /* ignore display names */
+        if (!self.pending_apps)
+            self.pending_apps = [NSMutableArray array];
+        [self.pending_apps addObject:filename];
+    }
 
     /* FIXME: report failures. */
     return YES;
 }
 
 @end
-
-void
-X11ControllerMain(int argc, char **argv, char **envp)
-{
-    X11ApplicationMain(argc, argv, envp);
-}

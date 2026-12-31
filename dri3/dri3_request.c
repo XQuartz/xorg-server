@@ -20,6 +20,9 @@
  * OF THIS SOFTWARE.
  */
 
+#include <stddef.h>
+#include <string.h>
+
 #include "dri3_priv.h"
 #include <syncsrv.h>
 #include <unistd.h>
@@ -417,6 +420,27 @@ proc_dri3_get_supported_modifiers(ClientPtr client)
     return Success;
 }
 
+/*
+ * The CARD64 modifier of PixmapFromBuffers is 8-byte aligned within the
+ * request, but a request is only 4-byte aligned in the client's buffer: on
+ * LP64 strict-alignment machines (sparcv9) a direct 64-bit access traps with
+ * a bus error whenever the request starts at 4 mod 8.  Access it byte-wise
+ * from the request buffer (not through the typed request pointer, whose
+ * alignment the compiler may assume even in memcpy()).
+ */
+#define DRI3_REQ_MODIFIER(client) \
+    ((char *) (client)->requestBuffer + \
+     offsetof(xDRI3PixmapFromBuffersReq, modifier))
+
+static CARD64
+dri3_req_modifier(ClientPtr client)
+{
+    CARD64 v;
+
+    memcpy(&v, DRI3_REQ_MODIFIER(client), sizeof (v));
+    return v;
+}
+
 static int
 proc_dri3_pixmap_from_buffers(ClientPtr client)
 {
@@ -487,7 +511,7 @@ proc_dri3_pixmap_from_buffers(ClientPtr client)
                               stuff->width, stuff->height,
                               strides, offsets,
                               stuff->depth, stuff->bpp,
-                              stuff->modifier);
+                              dri3_req_modifier(client));
 
     for (i = 0; i < stuff->num_buffers; i++)
         close (fds[i]);
@@ -755,7 +779,12 @@ sproc_dri3_pixmap_from_buffers(ClientPtr client)
     swapl(&stuff->offset2);
     swapl(&stuff->stride3);
     swapl(&stuff->offset3);
-    swapll(&stuff->modifier);
+    {
+        CARD64 modifier = dri3_req_modifier(client);
+
+        swapll(&modifier);
+        memcpy(DRI3_REQ_MODIFIER(client), &modifier, sizeof (modifier));
+    }
     return (*proc_dri3_vector[stuff->dri3ReqType]) (client);
 }
 

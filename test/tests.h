@@ -28,6 +28,8 @@ const testfunc_t* hashtabletest_test(void);
 const testfunc_t* input_test(void);
 const testfunc_t* list_test(void);
 const testfunc_t* misc_test(void);
+const testfunc_t* checked_math_builtins_test(void);
+const testfunc_t* checked_math_fallbacks_test(void);
 const testfunc_t* sha1_test(void);
 const testfunc_t* signal_logging_test(void);
 const testfunc_t* string_test(void);
@@ -46,6 +48,7 @@ const testfunc_t* protocol_xipassivegrabdevice_test(void);
 const testfunc_t* protocol_xiquerypointer_test(void);
 const testfunc_t* protocol_xiwarppointer_test(void);
 const testfunc_t* protocol_eventconvert_test(void);
+const testfunc_t* protocol_xkbgetkbdbyname_test(void);
 const testfunc_t* xi2_test(void);
 
 #endif /* TESTS_H */

@@ -50,9 +50,11 @@
 #include "xwayland-cursor.h"
 #include "xwayland-screen.h"
 #include "xwayland-window.h"
+#include "xwayland-window-buffers.h"
 #include "xwayland-input.h"
 #include "xwayland-output.h"
 #include "xwayland-pixmap.h"
+#include "xwayland-picture.h"
 #include "xwayland-present.h"
 #include "xwayland-shm.h"
 #include "xwayland-selection.h"
@@ -61,6 +63,7 @@
 #endif
 #ifdef XWL_HAS_GLAMOR
 #include "xwayland-glamor.h"
+#include "xwayland-glamor-gbm.h"
 #endif
 
 #ifdef MITSHM
@@ -89,6 +92,10 @@ xwl_give_up(const char *f, ...)
     va_start(args, f);
     VErrorFSigSafe(f, args);
     va_end(args);
+
+#ifdef XWL_HAS_GLAMOR
+    xwl_glamor_cleanup_all_screens();
+#endif
 
     CloseWellKnownConnections();
     OsCleanup(TRUE);
@@ -220,6 +227,7 @@ xwl_root_window_finalized_callback(CallbackListPtr *pcbl,
                                    void *calldata)
 {
     ScreenPtr screen = closure;
+#ifdef XWL_HAS_DRM_LEASE
     struct xwl_screen *xwl_screen = xwl_screen_get(screen);
     struct xwl_queued_drm_lease_device *queued_device, *next;
 
@@ -229,6 +237,7 @@ xwl_root_window_finalized_callback(CallbackListPtr *pcbl,
         xorg_list_del(&queued_device->link);
         free(queued_device);
     }
+#endif
     DeleteCallback(&RootWindowFinalizeCallback, xwl_root_window_finalized_callback, screen);
 }
 
@@ -236,11 +245,14 @@ Bool
 xwl_close_screen(ScreenPtr screen)
 {
     struct xwl_screen *xwl_screen = xwl_screen_get(screen);
+    CloseScreenProcPtr close_screen = xwl_screen->CloseScreen;
     struct xwl_output *xwl_output, *next_xwl_output;
     struct xwl_seat *xwl_seat, *next_xwl_seat;
     struct xwl_wl_surface *xwl_wl_surface, *xwl_wl_surface_next;
+    Bool ret;
 #ifdef XWL_HAS_GLAMOR
     xwl_dmabuf_feedback_destroy(&xwl_screen->default_feedback);
+    xwl_screen_destroy_dmabuf(xwl_screen);
 #endif
     DeleteCallback(&PropertyStateCallback, xwl_property_callback, screen);
 #ifdef XACE
@@ -259,6 +271,7 @@ xwl_close_screen(ScreenPtr screen)
         xwl_seat_destroy(xwl_seat);
 
     xwl_screen_release_tablet_manager(xwl_screen);
+    xwl_screen_release_input_extensions(xwl_screen);
     if (xwl_screen->data_device_manager) {
         wl_data_device_manager_destroy(xwl_screen->data_device_manager);
         xwl_screen->data_device_manager = NULL;
@@ -267,18 +280,61 @@ xwl_close_screen(ScreenPtr screen)
         zwp_primary_selection_device_manager_v1_destroy(xwl_screen->primary_selection_manager);
         xwl_screen->primary_selection_manager = NULL;
     }
+    if (xwl_screen->compositor) {
+        wl_compositor_destroy(xwl_screen->compositor);
+        xwl_screen->compositor = NULL;
+    }
+    if (xwl_screen->shm) {
+        wl_shm_destroy(xwl_screen->shm);
+        xwl_screen->shm = NULL;
+    }
+    if (xwl_screen->xdg_wm_base) {
+        xdg_wm_base_destroy(xwl_screen->xdg_wm_base);
+        xwl_screen->xdg_wm_base = NULL;
+    }
+    if (xwl_screen->xdg_output_manager) {
+        zxdg_output_manager_v1_destroy(xwl_screen->xdg_output_manager);
+        xwl_screen->xdg_output_manager = NULL;
+    }
+    if (xwl_screen->viewporter) {
+        wp_viewporter_destroy(xwl_screen->viewporter);
+        xwl_screen->viewporter = NULL;
+    }
+    if (xwl_screen->xwayland_shell) {
+        xwayland_shell_v1_destroy(xwl_screen->xwayland_shell);
+        xwl_screen->xwayland_shell = NULL;
+    }
+    if (xwl_screen->tearing_control_manager) {
+        wp_tearing_control_manager_v1_destroy(xwl_screen->tearing_control_manager);
+        xwl_screen->tearing_control_manager = NULL;
+    }
+    if (xwl_screen->fractional_scale_manager) {
+        wp_fractional_scale_manager_v1_destroy(xwl_screen->fractional_scale_manager);
+        xwl_screen->fractional_scale_manager = NULL;
+    }
 
+#ifdef XWL_HAS_DRM_LEASE
     struct xwl_drm_lease_device *device_data, *next;
     xorg_list_for_each_entry_safe(device_data, next,
                                   &xwl_screen->drm_lease_devices, link)
         xwl_screen_destroy_drm_lease_device(xwl_screen,
                                             device_data->drm_lease_device);
+#endif
 
     xorg_list_for_each_entry_safe(xwl_wl_surface, xwl_wl_surface_next,
                                   &xwl_screen->pending_wl_surface_destroy, link)
         xwl_window_surface_do_destroy(xwl_wl_surface);
 
     RemoveNotifyFd(xwl_screen->wayland_fd);
+
+    xwl_picture_close(xwl_screen);
+
+    screen->CloseScreen = close_screen;
+    ret = close_screen(screen);
+
+#ifdef XWL_HAS_GLAMOR
+    xwl_glamor_gbm_cleanup(xwl_screen);
+#endif
 
     if (xwl_screen->fixes) {
         wl_fixes_destroy_registry(xwl_screen->fixes, xwl_screen->registry);
@@ -294,11 +350,9 @@ xwl_close_screen(ScreenPtr screen)
 
     wl_display_disconnect(xwl_screen->display);
 
-    screen->CloseScreen = xwl_screen->CloseScreen;
-
     free(xwl_screen);
 
-    return screen->CloseScreen(screen);
+    return ret;
 }
 
 struct xwl_seat *
@@ -327,6 +381,10 @@ xwl_cursor_warped_to(DeviceIntPtr device,
 
     if (!xwl_seat)
         xwl_seat = xwl_screen_get_default_seat(xwl_screen);
+
+    /* Without an xwl_seat, no need to do anything on the Wayland side */
+    if (!xwl_seat)
+        return;
 
     if (!window)
         window = XYToWindow(sprite, x, y);
@@ -548,6 +606,7 @@ registry_global(void *data, struct wl_registry *registry, uint32_t id,
             wl_registry_bind(registry, id, &zxdg_output_manager_v1_interface, version);
         xwl_screen_init_xdg_output(xwl_screen);
     }
+#ifdef XWL_HAS_DRM_LEASE
     else if (strcmp(interface, wp_drm_lease_device_v1_interface.name) == 0) {
         if (xwl_screen->screen->root == NULL) {
             struct xwl_queued_drm_lease_device *queued = malloc(sizeof(struct xwl_queued_drm_lease_device));
@@ -561,6 +620,7 @@ registry_global(void *data, struct wl_registry *registry, uint32_t id,
             xwl_screen_add_drm_lease_device(xwl_screen, id);
         }
     }
+#endif
     else if (strcmp(interface, wp_viewporter_interface.name) == 0) {
         xwl_screen->viewporter = wl_registry_bind(registry, id, &wp_viewporter_interface, 1);
     }
@@ -601,7 +661,9 @@ global_remove(void *data, struct wl_registry *registry, uint32_t name)
 {
     struct xwl_screen *xwl_screen = data;
     struct xwl_output *xwl_output, *tmp_xwl_output;
+#ifdef XWL_HAS_DRM_LEASE
     struct xwl_drm_lease_device *lease_device, *tmp_lease_device;
+#endif
 
     xorg_list_for_each_entry_safe(xwl_output, tmp_xwl_output,
                                   &xwl_screen->output_list, link) {
@@ -611,6 +673,7 @@ global_remove(void *data, struct wl_registry *registry, uint32_t name)
         }
     }
 
+#ifdef XWL_HAS_DRM_LEASE
     xorg_list_for_each_entry_safe(lease_device, tmp_lease_device,
                                   &xwl_screen->drm_lease_devices, link) {
         if (lease_device->id == name) {
@@ -618,6 +681,7 @@ global_remove(void *data, struct wl_registry *registry, uint32_t name)
             break;
         }
     }
+#endif
 
     if (xwl_screen->fixes && wl_fixes_get_version(xwl_screen->fixes) >= WL_FIXES_ACK_GLOBAL_REMOVE_SINCE_VERSION)
         wl_fixes_ack_global_remove(xwl_screen->fixes, registry, name);
@@ -1160,6 +1224,8 @@ xwl_screen_init(ScreenPtr pScreen, int argc, char **argv)
 
     miSetPixmapDepths();
 
+    CloseScreenProcPtr rr_close_screen = pScreen->CloseScreen;
+
     ret = fbScreenInit(pScreen, NULL,
                        xwl_screen_get_width(xwl_screen),
                        xwl_screen_get_height(xwl_screen),
@@ -1167,6 +1233,13 @@ xwl_screen_init(ScreenPtr pScreen, int argc, char **argv)
                        BitsPerPixel(xwl_screen->depth));
     if (!ret)
         return FALSE;
+
+    if (rrGetScrPriv(pScreen)) {
+        rrScrPriv(pScreen);
+
+        pScrPriv->CloseScreen = pScreen->CloseScreen;
+        pScreen->CloseScreen = rr_close_screen;
+    }
 
     fbPictureInit(pScreen, 0, 0);
 
@@ -1198,9 +1271,13 @@ xwl_screen_init(ScreenPtr pScreen, int argc, char **argv)
 #ifdef XWL_HAS_GLAMOR
     if (xwl_screen->glamor && !xwl_glamor_init(xwl_screen)) {
        ErrorF("Failed to initialize glamor, falling back to sw\n");
+       xwl_glamor_gbm_cleanup(xwl_screen);
        xwl_screen->glamor = XWL_GLAMOR_NONE;
     }
 #endif
+
+    /* After glamor so we wrap its PictureScreen hooks when present. */
+    xwl_picture_init(xwl_screen);
 
     xwl_screen->present = xwl_present_init(pScreen);
 

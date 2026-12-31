@@ -44,7 +44,7 @@
 #include "driver.h"
 #include "dri2.h"
 
-#ifdef GLAMOR_HAS_GBM
+#ifdef DRI2
 
 enum ms_dri2_frame_event_type {
     MS_DRI2_QUEUE_SWAP,
@@ -656,7 +656,7 @@ ms_dri2_frame_event_handler(uint64_t msc,
             ms_dri2_exchange_buffers(drawable, frame_info->front, frame_info->back);
             break;
         }
-        /* else fall through */
+        _X_FALLTHROUGH; /* else fall through */
     case MS_DRI2_QUEUE_SWAP:
         ms_dri2_blit_swap(drawable, frame_info->front, frame_info->back);
         DRI2SwapComplete(frame_info->client, drawable, msc, tv_sec, tv_usec,
@@ -1111,4 +1111,4 @@ ms_dri2_close_screen(ScreenPtr screen)
     DRI2CloseScreen(screen);
 }
 
-#endif /* GLAMOR_HAS_GBM */
+#endif /* DRI2 */

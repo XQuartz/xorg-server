@@ -55,6 +55,8 @@ if pytest.found()
 
     # This needs to be kept in sync with the test_foo.py files in the tree
     tests_pyxtest = [
+        'test_bigreq.py',
+        'test_damage.py',
         'test_fb.py',
         'test_font.py',
         'test_glamor.py',
@@ -71,6 +73,8 @@ if pytest.found()
         'test_xi.py',
         'test_xkb.py',
         'test_xres.py',
+        'test_xtest.py',
+        'test_xv.py',
     ]
 
     test_list_data = configuration_data()

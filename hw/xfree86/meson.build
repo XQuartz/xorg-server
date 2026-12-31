@@ -73,9 +73,9 @@ if build_dri2
     xorg_link += xorg_dri2
 endif
 
-if host_machine.system() == 'cygwin' or host_machine.system() == 'windows'
+if host_machine.system() in ['cygwin', 'windows']
     linker_export_flags = '-Wl,--export-all-symbols'
-elif host_machine.system() == 'sunos' or host_machine.system() == 'darwin'
+elif host_machine.system() in ['sunos', 'darwin']
     linker_export_flags = []
 else
     linker_export_flags = '-Wl,--export-dynamic'
@@ -114,11 +114,19 @@ xorg_server = executable(
     implib: true,
 )
 
+# The loader only looks for modules named *.so (see stdPatterns in loader/loadmod.c).
+# Meson names modules *.dylib on Darwin, so set the suffix there.
+if host_machine.system() == 'darwin'
+    module_suffix = 'so'
+else
+    module_suffix = []
+endif
+
 # subdirs for modules loadable by Xorg
 subdir('dixmods')
 subdir('exa')
 subdir('fbdevhw')
-if gbm_dep.found()
+if build_glamor
     subdir('glamor_egl')
 endif
 if int10 != 'false'
@@ -131,6 +139,21 @@ subdir('shadowfb')
 if build_vgahw
     subdir('vgahw')
 endif
+
+# For symbol presence testing only
+xorgserver_lib = shared_library(
+    'xorgserver',
+    srcs_xorg,
+    include_directories: [inc, xorg_inc],
+    link_whole: xorg_link,
+    dependencies: xorg_deps,
+    link_args: linker_export_flags,
+    c_args: xorg_c_args,
+    install: false,
+)
+
+xorgserver_dep = declare_dependency(link_with: xorgserver_lib)
+
 if build_modesetting
    subdir('drivers/modesetting')
 endif
@@ -180,20 +203,6 @@ executable('gtf',
     c_args: xorg_c_args,
     install: true,
 )
-
-# For symbol presence testing only
-xorgserver_lib = shared_library(
-    'xorgserver',
-    srcs_xorg,
-    include_directories: [inc, xorg_inc],
-    link_whole: xorg_link,
-    dependencies: xorg_deps,
-    link_args: linker_export_flags,
-    c_args: xorg_c_args,
-    install: false,
-)
-
-xorgserver_dep = declare_dependency(link_with: xorgserver_lib)
 
 install_man(configure_file(
     input: 'man/Xorg.man',

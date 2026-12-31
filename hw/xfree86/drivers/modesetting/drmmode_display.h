@@ -79,7 +79,7 @@ typedef struct {
     uint32_t width;
     uint32_t height;
     struct dumb_bo *dumb;
-#ifdef GLAMOR_HAS_GBM
+#ifdef HAVE_GBM
     Bool used_modifiers;
     struct gbm_bo *gbm;
 #endif
@@ -287,8 +287,6 @@ typedef struct _msSpritePriv {
     CursorPtr cursor;
     Bool sprite_visible;
 } msSpritePrivRec, *msSpritePrivPtr;
-
-#define msGetSpritePriv(dev, ms, screen) dixLookupScreenPrivate(&(dev)->devPrivates, &(ms)->drmmode.spritePrivateKeyRec, screen)
 
 extern miPointerSpriteFuncRec drmmode_sprite_funcs;
 

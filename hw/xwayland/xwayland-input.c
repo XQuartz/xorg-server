@@ -27,7 +27,7 @@
 #include <math.h>
 #include <xwayland-config.h>
 
-#include <linux/input.h>
+#include "xwayland-linux-input-event-codes.h"
 #include <sys/mman.h>
 
 #include <inputstr.h>
@@ -45,6 +45,8 @@
 #include "xwayland-window.h"
 #include "xwayland-screen.h"
 #include "xwayland-selection.h"
+
+#define DELAYED_POINTER_LEAVE_TIMEOUT 5 /* ms */
 
 #ifdef XWL_HAS_EI
 #include "xwayland-xtest.h"
@@ -512,6 +514,80 @@ xwl_tablet_proc(DeviceIntPtr device, int what)
 #undef NBUTTONS
 }
 
+static Bool
+xwl_seat_is_tablet_tool_device(struct xwl_seat *xwl_seat, DeviceIntPtr dev)
+{
+    return dev != NULL &&
+           (dev == xwl_seat->stylus ||
+            dev == xwl_seat->eraser ||
+            dev == xwl_seat->puck);
+}
+
+static Bool
+xwl_seat_last_slave_is_tablet_tool(struct xwl_seat *xwl_seat)
+{
+    DeviceIntPtr dev, master;
+
+    dev = get_pointer_device(xwl_seat);
+    if (!dev)
+        return FALSE;
+
+    master = GetMaster(dev, POINTER_OR_FLOAT);
+    return master && xwl_seat_is_tablet_tool_device(xwl_seat, master->lastSlave);
+}
+
+static void
+xwl_seat_update_pointer(struct xwl_seat *xwl_seat)
+{
+    DeviceIntPtr dev;
+
+    /* The pointer may still be focused on one of our surfaces when the
+     * delayed leave comes from a tablet tool, sprite_check_lost_focus()
+     * checks the last device that was actually used.
+     */
+    if (xwl_seat->focus_window && !xwl_seat_last_slave_is_tablet_tool(xwl_seat))
+        return;
+
+    dev = get_pointer_device(xwl_seat);
+    if (dev)
+        CheckMotion(NULL, GetMaster(dev, POINTER_OR_FLOAT));
+}
+
+static void
+xwl_seat_free_pointer_leave_timer(struct xwl_seat *xwl_seat)
+{
+    if (xwl_seat->pointer_leave_timer) {
+        TimerFree(xwl_seat->pointer_leave_timer);
+        xwl_seat->pointer_leave_timer = NULL;
+    }
+}
+
+static CARD32
+xwl_seat_pointer_leave_timer_callback(OsTimerPtr timer,
+                                      CARD32 time,
+                                      void *arg)
+{
+    struct xwl_seat *xwl_seat = arg;
+
+    xwl_seat_free_pointer_leave_timer(xwl_seat);
+    xwl_seat_update_pointer(xwl_seat);
+
+    /* Don't re-arm the timer */
+    return 0;
+}
+
+static void
+xwl_seat_delay_pointer_leave(struct xwl_seat *xwl_seat)
+{
+    if (xwl_seat->pointer_leave_timer == NULL) {
+        xwl_seat->pointer_leave_timer =
+            TimerSet(xwl_seat->pointer_leave_timer,
+                     0, DELAYED_POINTER_LEAVE_TIMEOUT,
+                     xwl_seat_pointer_leave_timer_callback,
+                     xwl_seat);
+    }
+}
+
 static void
 pointer_handle_enter(void *data, struct wl_pointer *pointer,
                      uint32_t serial, struct wl_surface *surface,
@@ -546,6 +622,8 @@ pointer_handle_enter(void *data, struct wl_pointer *pointer,
 
     xwl_seat->xwl_screen->serial = serial;
     xwl_seat->pointer_enter_serial = serial;
+
+    xwl_seat_free_pointer_leave_timer(xwl_seat);
 
     xwl_seat->focus_window = wl_surface_get_user_data(surface);
     dx = xwl_seat->focus_window->toplevel->drawable.x;
@@ -633,8 +711,13 @@ pointer_handle_leave(void *data, struct wl_pointer *pointer,
         focus_lost = TRUE;
     }
 
-    if (xwl_screen->rootless)
-        xwl_seat_leave_ptr(xwl_seat, focus_lost);
+    if (!xwl_screen->rootless)
+        return;
+
+    if (focus_lost)
+        xwl_seat_delay_pointer_leave(xwl_seat);
+
+    xwl_seat_leave_ptr(xwl_seat, FALSE);
 }
 
 static void
@@ -2149,6 +2232,7 @@ xwl_cursor_init(struct xwl_cursor *xwl_cursor, struct xwl_screen *xwl_screen,
     xwl_cursor->update_proc = update_proc;
     xwl_cursor->frame_cb = NULL;
     xwl_cursor->needs_update = FALSE;
+    xorg_list_init(&xwl_cursor->pending_pixmaps);
 }
 
 static void
@@ -2258,6 +2342,7 @@ xwl_seat_destroy(struct xwl_seat *xwl_seat)
         xwl_selection_fini(xwl_seat);
     wl_seat_destroy(xwl_seat->seat);
     xwl_cursor_release(&xwl_seat->cursor);
+    xwl_seat_free_pointer_leave_timer(xwl_seat);
     wl_array_release(&xwl_seat->keys);
     free(xwl_seat->seat_name);
     free(xwl_seat);
@@ -2416,6 +2501,11 @@ tablet_tool_proximity_in(void *data, struct zwp_tablet_tool_v2 *tool,
     xwl_tablet_tool->proximity_in_serial = serial;
     xwl_seat->tablet_focus_window = wl_surface_get_user_data(wl_surface);
 
+    /* The tool moved straight from one of our surfaces to another one (or
+     * the stylus was flipped to the eraser), see tablet_tool_proximity_out().
+     */
+    xwl_seat_free_pointer_leave_timer(xwl_seat);
+
     /* If there is a cursor surface frame callback pending, we need to clear it
      * so that we can continue submitting new cursor frames.
      */
@@ -2430,6 +2520,14 @@ tablet_tool_proximity_out(void *data, struct zwp_tablet_tool_v2 *tool)
     struct xwl_seat *xwl_seat = xwl_tablet_tool->seat;
 
     xwl_tablet_tool->proximity_in_serial = 0;
+
+    /* Like for the pointer, move the sprite to the root window if the tool
+     * does not come back to one of our surfaces shortly, so that X11 clients
+     * get a LeaveNotify when the tool moves to a native Wayland surface.
+     */
+    if (xwl_seat->tablet_focus_window && xwl_seat->xwl_screen->rootless)
+        xwl_seat_delay_pointer_leave(xwl_seat);
+
     xwl_seat->tablet_focus_window = NULL;
 
     xwl_tablet_tool->pressure = 0;
@@ -3300,6 +3398,39 @@ xwl_screen_release_tablet_manager(struct xwl_screen *xwl_screen)
     }
 }
 
+void
+xwl_screen_release_input_extensions(struct xwl_screen *xwl_screen)
+{
+    if (xwl_screen->shortcuts_inhibit) {
+        zwp_keyboard_shortcuts_inhibitor_v1_destroy(xwl_screen->shortcuts_inhibit);
+        xwl_screen->shortcuts_inhibit = NULL;
+    }
+    if (xwl_screen->shortcuts_inhibit_manager) {
+        zwp_keyboard_shortcuts_inhibit_manager_v1_destroy(xwl_screen->shortcuts_inhibit_manager);
+        xwl_screen->shortcuts_inhibit_manager = NULL;
+    }
+    if (xwl_screen->relative_pointer_manager) {
+        zwp_relative_pointer_manager_v1_destroy(xwl_screen->relative_pointer_manager);
+        xwl_screen->relative_pointer_manager = NULL;
+    }
+    if (xwl_screen->pointer_constraints) {
+        zwp_pointer_constraints_v1_destroy(xwl_screen->pointer_constraints);
+        xwl_screen->pointer_constraints = NULL;
+    }
+    if (xwl_screen->pointer_gestures) {
+        zwp_pointer_gestures_v1_destroy(xwl_screen->pointer_gestures);
+        xwl_screen->pointer_gestures = NULL;
+    }
+    if (xwl_screen->wp_grab) {
+        zwp_xwayland_keyboard_grab_manager_v1_destroy(xwl_screen->wp_grab);
+        xwl_screen->wp_grab = NULL;
+    }
+    if (xwl_screen->system_bell) {
+        xdg_system_bell_v1_destroy(xwl_screen->system_bell);
+        xwl_screen->system_bell = NULL;
+    }
+}
+
 static void
 init_relative_pointer_manager(struct xwl_screen *xwl_screen,
                               uint32_t id, uint32_t version)
@@ -3502,16 +3633,30 @@ sprite_check_lost_focus(SpritePtr sprite, WindowPtr window)
     if (!xwl_seat)
         return FALSE;
 
+    /* A leave is still being resolved against a possible matching enter.
+     * Do not force the sprite to the root window yet; the timer callback
+     * will decide once the delay has elapsed.
+     */
+    if (xwl_seat->pointer_leave_timer)
+        return FALSE;
+
     pointer_crossing = (xwl_seat->pointer_enter_count > 0);
     master = GetMaster(device, POINTER_OR_FLOAT);
     if (!master || !master->lastSlave)
         return FALSE;
 
+    /* The tablet tool went out of proximity of our surfaces, either to a
+     * native Wayland surface or away from the tablet.
+     */
+    if (xwl_seat_is_tablet_tool_device(xwl_seat, master->lastSlave))
+        return xwl_seat->tablet_focus_window == NULL;
+
     /* We do want the last active slave, we only check on slave xwayland
      * devices so we can find out the xwl_seat, but those don't actually own
      * their sprite, so the match doesn't mean a lot.
      */
-    if (master->lastSlave != get_pointer_device(xwl_seat))
+    if (master->lastSlave != xwl_seat->pointer &&
+        master->lastSlave != xwl_seat->relative_pointer)
         return FALSE;
 
     if (xwl_seat->focus_window != NULL &&
@@ -3563,6 +3708,10 @@ xwl_seat_clear_touch(struct xwl_seat *xwl_seat, struct xwl_window *xwl_window)
     xorg_list_for_each_entry_safe(xwl_touch, next_xwl_touch,
                                   &xwl_seat->touches, link_touch) {
         if (xwl_touch->window == xwl_window) {
+            /* End the DIX/DDX touch sequence so a later touch that reuses
+             * the same Wayland id does not hit a stale active touchpoint.
+             */
+            xwl_touch_send_event(xwl_touch, xwl_seat, XI_TouchEnd);
             xorg_list_del(&xwl_touch->link_touch);
             free(xwl_touch);
         }

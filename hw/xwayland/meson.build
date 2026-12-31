@@ -2,15 +2,16 @@ srcs = [
     'xwayland.c',
     'xwayland-input.c',
     'xwayland-input.h',
+    'xwayland-linux-input-event-codes.h',
     'xwayland-selection.c',
     'xwayland-selection.h',
     'xwayland-cursor.c',
     'xwayland-cursor.h',
-    'xwayland-drm-lease.h',
-    'xwayland-drm-lease.c',
     'xwayland-glamor.h',
     'xwayland-pixmap.c',
     'xwayland-pixmap.h',
+    'xwayland-picture.c',
+    'xwayland-picture.h',
     'xwayland-present.c',
     'xwayland-present.h',
     'xwayland-screen.c',
@@ -133,6 +134,12 @@ endif
 
 if libdrm_dep.found()
     xwayland_dep += libdrm_dep
+endif
+
+if build_xwayland_drm_lease
+    srcs += [ 'xwayland-drm-lease.h',
+              'xwayland-drm-lease.c'
+            ]
 endif
 
 if have_libdecor

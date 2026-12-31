@@ -31,9 +31,9 @@
 #include "xwayland-window.h"
 #include "xwayland-pixmap.h"
 #include "xwayland-screen.h"
-#include "xwayland-glamor-gbm.h"
 #include "xwayland-window-buffers.h"
 #ifdef XWL_HAS_GLAMOR
+#include "xwayland-glamor-gbm.h"
 #include "glamor.h"
 #endif
 #include "dri3.h"
@@ -364,6 +364,25 @@ xwl_window_realloc_pixmap(struct xwl_window *xwl_window)
                      window_pixmap->drawable.height);
     xwl_window_set_pixmap(xwl_window->surface_window, new_window_pixmap);
     screen->DestroyPixmap(window_pixmap);
+}
+
+void
+xwl_window_ensure_server_pixmap(struct xwl_window *xwl_window)
+{
+    ScreenPtr screen;
+    PixmapPtr pixmap;
+
+    if (!xwl_window)
+        return;
+
+    screen = xwl_window->xwl_screen->screen;
+    pixmap = (*screen->GetWindowPixmap) (xwl_window->surface_window);
+
+    if (!xwl_is_client_pixmap(pixmap))
+        return;
+
+    pixmap = xwl_window_swap_pixmap(xwl_window, FALSE);
+    (*screen->DestroyPixmap) (pixmap);
 }
 
 static Bool
